@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.gif" alt="SmartMOM 智能 MOM：开源制造运营管理" width="100%" />
+<img src="docs/images/banner-zh.gif" alt="SmartMOM 智能 MOM：开源制造运营管理" width="100%" />
 
 <h3>开源的制造运营管理（MOM / MES）系统，面向离散制造</h3>
 
@@ -29,6 +29,10 @@ SmartMOM 是开源的制造运营管理（MOM/MES）系统，面向离散制造�
 异常值守、带人工审批的智能体、供外部 AI 工具使用的 MCP 接口）可接任何 OpenAI 兼容的大模型，管理员开启之前全部关闭。
 后端是 Python（FastAPI、SQLAlchemy），数据库用 SQLite 或 PostgreSQL，前端是 Vue 3。
 仓库里带一个数据回放器，通过 MQTT、OPC UA、Modbus 回放一座示范铸造厂录制好的 24 小时数据，没有真实工厂也能把所有功能跑起来。
+
+<p align="center">
+  <img src="docs/images/architecture-zh.webp" alt="SmartMOM 架构" width="100%" />
+</p>
 
 ## ✨ 亮点
 
@@ -202,9 +206,7 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 
 ## 🏗️ 架构
 
-<p align="center">
-  <img src="docs/images/architecture.webp" alt="SmartMOM 架构" width="100%" />
-</p>
+结构图见页首。
 
 - `smartmom/schema*.py`：实体定义。一份定义同时生成数据库表、通用接口（`/api/e/<实体>`）和前端的列表、表单页面。
 - `smartmom/services/`、`smartmom/erp/`、`smartmom/factory/`、`smartmom/impl/`、`smartmom/agent/`：业务服务、内置 ERP、

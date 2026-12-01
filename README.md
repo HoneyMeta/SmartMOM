@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.gif" alt="SmartMOM: open-source MOM / MES for discrete manufacturing" width="100%" />
+<img src="docs/images/banner-en.gif" alt="SmartMOM: open-source MOM / MES for discrete manufacturing" width="100%" />
 
 <h3>Open-source MOM / MES for discrete manufacturing</h3>
 
@@ -31,6 +31,10 @@ queries plant data, daily reports, anomaly watch, agents with human approval, an
 work with any OpenAI-compatible model and stay off until an administrator enables them. The backend is Python
 (FastAPI, SQLAlchemy) on SQLite or PostgreSQL, the web UI is Vue 3. A data replayer plays back a recorded 24-hour day
 of a demo foundry over MQTT, OPC UA and Modbus, so you can try everything without a plant.
+
+<p align="center">
+  <img src="docs/images/architecture-en.webp" alt="SmartMOM architecture" width="100%" />
+</p>
 
 ## ✨ Highlights
 
@@ -226,9 +230,7 @@ Grouped by the ISA-95 (IEC 62264) activity areas. The left-hand menu of the web 
 
 ## 🏗️ Architecture
 
-<p align="center">
-  <img src="docs/images/architecture.webp" alt="SmartMOM architecture" width="100%" />
-</p>
+The diagram at the top of this page shows the layers.
 
 - `smartmom/schema*.py`: entity definitions. One definition creates the database table, the generic REST API
   (`/api/e/<entity>`) and the list and form pages in the UI.
