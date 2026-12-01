@@ -21,6 +21,9 @@
 
 </div>
 
+> **最新版本 [v1.1.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.0)**（2026-12-02）：修复通用接口返回密码哈希的问题，
+> 增加登录失败锁定和 AI 每日调用上限，标签 PDF 不再依赖 PyMuPDF。见 [CHANGELOG.md](CHANGELOG.md)。
+>
 > SmartMOM（智能 MOM）原名 HoneyMOM（蜂元智能 MOM），只改了名字，见 [CHANGELOG.md](CHANGELOG.md)。
 
 SmartMOM 是开源的制造运营管理（MOM/MES）系统，面向离散制造工厂，最先为铸造厂、机加工厂和铸造 + 机加一体化工厂设计。

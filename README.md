@@ -21,6 +21,10 @@
 
 </div>
 
+> **Latest release: [v1.1.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.0)** (2026-12-02): fixes password
+> hashes in the generic entity API, adds a sign-in lock and a daily limit for AI calls, writes label PDFs without
+> PyMuPDF. See [CHANGELOG.md](CHANGELOG.md).
+>
 > SmartMOM was formerly called HoneyMOM. Only the name changed, see [CHANGELOG.md](CHANGELOG.md).
 
 SmartMOM is an open-source manufacturing operations management (MOM/MES) system for discrete plants, built first

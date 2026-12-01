@@ -7,4 +7,4 @@
 """Replays a recorded plant (MQTT + OPC UA + Modbus TCP) so the MES can run against realistic live data
 without the simulator. See replayer/README.md."""
 
-__version__ = '1.0.0'
+__version__ = '1.1.0'

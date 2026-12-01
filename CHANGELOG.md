@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.1.0 (2026-12-02)
+
+A security fix, sign-in protection, cost control for the AI features and PDF labels without PyMuPDF.
+
+### Security
+
+- The generic entity API (`GET /api/e/<entity>`, `GET /api/e/<entity>/<id>`, CSV export) returned
+  `sys_user.password_hash` to every user with read permission on users (the default roles have read access to all
+  entities). Password, key, token, PIN and secret hashes are no longer returned to anyone. Upgrade, and if your
+  instance was reachable by people you do not fully trust, consider asking users to change their passwords.
+- The client address was taken from the first `X-Forwarded-For` entry of any request, so a forged header could get
+  past an API key's IP allow-list and put a wrong address into the audit trail. `X-Real-IP` / `X-Forwarded-For` are now
+  used only when the request comes from `127.0.0.1` / `::1` or from an address in the new `MOM_TRUSTED_PROXIES`, and
+  then the last `X-Forwarded-For` entry (the one the proxy added) is used. If your reverse proxy is not on the same
+  machine (or reaches SmartMOM through a published Docker port), set `MOM_TRUSTED_PROXIES`, see
+  [docs/deployment.md](docs/deployment.md#reverse-proxy-and-https).
+
+### Sign-in protection
+
+- After 5 failed sign-ins a user name is locked for 15 minutes; a client address is locked after 30 failed sign-ins
+  (any user names) in that time. While locked, `POST /api/login` answers 429 without checking the password, the same
+  way for existing and unknown user names. A successful sign-in resets the user name's counter.
+- `MOM_LOGIN_MAX_FAILS`, `MOM_LOGIN_IP_MAX_FAILS`, `MOM_LOGIN_LOCK_MINUTES`; `0` turns a limit off. Counters are kept in
+  memory. See [docs/configuration.md](docs/configuration.md#sign-in).
+
+### AI cost control
+
+- AI features are grouped as on demand (the model is called only when someone clicks or asks), background / scheduled
+  (AI watch, automation and agents started by events, schedules or webhooks, the scheduled daily report, scheduled
+  skills) and no LLM. With the master switch on, on-demand features are on by default and background features are off;
+  System → AI features marks background features as using quota on their own.
+- New background switches `daily_auto` (AI commentary of the scheduled daily report) and `skills_schedule` (AI
+  conclusions of scheduled skills). Equipment anomaly explanations (`/api/ai/explain`) now follow the `ask` switch
+  instead of `watch`.
+- Daily limit: calls and tokens per day (default 300 / 400,000). When it is reached, AI calls are refused with a
+  message that says so, features fall back to their rule-based versions and administrators get one inbox notice.
+  System → AI features shows today's usage by feature and lets administrators change the limit; `GET /api/ai/usage`.
+  Usage is stored in the new table `ai_usage` (migration `v0510`).
+- "Turn on all on-demand features" replaces "Turn all on", which also switched on the background features.
+
+Upgrading from 1.0.0: AI watch and automation are switched off once if they were on; turn them on again under
+System → AI features if you want them. The scheduled daily report and scheduled skills run without AI commentary until
+`daily_auto` / `skills_schedule` are turned on.
+
+### No AGPL third-party code
+
+- Label PDFs are written by SmartMOM itself with the standard PDF fonts, as before; the output renders the same.
+  `pymupdf` is removed from `requirements.txt`. Images in label PDFs use Pillow.
+- New check `tests/license_check.py` (in CI): no GPL / AGPL in the Python dependencies, including transitive ones; LGPL
+  only for psycopg and asyncua.
+
+### Other
+
+- Login page: plain description of what the system does; the user name is not pre-filled with `admin` on installs
+  without demo accounts.
+- New offline checks in CI: `tests/login_guard_check.py`, `tests/ai_cost_check.py`; `foundation_check` checks that
+  `/api/e/sys_user` returns no password hash.
+
 ## 1.0.0 (2026-11-23)
 
 The first open-source release. The feature set is described in the [README](README.md).

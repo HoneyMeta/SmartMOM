@@ -65,7 +65,7 @@ instead of building:
 
 ```bash
 # .env
-SMARTMOM_IMAGE=ghcr.io/honeymeta/smartmom:1.0.0
+SMARTMOM_IMAGE=ghcr.io/honeymeta/smartmom:1.1.0
 ```
 
 ```bash

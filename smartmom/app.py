@@ -35,7 +35,8 @@ async def _backup_loop():
 
 
 def build_app():
-    app = FastAPI(title=_tr('智能 MOM'), version='1.0.0')
+    from . import __version__
+    app = FastAPI(title=_tr('智能 MOM'), version=__version__)
     routers = [crud.router, production.router, quality.router, equipment.router, warehouse.router, foundry.router, machining.router, views.router, ops.router,
                cross.router, ai.router, ai_demo.router, agent_api.router, assistant.router, shell.router]
     for r in routers:
