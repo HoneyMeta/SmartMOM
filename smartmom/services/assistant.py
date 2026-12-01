@@ -28,6 +28,7 @@ from ..auth import current_user
 from ..crud import attach_labels, out
 from ..db import clock
 from ..schema import BY_NAME, ENTITIES, audit_t, message_t, thread_t
+from .ai_budget import AiRefused
 from . import ai, ai_demo, ops
 
 router = APIRouter()
@@ -407,6 +408,8 @@ def _run(user, tid, title, text, page, page_title, rec, hist, ctx_items=None):
         for rnd in range(8):
             try:
                 m, _tk = ai.llm_chat(msgs, tools=tl)
+            except AiRefused:              # 成本控制拒绝（今日额度用完…）：不重试，原因在下面的 error 事件里
+                raise
             except Exception:
                 yield sse('progress', {'text': _tr('大模型响应慢，正在重试…')})
                 time.sleep(2)
@@ -458,6 +461,9 @@ def _run(user, tid, title, text, page, page_title, rec, hist, ctx_items=None):
         if comp['blocks'] or comp['refs']:
             yield sse('blocks', {'blocks': comp['blocks'], 'refs': comp['refs'], 'replay': True})
             cards.append({'kind': 'blocks', 'blocks': comp['blocks'], 'refs': comp['refs']})
+    except AiRefused as ex:           # 成本控制拒绝：原因原样给人看（今日额度用完、明天恢复…）
+        answer = answer or str(ex)
+        yield sse('error', {'text': str(ex)})
     except Exception as ex:
         answer = answer or _tr('出错了：{ex}', ex=ex)
         yield sse('error', {'text': _tr('大模型或查询出错：{ex}', ex=ex)})

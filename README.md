@@ -284,7 +284,10 @@ OpenAI-compatible endpoint.
 
    or by copying `config/llm.example.json` to `config/llm.local.json` (git-ignored) and filling it in. Environment
    variables take precedence over the file; the old names `MES_LLM_*` still work.
-2. Log in as an administrator, open **System → AI features**, turn on the master switch and the features you want.
+2. Log in as an administrator, open **System → AI features** and turn on the master switch. On-demand features (the
+   model is called only when someone asks) are then available; background / scheduled features stay off until you
+   turn them on one by one. A daily limit on calls and tokens (default 300 / 400,000) stops AI with a clear message
+   when it is reached; the page shows today's usage.
 
 SmartMOM ships with no model endpoint, model name or key, and no keys are stored in the repository. AI stays off until
 all three values are configured: until then the AI features use rule-based results, and demo mode replays recorded

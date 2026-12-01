@@ -315,19 +315,27 @@ class Ctx:
                 return res
         return self._llm_live(msgs, tools, json_mode, temperature)
 
+    USER_TRIGGERS = ('manual', 'debug', 'chat', 'node_test')        # 有人点了 / 问了才跑的；其它（event / schedule / webhook / automation）是后台自动运行
+
     def _llm_live(self, msgs, tools=None, json_mode=False, temperature=0.2):
-        if not ai.llm_available():
-            raise LLMUnavailable(_tr('没有配置大模型'))
-        err = None
-        for attempt in range(3):      # 网络抖动重试；JSON 模式不被支持时第二次起改用普通模式
-            try:
-                return ai.llm_chat(msgs, tools=tools, temperature=temperature, json_mode=json_mode and attempt == 0)
-            except Exception as ex:
-                err = ex
-                if getattr(ex, 'code', None) in (401, 403):
-                    break
-                time.sleep(1.5 * (attempt + 1))
-        raise LLMUnavailable(_tr('大模型调用失败：{err}', err=err))
+        from ..services.ai_budget import AiRefused
+        user_run = (self.ex.row.get('trigger') or 'manual') in self.USER_TRIGGERS
+        with ai.scope('user' if user_run else 'background', 'agents' if user_run else 'automation'):     # 成本控制：后台自动运行要"自动化"开着
+            if not ai.llm_available():
+                r = ai.refuse_reason()
+                raise LLMUnavailable(r[1] if r else _tr('没有配置大模型'))
+            err = None
+            for attempt in range(3):      # 网络抖动重试；JSON 模式不被支持时第二次起改用普通模式
+                try:
+                    return ai.llm_chat(msgs, tools=tools, temperature=temperature, json_mode=json_mode and attempt == 0)
+                except AiRefused as ex:   # 被成本控制拒绝（额度用完 / 后台没开）：不重试
+                    raise LLMUnavailable(str(ex))
+                except Exception as ex:
+                    err = ex
+                    if getattr(ex, 'code', None) in (401, 403):
+                        break
+                    time.sleep(1.5 * (attempt + 1))
+            raise LLMUnavailable(_tr('大模型调用失败：{err}', err=err))
 
     def do_action(self, node, op, payload, params):
         return self.ex.do_action(self.nid, op, payload, params, self.resume)

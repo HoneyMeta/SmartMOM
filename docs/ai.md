@@ -35,31 +35,54 @@ python tests/llm_check.py "Which machine produced the fewest parts today?"
 
 ## 2. Turn features on
 
-**System → AI features** (administrators): a master switch and one switch per feature. Stored in the `setting` table
-(key `ai_switches`); API `GET/PUT /api/ai/switches`.
+**System → AI features** (administrators): a master switch, one switch per feature and a daily limit. Stored in the
+`setting` table (key `ai_switches`); API `GET/PUT /api/ai/switches`.
 
-| Key | Feature |
-|---|---|
-| `ask` | AI assistant panel, ask-data page, "Ask AI" buttons, AI drafting of 8D reports |
-| `daily` | daily production report with AI analysis |
-| `watch` | AI watch: explains equipment anomalies, watches quality, equipment, schedule and material and drafts actions |
-| `automation` | one-sentence automation rules; agents running on events, schedules and webhooks (also needs `agents`) |
-| `tool_wear` | tool-wear estimation from spindle load (off: tool life by count only) |
-| `charge_opt` | least-cost charge optimization for melting |
-| `kb` | knowledge-base and SOP question answering |
-| `agents` | agent editor, debug runs, approval of agent actions |
-| `backtrace` | AI interpretation on the defect back-tracing page (the statistics work without AI) |
-| `coplan` | AI suggestions for casting–machining co-scheduling (the scheduling itself works without AI) |
-| `onboard` | onboarding assist: column mapping, tag meaning/unit/equipment/role drafts, tags from PLC programs |
-| `impl` | import assist: suggests which field a customer's spreadsheet column maps to |
-| `mcp` | MCP endpoint for external AI tools (`/mcp`) |
-| `cycle` | AI explanations in action-level cycle analysis, cycle drift watch |
-| `skills` | save a question as a skill and run it on parameters or a schedule |
-| `quality_plus` | quality assistant: PFMEA item drafts from defect history, complaint impact, reaction plans |
-| `erp` | ERP assistant: explains MRP suggestions, finds orders at risk, drafts purchase orders |
+The master switch is off on a new installation. Features come in three kinds:
+
+- **On demand**: the model is called only when someone clicks or asks. On by default once the master switch is on.
+- **Background / scheduled**: the model is called on a schedule even when nobody uses the system. Off by default; the
+  page marks them "runs in the background and keeps using quota". A model call from a background loop is refused unless
+  its background feature is on.
+- **No LLM**: local computation or an external interface; the switch only enables the feature.
+
+| Key | Kind | Feature |
+|---|---|---|
+| `ask` | on demand | AI assistant panel, ask-data page, "Ask AI" buttons, equipment anomaly explanations, AI drafting of 8D reports |
+| `daily` | on demand | AI commentary when someone clicks "Generate daily report" |
+| `kb` | on demand | knowledge-base and SOP question answering |
+| `agents` | on demand | agent editor, debug runs, agents called from the chat, approval of agent actions |
+| `backtrace` | on demand | AI interpretation on the defect back-tracing page (the statistics work without AI) |
+| `coplan` | on demand | AI suggestions for casting–machining co-scheduling (the scheduling itself works without AI) |
+| `onboard` | on demand | onboarding assist: column mapping, tag meaning/unit/equipment/role drafts, tags from PLC programs |
+| `impl` | on demand | import assist: suggests which field a customer's spreadsheet column maps to |
+| `cycle` | on demand | AI explanations in action-level cycle analysis, cycle drift watch |
+| `skills` | on demand | save a question as a skill, change its parameters, run it manually |
+| `quality_plus` | on demand | quality assistant: PFMEA item drafts from defect history, complaint impact, reaction plans |
+| `erp` | on demand | ERP assistant: explains MRP suggestions, finds orders at risk, drafts purchase orders |
+| `watch` | background | AI watch: checks quality, equipment, schedule and material every minute and drafts actions |
+| `automation` | background | one-sentence automation rules; agents running on events, schedules and webhooks (also needs `agents`) |
+| `daily_auto` | background | the scheduled daily report (Reports → Production daily report) with AI commentary |
+| `skills_schedule` | background | AI conclusions of scheduled skill runs |
+| `tool_wear` | no LLM | tool-wear estimation from spindle load (off: tool life by count only) |
+| `charge_opt` | no LLM | least-cost charge optimization for melting |
+| `mcp` | no LLM | MCP endpoint for external AI tools (`/mcp`); off by default |
 
 When a feature is off, its API returns HTTP 403 with `{"code": "ai_disabled", "feature": "<key>"}`, the menu entry is
 greyed out and the status bar shows that AI is off.
+
+Upgrading from 1.0.0: background features that were on are switched off once (the stored settings carry no cost-policy
+marker yet); turn them on again on this page if you want them. The scheduled daily report now needs `daily_auto` for
+its AI commentary and scheduled skills need `skills_schedule`; without them they run rule-based.
+
+### Daily limit and usage
+
+Every model call goes through one place (`smartmom/services/ai.py`, `_send`), which checks the background switches and
+the daily limit and counts the call. The limit is a number of calls and a number of tokens per day (default 300 calls /
+400,000 tokens, `usage.total_tokens` of the model response). When either is reached, further calls are refused with a
+message that says so, AI features fall back to their rule-based versions, and administrators get one inbox notice for
+that day. The counters reset the next day. The page shows today's calls and tokens, the split by feature and the number
+of refused calls; `GET /api/ai/usage?days=14` returns today's usage and the last days (table `ai_usage`).
 
 ### Run modes
 

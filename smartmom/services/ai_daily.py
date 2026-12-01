@@ -462,7 +462,7 @@ def schedule_tick():
     if now.strftime('%H:%M') < v.get('time', '23:50') or v.get('last_run') == now.strftime('%Y-%m-%d'):
         return None
     day = (now - timedelta(days=1)) if v.get('target') == 'yesterday' else now
-    r = generate(day.strftime('%Y-%m-%d'), use_ai=ai_switch.enabled('daily'))
+    r = generate(day.strftime('%Y-%m-%d'), use_ai=ai_switch.enabled('daily') and ai_switch.enabled('daily_auto'))     # 定时生成：AI 解读要"定时 AI 日报"（后台定时）开着
     v['last_run'] = now.strftime('%Y-%m-%d')
     with db.engine.begin() as c:
         db.set_setting(c, 'daily_schedule', json.dumps(v, ensure_ascii=False), _tr('日报定时生成（报表 → 生产日报）'))

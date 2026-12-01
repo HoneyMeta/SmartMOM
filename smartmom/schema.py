@@ -399,6 +399,9 @@ thread_t = _t('assistant_thread', sa.Column('user', sa.String(80), index=True), 
 message_t = _t('assistant_message', sa.Column('thread', sa.Integer, index=True), sa.Column('role', sa.String(20)), sa.Column('content', sa.Text),
                sa.Column('page', sa.String(300)), sa.Column('record', sa.JSON), sa.Column('steps', sa.JSON), sa.Column('receipts', sa.JSON),
                sa.Column('cards', sa.JSON), sa.Column('created_at', sa.DateTime))
+# 每天的大模型用量（v0510）：次数、token、被拒次数、按功能分；每日上限见 services/ai_budget.py
+ai_usage_t = _t('ai_usage', sa.Column('day', sa.Date, unique=True, index=True), sa.Column('calls', sa.Integer), sa.Column('tokens', sa.Integer),
+                sa.Column('refused', sa.Integer), sa.Column('by_feature', sa.JSON), sa.Column('updated_at', sa.DateTime))
 
 # ---------------- AI 体验（4.7；原来定义在 services/ai_plus|ai_automation|ai_watch，5.0 起所有表都在本文件，迁移才看得全） ----------------
 ai_pin_t = _t('ai_pin', sa.Column('user', sa.String(80), index=True), sa.Column('title', sa.String(200)), sa.Column('block', sa.JSON),

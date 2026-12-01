@@ -104,7 +104,8 @@ Under **System** (administrators; the exact pages depend on the role's permissio
 - **Roles & Permissions:** roles with page, button and API permission points and data scopes (plant, workshop, line).
 - **Users**, **API Keys** (header `X-API-Key`; permissions and scope like roles, expiry, IP allow-list; only hashes are
   stored), **MCP Access**.
-- **AI features:** master switch, feature switches, run mode (see [ai.md](ai.md)).
+- **AI features:** master switch, feature switches (on demand / background), daily limit and today's usage, run mode
+  (see [ai.md](ai.md)).
 - **Backup & Restore:** schedule, manual backups, restore drills.
 - **Audit Trail:** who changed what, before and after, source (UI, API, AI, agent, import, collector), IP; append-only.
 - System parameters such as `backup_enabled`, `backup_time`, `mcp_rate_per_min`, `mcp_allowed_origins`.

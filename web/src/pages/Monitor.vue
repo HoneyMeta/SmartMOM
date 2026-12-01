@@ -48,7 +48,7 @@
           <el-button @click="router.push(newRec('repair_order', { equipment: cur.id, fault: cur.alarm || '' }))"><el-icon><SetUp /></el-icon>{{ $t('monitor.requestRepair') }}</el-button>
           <el-button @click="router.push('/e/equipment?id=' + cur.id)">{{ $t('common.equipmentRegister') }}</el-button>
           <span class="grow" />
-          <el-button v-if="aiOn('watch')" type="primary" plain :loading="exb" @click="explain"><el-icon><MagicStick /></el-icon>{{ $t('monitor.aiExplainCurrentState') }}</el-button>
+          <el-button v-if="aiOn('ask')" type="primary" plain :loading="exb" @click="explain"><el-icon><MagicStick /></el-icon>{{ $t('monitor.aiExplainCurrentState') }}</el-button>
           <el-button v-if="aiOn('ask')" @click="dr = false; askAi($t('monitor.n0IsCurrently1Help', [codeName(cur.code, cur.name), ST[st(cur)] || '']), devItem(cur), { action: 'diagnose' })">{{ $t('monitor.askAiToInvestigate') }}</el-button>
         </div>
         <div v-if="ex" class="ex hm-card">

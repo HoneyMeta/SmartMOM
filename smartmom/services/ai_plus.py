@@ -72,24 +72,29 @@ _state = {'auto': 0.0, 'watch': 0.0, 'daily': 0.0}
 
 
 def _bg_once():
+    """后台循环（没有人操作）：每段都标成"后台定时"的对应功能（ai.scope），模型调用要那个后台开关开着才放行（见 ai._send）。"""
     from . import ai_switch
+    from .ai import scope
     now = time.time()
     if now - _state['auto'] >= 30:
         _state['auto'] = now
         try:
-            ai_automation.tick()
+            with scope('background', 'automation'):
+                ai_automation.tick()
         except Exception:
             log.exception('automation tick')
     if now - _state['watch'] >= 60 and ai_switch.enabled('watch'):
         _state['watch'] = now
         try:
-            ai_watch.scan()
+            with scope('background', 'watch'):
+                ai_watch.scan()
         except Exception:
             log.exception('watch scan')
     if now - _state['daily'] >= 30:
         _state['daily'] = now
         try:
-            ai_daily.schedule_tick()
+            with scope('background', 'daily_auto'):
+                ai_daily.schedule_tick()
         except Exception:
             log.exception('daily schedule')
 

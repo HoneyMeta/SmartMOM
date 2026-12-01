@@ -436,7 +436,22 @@
   "theLlmConnectionIsConfigured": "The LLM connection is configured by an administrator on the server",
   "turnAllOff": "Turn All Off",
   "turnAllOn": "Turn All On",
-  "waitingForMasterSwitch": "Waiting for master switch"
+  "waitingForMasterSwitch": "Waiting for master switch",
+  "costPolicySub": "The master switch is off by default: turn it on when needed and off afterwards. When it is on, the \"on-demand\" features work (the LLM is called only when someone uses them); \"background / scheduled\" features are off by default and keep using quota when on. There is a daily limit; when it is reached, AI stops and says why.",
+  "turnOnDemand": "Turn on all on-demand features",
+  "masterOnHint": "On: the features switched on below can be used (remember to turn it off afterwards)",
+  "masterOffHint": "Off: the LLM is never called and nothing is spent",
+  "todayUsage": "Today's usage",
+  "quotaReached": "Limit reached",
+  "calls": "Calls",
+  "byFeature": "By feature: {0}",
+  "refusedToday": "{0} calls were refused today (quota or background switch)",
+  "dailyLimit": "Daily limit",
+  "callsUnit": "calls",
+  "bgWarning": "Runs in the background on a schedule and keeps using quota",
+  "kindDemandTip": "Calls the LLM only when someone clicks or asks",
+  "kindBackgroundTip": "Calls the LLM on a schedule even when nobody is using it; off by default",
+  "kindLocalTip": "Local computation or an external interface; uses no LLM quota"
  },
  "aiTab": {
   "aiCompleteTags": "AI: Complete Tags",

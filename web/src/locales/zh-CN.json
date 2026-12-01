@@ -436,7 +436,22 @@
   "theLlmConnectionIsConfigured": "大模型连接由管理员在服务器上配置",
   "turnAllOff": "全部关闭",
   "turnAllOn": "全部开启",
-  "waitingForMasterSwitch": "待总开关"
+  "waitingForMasterSwitch": "待总开关",
+  "costPolicySub": "总开关默认关闭，需要时再打开，用完关掉。打开后\"按需\"功能可用（有人使用时才调用大模型）；\"后台定时\"功能默认关闭，开了会持续消耗额度。每天有调用上限，到了就停止并说明原因。",
+  "turnOnDemand": "打开全部按需功能",
+  "masterOnHint": "已开启：下面打开的功能可以使用（用完记得关掉）",
+  "masterOffHint": "已关闭：不调用大模型，不花钱",
+  "todayUsage": "今日用量",
+  "quotaReached": "已到上限",
+  "calls": "次数",
+  "byFeature": "按功能：{0}",
+  "refusedToday": "今天因为额度或后台开关拒绝了 {0} 次调用",
+  "dailyLimit": "每日上限",
+  "callsUnit": "次",
+  "bgWarning": "后台定时运行，会持续消耗额度",
+  "kindDemandTip": "有人点了、问了才调用大模型",
+  "kindBackgroundTip": "没有人操作也会定时调用大模型，默认关闭",
+  "kindLocalTip": "本地计算或对外接口，不用大模型额度"
  },
  "aiTab": {
   "aiCompleteTags": "AI 补全点位",

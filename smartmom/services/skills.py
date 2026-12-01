@@ -532,11 +532,13 @@ def tick(force_ids=None):
 async def loop():
     import asyncio
     from .ai_switch import enabled
+    from .ai import scope
     await asyncio.sleep(25)
     while True:
         try:
             if enabled('skills'):
-                await asyncio.to_thread(tick)
+                with scope('background', 'skills_schedule'):       # 定时运行写结论要"技能定时运行"（后台定时）开着，见 ai._send
+                    await asyncio.to_thread(tick)
         except Exception:
             log.exception('skills tick')
         await asyncio.sleep(20)

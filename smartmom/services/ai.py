@@ -2,9 +2,17 @@
 
 大模型配置：config/llm.local.json（不入库）或环境变量 MOM_LLM_BASE_URL / MOM_LLM_API_KEY / MOM_LLM_MODEL（旧名 MES_LLM_*），
 OpenAI 兼容接口。代码里没有默认的接口地址和模型：地址、模型、密钥三项都配齐才算已配置，否则所有功能退回规则版，页面照常可用。
+
+成本控制（ai_switch.py 文件头）：所有模型调用都走 _send()——唯一调用模型的地方。它先检查
+  1) 是谁发起的（_SCOPE）：有人发起的请求（ai_switch 的中间件设 trigger=user）算"按需"；后台循环里的调用算"后台"，
+     要对应的后台功能开着（scope('background', 'watch') 之类；没标功能的后台调用一律拒绝），否则拒绝；
+  2) 每日上限（ai_budget.check）；
+然后调用、计数（次数 + usage.total_tokens，按功能分）。拒绝时抛 ai_budget.AiRefused（消息给人看）。
+llm_available() 也把这两条算进去：后台功能没开 / 额度用完时返回 False，各功能退回规则版。
 """
 from ..env import get as env_get
 from ..i18n import _tr
+import contextvars
 import json
 import os
 import re
@@ -12,6 +20,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 import sqlalchemy as sa
@@ -53,8 +62,50 @@ def llm_configured(cfg) -> bool:
     return all(str(cfg.get(k) or '').strip() for k in ('base_url', 'model', 'api_key'))
 
 
+# ---------------- 谁发起的调用（成本控制） ----------------
+_SCOPE: contextvars.ContextVar = contextvars.ContextVar('mom_ai_scope', default=None)
+
+
+@contextmanager
+def scope(trigger: str, feature: str | None = None):
+    """标记这段代码里的模型调用：trigger = user（有人操作）| background（后台定时）；feature = 功能 key（后台的要对应开关）。
+    后台循环用：with ai.scope('background', 'watch'): ai_watch.scan()"""
+    tok = _SCOPE.set({'trigger': trigger, 'feature': feature})
+    try:
+        yield
+    finally:
+        _SCOPE.reset(tok)
+
+
+def current_scope() -> dict:
+    s = _SCOPE.get()
+    if s:
+        return s
+    from .. import context
+    if context.get().get('source') in ('ui', 'api'):          # HTTP 请求里（没经过 ai_switch 的中间件，如测试直接调用）
+        return {'trigger': 'user', 'feature': None}
+    return {'trigger': 'background', 'feature': None}
+
+
+def refuse_reason() -> tuple[str, str] | None:
+    """现在调用模型会被拒绝吗：(原因代码, 给人看的话) 或 None。不检查配置。"""
+    from . import ai_budget, ai_switch
+    s = current_scope()
+    if s['trigger'] == 'background':
+        key = s.get('feature')
+        if ai_switch.kind_of(key) != 'background':
+            return 'background', _tr('后台任务里的 AI 调用没有对应的后台开关，这次不调用大模型')
+        if not ai_switch.enabled(key):
+            return 'background', _tr('后台定时的 AI（{label}）没有开启，这次不调用大模型（系统 → AI 功能 → 后台定时）', label=ai_switch.LABEL.get(key, key))
+    msg = ai_budget.exceeded_reason()
+    if msg:
+        return 'budget', msg
+    return None
+
+
 def llm_available():
-    return llm_configured(llm_cfg())
+    """现在能真的调用大模型吗：配置齐了、总开关开着且没在演示回放（llm_cfg）、没超每日上限、后台调用的话对应后台功能开着。"""
+    return llm_configured(llm_cfg()) and refuse_reason() is None
 
 
 # 5.0：大模型调用计数（技能的定时运行要证明"不调用大模型"；GET /api/skills/llm_calls 读）
@@ -67,42 +118,71 @@ def with_lang(messages):
     return list(messages) + [{'role': 'system', 'content': i18n.llm_instruction()}]
 
 
-def _post(messages, tools=None, temperature=0.2):
-    LLM_CALLS['n'] += 1
-    messages = with_lang(messages)
+def _transport(url, body, headers, timeout):
+    """一次 HTTP 请求（测试里换成假的模型）。"""
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+RETRY_CODES = (429, 500, 502, 503, 504)
+
+
+def _send(body: dict, *, timeout=120, retries=0) -> dict:
+    """唯一调用大模型的地方：检查成本控制（后台开关、每日上限）→ 调用（网关断连 / 限流 / 5xx 按 retries 退避重试）
+    → 计数（次数 + usage.total_tokens，按功能分）。返回接口的 JSON。"""
+    from . import ai_budget
     cfg = llm_cfg()
-    body = {'model': cfg['model'], 'messages': messages, 'temperature': temperature}
+    if not llm_configured(cfg):
+        from . import ai_switch
+        raise ai_budget.AiRefused(_tr('AI 总开关没有打开，或者没有配置大模型') if not ai_switch.enabled() or llm_configured(llm_cfg(raw=True))
+                                  else _tr('没有配置大模型'), 'off')
+    why = refuse_reason()
+    if why and why[0] == 'background':
+        raise ai_budget.AiRefused(why[1], 'background')
+    ai_budget.check()
+    s = current_scope()
+    feature = s.get('feature') or ('ask' if s['trigger'] == 'user' else 'other')
+    LLM_CALLS['n'] += 1
+    body = {'model': cfg['model'], **body}
+    url = cfg['base_url'].rstrip('/') + '/chat/completions'
+    headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg['api_key']}
+    attempt = 0
+    try:
+        while True:
+            try:
+                j = _transport(url, body, headers, timeout)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code not in RETRY_CODES or attempt >= retries:
+                    raise
+            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+                if attempt >= retries:
+                    raise
+            attempt += 1
+            time.sleep(2 * attempt)
+    except Exception:
+        ai_budget.record(feature, 0)          # 失败的调用也算一次（可能已经计费）
+        raise
+    ai_budget.record(feature, int((j.get('usage') or {}).get('total_tokens') or 0))
+    return j
+
+
+def _post(messages, tools=None, temperature=0.2):
+    body = {'messages': with_lang(messages), 'temperature': temperature}
     if tools:
         body['tools'] = tools
-    req = urllib.request.Request(cfg['base_url'].rstrip('/') + '/chat/completions', data=json.dumps(body).encode(),
-                                 headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg['api_key']})
-    for attempt in range(4):       # 网关偶尔断连（SSL EOF、Remote end closed）或限流/5xx：退避重试
-        try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                return json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504) or attempt == 3:
-                raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
-            if attempt == 3:
-                raise
-        time.sleep(2 * (attempt + 1))
+    return _send(body, timeout=120, retries=3)       # 网关偶尔断连（SSL EOF、Remote end closed）或限流/5xx：退避重试
 
 
 def llm_chat(messages, tools=None, temperature=0.2, json_mode=False):
     """一次大模型调用：返回 (message, 用掉的 token 数)。智能体和聊天助手共用。"""
-    LLM_CALLS['n'] += 1
-    messages = with_lang(messages)
-    cfg = llm_cfg()
-    body = {'model': cfg['model'], 'messages': messages, 'temperature': temperature}
+    body = {'messages': with_lang(messages), 'temperature': temperature}
     if tools:
         body['tools'] = tools
     if json_mode:
         body['response_format'] = {'type': 'json_object'}
-    req = urllib.request.Request(cfg['base_url'].rstrip('/') + '/chat/completions', data=json.dumps(body).encode(),
-                                 headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg['api_key']})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        j = json.loads(r.read())
+    j = _send(body, timeout=120)
     return j['choices'][0]['message'], int((j.get('usage') or {}).get('total_tokens') or 0)
 
 
@@ -334,7 +414,9 @@ def rule_answer(q):
     if not parts:
         parts.append(_tr('今天浇注 {castings}、入库 {stored}、废品率 {v:.2f}%、用电 {kwh:.0f} kWh。', castings=p['castings'], stored=p['stored'], v=qa['scrap_rate'] * 100, kwh=en['kwh']))
     from . import ai_switch
+    why = None if ai_switch.demo() else refuse_reason()
     parts.append(_tr('\n（演示模式：这个问题没有录制的 AI 回答，以下是按规则统计的常见指标。）') if ai_switch.demo() else
+                 _tr('\n（{why}）', why=why[1]) if why and llm_configured(llm_cfg()) else
                  _tr('\n（当前没有配置大模型，只能回答常见指标；配置后可以用自然语言任意查询。）'))
     return '\n'.join(parts)
 
@@ -515,7 +597,7 @@ def kb_ask(body: dict = Body(...), user=Depends(current_user)):
 
 @router.get('/api/ai/status')
 def status(user=Depends(current_user)):
-    from . import ai_switch
+    from . import ai_budget, ai_switch
     cfg = llm_cfg(raw=True)
     return {'available': llm_available(), 'configured': llm_configured(cfg), 'model': cfg['model'], 'base_url': cfg['base_url'],
-            'config_file': 'config/llm.local.json', 'mode': ai_switch.status()['mode']}
+            'config_file': 'config/llm.local.json', 'mode': ai_switch.status()['mode'], 'usage': ai_budget.usage()}
