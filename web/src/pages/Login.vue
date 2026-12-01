@@ -2,11 +2,11 @@
   <div class="login hm-grid-bg">
     <div class="side">
       <div class="brand"><img src="/brand/mark.svg" alt="" /><div><b>{{ $t('common.smartmomFull') }}</b><small>{{ $t('topBar.manufacturingOperationsManagement') }}</small></div></div>
-      <h1>{{ $t('login.everyPartEveryHeatEvery') }}<br />{{ $t('login.visible') }}<span class="ai">{{ $t('login.andExplainedByAi') }}</span>{{ $t('home.k3429') }}</h1>
+      <h1>{{ $t('login.heroLine1') }}<br /><span class="ai">{{ $t('login.heroLine2') }}</span></h1>
       <ul class="pts">
-        <li><i />{{ $t('login.productionQualityMaintenanceInventor') }}</li>
-        <li><i />{{ $t('login.realTimeOpcUaModbus') }}</li>
-        <li><i />{{ $t('login.handAnyDataToAi') }}</li>
+        <li><i />{{ $t('login.pointData') }}</li>
+        <li><i />{{ $t('login.pointCollect') }}</li>
+        <li><i />{{ $t('login.pointAi') }}</li>
       </ul>
       <img class="hero" src="/art/login-hero.webp" alt="" aria-hidden="true" draggable="false" />
       <div class="foot">{{ $t('login.honeymeta') }}</div>
@@ -51,7 +51,10 @@ const router = useRouter(), route = useRoute();
 // First run (production mode, no accounts yet): GET /api/setup/admin -> { needed, demo, lang }; create the first administrator, then the set-up wizard
 const setup = ref<{ needed?: boolean; demo?: boolean }>({});
 const sa = ref({ name: '', username: 'admin', password: '', password2: '' });
-onMounted(() => { call('GET', '/api/setup/admin', undefined, true).then((r: any) => { setup.value = r || {}; }).catch(() => {}); });
+onMounted(() => { call('GET', '/api/setup/admin', undefined, true).then((r: any) => {
+  setup.value = r || {};
+  if (setup.value.demo === false && u.value === 'admin') u.value = '';   // no demo accounts here (production): don't pre-fill admin
+}).catch(() => {}); });
 async function createAdmin() {
   const f = sa.value;
   if (!f.username || f.password.length < 8) { ElMessage.error($t('login.passwordMin8')); return; }

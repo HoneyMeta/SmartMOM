@@ -3517,21 +3517,20 @@
   "widthMm": "宽 mm"
  },
  "login": {
-  "andExplainedByAi": "AI 都能解释",
   "confirmPassword": "确认密码",
   "createAdministrator": "创建管理员",
   "demoAccountsAdminAdministratorManage": "演示账号：admin（管理员）、manager、planner、leader、operator、qc、maint、wh、engineer，密码 honey123",
-  "everyPartEveryHeatEvery": "每一件、每一炉、每一台设备，",
   "firstRunNoAccounts": "首次运行：还没有任何账号。先创建管理员账号，然后进入开局向导。",
   "foundryMachiningIntegratedPlants": "铸造 / 机加 / 一体化工厂",
-  "handAnyDataToAi": "选中任何数据交给 AI：解释、追溯、起草单据，人确认后才提交",
   "honeymeta": "蜂元科技（郑州）有限责任公司 · HoneyMeta",
   "password": "密码",
   "passwordMin8": "密码（至少 8 位）",
   "passwordsDoNotMatch": "两次输入的密码不一致",
-  "productionQualityMaintenanceInventor": "生产、质量、设备、物料、追溯一套系统",
-  "realTimeOpcUaModbus": "OPC UA / Modbus / MQTT 实时采集，数据时钟对齐现场",
-  "visible": "都看得见，"
+  "heroLine1": "生产、质量、设备、仓库",
+  "heroLine2": "在同一套系统里管理",
+  "pointData": "工单、报工、检验、出入库和追溯用的是同一份数据",
+  "pointCollect": "设备数据可通过 OPC UA、Modbus、MQTT 自动采集",
+  "pointAi": "AI 助手能查数据、解释指标、起草单据，提交前由人确认"
  },
  "machDefects": {
   "eachCsvRowPartCode": "CSV 每行：零件码,特性代码,实测值[,设备]。特性代码对应检验项目（如 BORE_DIA、FLAT、POS_OIL），按上下限自动判定。",

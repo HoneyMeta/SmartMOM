@@ -3517,21 +3517,20 @@
   "widthMm": "Width mm"
  },
  "login": {
-  "andExplainedByAi": "and explained by AI",
   "confirmPassword": "Confirm password",
   "createAdministrator": "Create Administrator",
   "demoAccountsAdminAdministratorManage": "Demo accounts: admin (administrator), manager, planner, leader, operator, qc, maint, wh, engineer; password honey123",
-  "everyPartEveryHeatEvery": "Every part, every heat, every machine:",
   "firstRunNoAccounts": "First run: no accounts exist yet. Create the administrator account, then the setup wizard starts.",
   "foundryMachiningIntegratedPlants": "Foundry / machining / integrated plants",
-  "handAnyDataToAi": "Hand any data to AI: explain, trace, draft documents, submitted only after a person confirms",
   "honeymeta": "HoneyMeta",
   "password": "Password",
   "passwordMin8": "Password (at least 8 characters)",
   "passwordsDoNotMatch": "The passwords don't match",
-  "productionQualityMaintenanceInventor": "Production, quality, maintenance, inventory and traceability in one system",
-  "realTimeOpcUaModbus": "Real-time OPC UA / Modbus / MQTT collection, with a data clock aligned to the shop floor",
-  "visible": "visible,"
+  "heroLine1": "Production, quality, equipment, warehouse",
+  "heroLine2": "managed in one system",
+  "pointData": "Work orders, production reporting, inspection, stock moves and traceability share one set of data",
+  "pointCollect": "Machine data is collected automatically over OPC UA, Modbus and MQTT",
+  "pointAi": "The AI assistant looks up data, explains metrics and drafts documents; a person confirms before anything is submitted"
  },
  "machDefects": {
   "eachCsvRowPartCode": "Each CSV row: part code,characteristic code,measured value[,equipment]. Characteristic codes map to inspection items (e.g. BORE_DIA, FLAT, POS_OIL) and are judged against the limits automatically.",
