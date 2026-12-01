@@ -263,6 +263,23 @@ def main():
     ids = {x['id'] for x in r.get('items', [])} if code == 200 else set()
     check('列表按数据范围过滤（本线 + 未分配的可见，二线不可见）', e1 in ids and e3 in ids and e2 not in ids and all(x['line'] in (None, l1) for x in r['items']), f'{len(ids)} 台')
     check('范围外的单条读 404', http('GET', f'/api/e/equipment/{e2}', token=tk)[0] == 404)
+    # 1.1.0 安全修复：通用接口（列表 / 单条 / CSV 导出）对谁都不返回 password_hash 等哈希字段
+    leaks = []
+    for who, t in (('admin', admin), ('qc', login('qc'))):
+        code, r = http('GET', '/api/e/sys_user?size=500', token=t)
+        if code == 403:
+            continue
+        items = (r.get('items') or []) if code == 200 else []
+        if code != 200 or not items or any('password_hash' in x for x in items):
+            leaks.append(f'{who} list {code}')
+            continue
+        code, one = http('GET', f"/api/e/sys_user/{items[0]['id']}", token=t)
+        if code != 200 or 'password_hash' in one.get('item', {}):
+            leaks.append(f'{who} record {code}')
+        code, csv_raw = http('GET', '/api/e/sys_user.csv', token=t)
+        if code != 200 or b'pbkdf2$' in (csv_raw if isinstance(csv_raw, bytes) else json.dumps(csv_raw).encode()):
+            leaks.append(f'{who} csv {code}')
+    check('GET /api/e/sys_user 不返回 password_hash（列表、单条、CSV 导出）', not leaks, '、'.join(leaks))
     check('范围内可改', http('PUT', f'/api/e/equipment/{e1}', {'model': 'FC-M1'}, tk)[0] == 200)
     check('范围外不能改', http('PUT', f'/api/e/equipment/{e2}', {'model': 'x'}, tk)[0] == 403)
     check('不能把记录改到范围外', http('PUT', f'/api/e/equipment/{e1}', {'line': l2}, tk)[0] == 403)

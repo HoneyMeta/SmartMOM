@@ -23,6 +23,7 @@ EXT_FILTER = None           # fn(实体, 表, 字段, 'eq'|'ge'|'lt', 值) -> �
 EXT_SORT = None             # fn(实体, 表, 字段) -> 排序表达式 | None
 EXT_SEARCH = None           # fn(实体, 表, 关键词) -> [条件]
 EXT_COLS = None             # fn(实体) -> [(键, 中文名, 取值函数(行))]
+HASH_FIELDS = frozenset(('password_hash', 'key_hash', 'token_hash', 'pin_hash', 'secret_hash'))   # 不出通用接口的哈希字段
 LABEL_HOOKS: list = []      # fn(conn, 实体, 行列表)：补 <字段>__label
 GUARDS: list = []           # fn(实体, 操作, 请求体, 用户, 当前行|None) -> None 继续 | dict 直接作为响应返回（如"已提交审批"）；可抛 HTTPException
 # 命名视图：(实体, 视图名) -> (中文名, fn(table) -> SQL 条件)。列表接口 ?view=<名> 使用；首页计数等也调同一个函数，口径一致
@@ -67,6 +68,9 @@ def attach_labels(conn, entity: str, items: list[dict]):
                 r[f.name + '__label'] = lab.get(r[f.name], f'#{r[f.name]}')
     for h in LABEL_HOOKS:
         h(conn, entity, items)
+    for r in items:                       # 密码 / 密钥 / 令牌 / PIN 的哈希不出通用接口（列表、详情、导出）；界面用不到，谁都不给
+        for k in HASH_FIELDS & r.keys():
+            del r[k]
     return items
 
 
