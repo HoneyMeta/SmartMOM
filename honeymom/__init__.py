@@ -1,9 +1,9 @@
 """Deprecated alias of the `smartmom` package (SmartMOM was formerly called HoneyMOM).
 
 `import honeymom`, `import honeymom.<module>`, `from honeymom.<module> import ...` and `python -m honeymom ...` keep
-working for one release. They resolve to the same module objects as `smartmom`, so there is only one copy of the
+working in 1.0.x and 1.1.x. They resolve to the same module objects as `smartmom`, so there is only one copy of the
 application state. Switch scripts, services and imports to `smartmom` / `python -m smartmom`: this alias will be
-removed in the next release.
+removed in 1.2.0.
 """
 import importlib
 import importlib.abc
@@ -14,7 +14,7 @@ import warnings
 import smartmom as _smartmom
 
 warnings.warn('The honeymom package was renamed to smartmom. Use "import smartmom" and "python -m smartmom"; '
-              'the honeymom alias will be removed in the next release.', DeprecationWarning, stacklevel=2)
+              'the honeymom alias will be removed in 1.2.0.', DeprecationWarning, stacklevel=2)
 
 _OLD, _NEW = __name__, 'smartmom'
 

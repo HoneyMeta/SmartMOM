@@ -57,6 +57,8 @@ System → AI features if you want them. The scheduled daily report and schedule
   without demo accounts.
 - New offline checks in CI: `tests/login_guard_check.py`, `tests/ai_cost_check.py`; `foundation_check` checks that
   `/api/e/sys_user` returns no password hash.
+- The deprecated `honeymom` alias (package and `python -m honeymom`) is kept in 1.1.0 so that this security update
+  does not break existing scripts. It will be removed in 1.2.0; switch to `smartmom`.
 
 ## 1.0.0 (2026-11-23)
 
