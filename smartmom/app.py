@@ -83,13 +83,19 @@ def build_app():
 
     @app.post('/api/login')
     def login(body: dict = Body(...)):
+        from . import login_guard
         name = (body.get('username') or '').strip()
+        ip = context.ip()
+        login_guard.precheck(name, ip)          # 账号或 IP 失败太多次 → 429，先不核对密码（smartmom/login_guard.py）
         with db.engine.connect() as c:
             u = db.get(c, 'sys_user', username=name)
         if not u or not u['active'] or not auth.check_pw(body.get('password') or '', u['password_hash']):
+            locked = login_guard.failed(name, ip)
             with db.engine.begin() as c:
-                audit.audit(c, 'login_fail', 'sys_user', u['id'] if u else None, target=f'login:{name[:60]}', user=name[:80] or '?')
+                audit.audit(c, 'login_fail', 'sys_user', u['id'] if u else None, target=f'login:{name[:60]}', user=name[:80] or '?',
+                            detail={'locked': True} if locked else None)
             raise HTTPException(401, _tr('账号或密码不对'))
+        login_guard.succeeded(name)
         with db.engine.begin() as c:
             audit.audit(c, 'login', 'sys_user', u['id'], target=f'login:{name}', user=name)
         return {'token': auth.make_token(u), 'user': {'username': u['username'], 'name': u['name'], 'roles': u['roles']}}

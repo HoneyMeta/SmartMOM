@@ -5165,5 +5165,6 @@
 "\n（{why}）": "\n({why})",
 "今天的 AI 调用次数已到上限（{n} / {lim} 次），明天自动恢复；管理员可在 系统 → AI 功能 调高每日上限。": "Today's AI call limit has been reached ({n} / {lim} calls). It resets tomorrow; an administrator can raise the daily limit in System → AI Features.",
 "今天的 AI 用量已到上限（{n} / {lim} token），明天自动恢复；管理员可在 系统 → AI 功能 调高每日上限。": "Today's AI usage limit has been reached ({n} / {lim} tokens). It resets tomorrow; an administrator can raise the daily limit in System → AI Features.",
-"今日 AI 额度已用完": "Today's AI quota is used up"
+"今日 AI 额度已用完": "Today's AI quota is used up",
+"登录尝试过于频繁，请 {n} 分钟后再试": "Too many sign-in attempts. Try again in {n} minute(s)."
 }

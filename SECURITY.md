@@ -44,6 +44,10 @@ These are known properties of the software, not vulnerabilities. Please take the
   Protect plant networks with network segmentation and the security features of your brokers and servers.
 - **HTTPS.** SmartMOM serves plain HTTP. Put it behind a reverse proxy with TLS when it is reachable beyond a trusted
   network (browsers also need HTTPS for camera barcode scanning on phones).
+- **Sign-in attempts.** After 5 failed sign-ins a user name is locked for 15 minutes, and a client address is locked
+  after 30 failures in that time (`MOM_LOGIN_MAX_FAILS`, `MOM_LOGIN_IP_MAX_FAILS`, `MOM_LOGIN_LOCK_MINUTES`, see
+  [docs/configuration.md](docs/configuration.md#sign-in)). The counters are kept in memory. `X-Forwarded-For` /
+  `X-Real-IP` are trusted only from a proxy on the same machine or from addresses in `MOM_TRUSTED_PROXIES`.
 - **AI features.** When you configure a model endpoint, the AI features send prompts that contain plant data (query
   results, page context) to that endpoint. Use an endpoint you trust, or a self-hosted model. AI features are off by
   default.

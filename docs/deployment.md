@@ -183,6 +183,7 @@ server {
     location / {
         proxy_pass http://127.0.0.1:8900;
         proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;             # SSE for the AI assistant
@@ -190,6 +191,12 @@ server {
     }
 }
 ```
+
+SmartMOM takes the client address from `X-Real-IP` / `X-Forwarded-For` only when the request comes from `127.0.0.1`
+or `::1`, as with the proxy above. If the proxy reaches SmartMOM from another address (another host, or a published
+Docker port, where requests come from the Docker network gateway), add that address to `MOM_TRUSTED_PROXIES`;
+otherwise every request appears to come from the proxy, and the sign-in lock per client address (see
+[configuration.md](configuration.md#sign-in)) applies to all users behind it.
 
 ## Backups
 

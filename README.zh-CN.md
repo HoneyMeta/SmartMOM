@@ -234,6 +234,7 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 | `MOM_BACKUP_DIR` | `<数据目录>/backups` | 备份存放位置。 |
 | `MOM_LLM_BASE_URL`、`MOM_LLM_API_KEY`、`MOM_LLM_MODEL` | – | AI 功能用的 OpenAI 兼容接口。 |
 | `MOM_ADMIN_PASSWORD` | – | `python -m smartmom create-admin` 不提示输入时用的密码。 |
+| `MOM_LOGIN_MAX_FAILS`、`MOM_LOGIN_LOCK_MINUTES` | `5`、`15` | 同一账号登录失败几次后锁定、锁几分钟（按客户端地址另有 `MOM_LOGIN_IP_MAX_FAILS`，默认 `30`）。设成 `0` 不锁。 |
 
 旧版本的变量名（`MES_DB`、`HM_DATA`、`MES_LLM_*` 和其他 `MES_*` / `HM_*`）仍然有效；新旧都设置时以 `MOM_*` 为准。
 

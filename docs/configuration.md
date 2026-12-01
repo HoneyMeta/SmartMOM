@@ -53,6 +53,25 @@ scripts need no change; when both are set, the new name wins. Empty values count
 There are no built-in model defaults. AI calls a model only when base URL, model and key are all set (here or in
 `config/llm.local.json`; the variables win). See [ai.md](ai.md).
 
+### Sign-in
+
+| Variable | Old name | Default | Meaning |
+|---|---|---|---|
+| `MOM_LOGIN_MAX_FAILS` | – | `5` | Failed sign-ins after which a user name is locked. `0`: no lock per user name. |
+| `MOM_LOGIN_IP_MAX_FAILS` | – | `30` | Failed sign-ins from one client address (any user names) after which that address is locked. `0`: no lock per address. |
+| `MOM_LOGIN_LOCK_MINUTES` | – | `15` | Lock length, and the time window in which failures are counted. `0` turns both locks off. |
+| `MOM_TRUSTED_PROXIES` | – | – | Comma-separated IP addresses of reverse proxies whose `X-Real-IP` / `X-Forwarded-For` headers are trusted, in addition to `127.0.0.1` and `::1`. Set it when the proxy reaches SmartMOM from another address, e.g. the Docker network gateway. |
+
+While a user name or address is locked, `POST /api/login` answers HTTP 429 "Too many sign-in attempts" without
+checking the password, for existing and unknown user names alike; a wrong password gets the same 401 message for both.
+A successful sign-in resets the counter of that user name. The counters are kept in memory and start from zero when
+the server restarts. Failed sign-ins are in the audit trail with the client address; the attempt that triggers a lock is
+marked `locked`.
+
+The client address is the direct peer address unless the request comes from a trusted proxy: then `X-Real-IP` is used,
+or else the last address in `X-Forwarded-For` (the one the proxy added). The same address is used for the audit trail,
+electronic signatures and API key IP allow-lists.
+
 ### Other
 
 | Variable | Old name | Default | Meaning |

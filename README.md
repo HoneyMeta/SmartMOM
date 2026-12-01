@@ -260,6 +260,7 @@ SmartMOM reads environment variables at start-up. The most used ones:
 | `MOM_BACKUP_DIR` | `<data dir>/backups` | Where backups are written. |
 | `MOM_LLM_BASE_URL`, `MOM_LLM_API_KEY`, `MOM_LLM_MODEL` | – | OpenAI-compatible model endpoint for the AI features. |
 | `MOM_ADMIN_PASSWORD` | – | Password for `python -m smartmom create-admin` without a prompt. |
+| `MOM_LOGIN_MAX_FAILS`, `MOM_LOGIN_LOCK_MINUTES` | `5`, `15` | Failed sign-ins before a user name is locked, and for how many minutes (`MOM_LOGIN_IP_MAX_FAILS`, default `30`, per client address). `0` turns the lock off. |
 
 Variables from earlier versions (`MES_DB`, `HM_DATA`, `MES_LLM_*`, other `MES_*` / `HM_*`) still work; the `MOM_*`
 name wins when both are set.

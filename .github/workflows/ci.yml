@@ -66,6 +66,12 @@ jobs:
       - name: Data foundation (migrations, permissions, audit, API keys, time series, backup/restore)
         run: python tests/foundation_check.py
 
+      - name: Sign-in lock (failed attempts per user name and client address, forwarded headers)
+        run: python tests/login_guard_check.py
+
+      - name: AI cost control (on-demand / background switches, daily limit, usage; fake model)
+        run: python tests/ai_cost_check.py
+
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
 

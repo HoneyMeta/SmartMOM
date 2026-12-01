@@ -75,13 +75,26 @@ def audit_skip(entity: str, rid):
         _ctx.reset(tok)
 
 
+LOOPBACK = ('127.0.0.1', '::1', '::ffff:127.0.0.1')
+
+
+def trusted_proxies() -> set:
+    """直连地址是这些时才信 X-Real-IP / X-Forwarded-For：本机（同一台机器上的反向代理）+ MOM_TRUSTED_PROXIES（逗号分隔的 IP）。"""
+    from .env import get as env_get
+    extra = {x.strip() for x in str(env_get('MOM_TRUSTED_PROXIES', '') or '').split(',') if x.strip()}
+    return set(LOOPBACK) | extra
+
+
 def client_ip(scope) -> str | None:
-    """X-Forwarded-For（经反向代理时）优先，其次直连地址。"""
-    for k, v in scope.get('headers') or []:
-        if k == b'x-forwarded-for':
-            return v.decode('latin-1').split(',')[0].strip()[:60]
+    """客户端 IP。直连地址是可信代理（默认只有本机）时用 X-Real-IP，没有就用 X-Forwarded-For 的最后一个地址
+    （代理自己追加的那个，前面的可以被客户端伪造）；否则用直连地址，转发头一律不信。"""
     c = scope.get('client')
-    return c[0] if c else None
+    peer = c[0] if c else None
+    if peer not in trusted_proxies():
+        return peer
+    hd = dict(scope.get('headers') or [])
+    v = hd.get(b'x-real-ip') or (hd.get(b'x-forwarded-for') or b'').split(b',')[-1]
+    return v.decode('latin-1').strip()[:60] or peer
 
 
 def install(app):

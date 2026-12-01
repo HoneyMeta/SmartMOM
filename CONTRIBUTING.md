@@ -84,6 +84,8 @@ python tests/i18n_check.py
 python tests/i18n_web_check.py
 python tests/code_check.py
 python tests/foundation_check.py          # --db pg / --db pgplain with FC_PG=postgresql+psycopg://user:pw@host:port
+python tests/login_guard_check.py
+python tests/ai_cost_check.py
 python tests/impl_check.py
 python tests/erp_check.py                 # --db pg with FC_PG
 MOM_DEMO=1 python -m smartmom seed && python tests/agents_check.py
