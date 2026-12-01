@@ -4951,7 +4951,7 @@
 "需要": "Required",
 "需要 5 段": "Requires 5 segments",
 "需要 feature（功能 key）、op、request、response": "feature (feature key), op, request, and response are required",
-"需要 pymupdf": "Requires pymupdf",
+"生成带图片的 PDF 标签需要 Pillow": "Pillow is required to render PDF labels with images",
 "需要调用者身份": "Caller identity required",
 "非工作班次": "Non-working shift",
 "面积": "Area",

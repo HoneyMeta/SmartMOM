@@ -16,6 +16,7 @@ import io
 import math
 import re
 import unicodedata
+import zlib
 from xml.sax.saxutils import escape as _xml_escape
 
 from . import barcode as bc
@@ -556,20 +557,72 @@ def render_tspl(tpl: dict, data: dict | None = None, dpi: int = 203, copies: int
     return b''.join(out)
 
 # ====================== PDF ======================
+# PDF 按规范直接写出（不依赖 PDF 库）。字体只用 PDF 标准字体、不嵌入：ASCII 用 Helvetica / Helvetica-Bold，
+# 其余字符用 Adobe-GB1 黑体 Heiti（UniGB-UTF16-H 编码，阅读器自带中文字体），与以前用 PyMuPDF 生成的文件一致。
+
+# Helvetica / Helvetica-Bold 字宽（1/1000 em，Adobe AFM 标准度量），下标 = ASCII 码；控制字符按空格宽
+_HELV_W = (278,) * 32 + (
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
+    556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556,
+    556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 278)
+_HEBO_W = (278,) * 32 + (
+    278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556,
+    556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611,
+    611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 278)
+_PDF_BASE14 = {'helv': 'Helvetica', 'hebo': 'Helvetica-Bold'}
+
+
+def _pf(v: float) -> str:
+    """PDF 数字：最多 5 位小数，去尾零。"""
+    s = f'{v:.5f}'.rstrip('0').rstrip('.')
+    return '0' if s in ('-0', '') else s
+
+
+def _pdf_image(raw: bytes):
+    """图片 → PDF 图像 XObject：(宽, 高, 色彩空间, 滤镜, 数据, 透明度 SMask 数据或 None)；打不开返回 None。JPEG（RGB / 灰度）原样嵌入。"""
+    try:
+        from PIL import Image
+    except ImportError:
+        raise RuntimeError(_tr('生成带图片的 PDF 标签需要 Pillow'))
+    try:
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+    except Exception:
+        return None
+    if im.format == 'JPEG' and im.mode in ('RGB', 'L'):
+        return im.width, im.height, '/DeviceRGB' if im.mode == 'RGB' else '/DeviceGray', '/DCTDecode', raw, None
+    smask = None
+    if im.mode in ('RGBA', 'LA', 'PA', 'La', 'RGBa') or 'transparency' in im.info:
+        im = im.convert('RGBA')
+        a = im.getchannel('A')
+        if a.getextrema() != (255, 255):
+            smask = zlib.compress(a.tobytes())
+        im = im.convert('RGB')
+    elif im.mode not in ('L', 'RGB'):
+        im = im.convert('L' if im.mode in ('1', 'I', 'I;16', 'F') else 'RGB')
+    return im.width, im.height, '/DeviceRGB' if im.mode == 'RGB' else '/DeviceGray', '/FlateDecode', zlib.compress(im.tobytes()), smask
 
 
 def render_pdf(tpl: dict, data_list: list[dict]) -> bytes:
     """每个数据一页，页面尺寸 = 标签尺寸；条码/线框为矢量。"""
-    try:
-        import fitz
-    except ImportError:
-        raise RuntimeError(_tr('需要 pymupdf'))
     k = 72 / 25.4
     W, H = float(tpl['width_mm']), float(tpl['height_mm'])
-    doc = fitz.open()
+    PH = H * k
+    objs: list = [None, None]           # 对象号 = 下标 + 1；1 Catalog、2 Pages 最后填
+    fonts: set = set()
+    images: dict = {}                   # 图片数据 → (资源名, 对象号)；多份里的同一张图只存一次
+
+    def add(body: bytes) -> int:
+        objs.append(body)
+        return len(objs)
+
+    def stream(head: str, data: bytes) -> bytes:
+        return f'<< {head} /Length {len(data)} >>\nstream\n'.encode('latin-1') + data + b'\nendstream'
 
     def segs(s, bold):
-        """拆成 ASCII / 非 ASCII 段：ASCII 用 Helvetica（china-s 的西文是全角等宽，太宽），其余用 china-s。"""
+        """拆成 ASCII / 非 ASCII 段：ASCII 用 Helvetica（中文字体里的西文是全角等宽，太宽），其余用 china-s。"""
         out = []
         for ch in s:
             f = ('hebo' if bold else 'helv') if ch.isascii() else 'china-s'
@@ -580,70 +633,119 @@ def render_pdf(tpl: dict, data_list: list[dict]) -> bytes:
         return out
 
     def seg_len(f, t, fs):
-        try:
-            return fitz.get_text_length(t, fontname=f, fontsize=fs)
-        except Exception:
-            return _text_w(t, fs)
+        if f == 'china-s':
+            return len(t) * fs           # 中文字体按 1 em 等宽
+        tab = _HEBO_W if f == 'hebo' else _HELV_W
+        return sum(tab[ord(c)] for c in t) * fs / 1000
 
-    def put_text(page, s, x, y, h, rot=0, box_w=None, align='left', bold=False):
+    def rect(x0, y0, x1, y1) -> str:
+        """毫米坐标（左上角为原点）的矩形 → PDF 坐标（左下角为原点，单位点）的 re。"""
+        return f'{_pf(x0 * k)} {_pf(PH - y1 * k)} {_pf((x1 - x0) * k)} {_pf((y1 - y0) * k)} re'
+
+    def put_text(ops, s, x, y, h, rot=0, box_w=None, align='left', bold=False):
         fs = h * k
         parts = [(f, t, seg_len(f, t, fs)) for f, t in segs(s, bold)]
         tw = sum(p[2] for p in parts) / k
         L = box_w or tw
         ux = _align_dx(align, L, tw) if box_w else 0
         dx, dy = _rot_offset(rot, L, h)
-        pivot = fitz.Point((x + dx) * k, (y + dy) * k)
-        morph = (pivot, fitz.Matrix(-rot)) if rot else None   # fitz 角度为逆时针，这里要顺时针
-        px = (x + dx + ux) * k
-        for f, t, wpt in parts:
-            kw = {'render_mode': 2, 'border_width': 0.03} if (bold and f == 'china-s') else {}
-            page.insert_text(fitz.Point(px, (y + dy + h * 0.8) * k), t, fontsize=fs, fontname=f,
-                             color=(0, 0, 0), morph=morph, **kw)
+        cm = ''
+        if rot:                          # 绕外框左上角顺时针转 rot 度
+            px, py = (x + dx) * k, PH - (y + dy) * k
+            a, b = round(math.cos(math.radians(rot))), -round(math.sin(math.radians(rot)))
+            cm = f'{a} {b} {-b} {a} {_pf(px - a * px + b * py)} {_pf(py - b * px - a * py)} cm '
+        px, by = (x + dx + ux) * k, PH - (y + dy + h * 0.8) * k
+        for f, t, wpt in parts:          # 每段单独 q … Q：加粗用的描边模式不能带到下一段
+            fonts.add(f)
+            hx = t.encode('utf-16-be' if f == 'china-s' else 'latin-1').hex()
+            mode = f'2 Tr {_pf(fs * 0.03)} w 1 M ' if (bold and f == 'china-s') else ''   # 中文加粗：填充 + 细描边
+            ops.append(f'q {cm}BT 1 0 0 1 {_pf(px)} {_pf(by)} Tm /{f} {_pf(fs)} Tf {mode}0 0 0 RG 0 0 0 rg <{hx}> Tj ET Q')
             px += wpt
 
+    def image(raw: bytes):
+        """图像 XObject（同一张图只写一次）→ 资源名；打不开返回 None。"""
+        if raw not in images:
+            img = _pdf_image(raw)
+            if img is None:
+                return None
+            w, h, cs, flt, body, smask = img
+            head = f'/Type /XObject /Subtype /Image /Width {w} /Height {h} /BitsPerComponent 8'
+            sm = f' /SMask {add(stream(head + " /ColorSpace /DeviceGray /Filter /FlateDecode", smask))} 0 R' if smask else ''
+            images[raw] = (f'Im{len(images)}', add(stream(f'{head} /ColorSpace {cs} /Filter {flt}{sm}', body)))
+        return images[raw][0]
+
+    pages = []
     for data in (data_list or [{}]):
-        page = doc.new_page(width=W * k, height=H * k)
+        ops = []
         for el in tpl.get('elements') or []:
             t = el.get('type')
             x, y = _num(el, 'x'), _num(el, 'y')
             if t == 'text':
                 s = fill(el.get('text'), data)
                 if s:
-                    put_text(page, s, x, y, _num(el, 'h', 4), _rot(el), _num(el, 'w', 0) or None,
+                    put_text(ops, s, x, y, _num(el, 'h', 4), _rot(el), _num(el, 'w', 0) or None,
                              el.get('align') or 'left', bool(el.get('bold')))
             elif t == 'barcode':
                 c = _code(el, data)
                 if not c:
                     continue
                 w, h = _num(el, 'w'), _num(el, 'h')
-                sh = page.new_shape()
+                rs = []
                 if c['kind'] == '1d':
                     mw, bh = w / len(c['mods']), _bars_h(el)
                     for i, n in _runs(c['mods']):
-                        sh.draw_rect(fitz.Rect((x + i * mw) * k, y * k, (x + (i + n) * mw) * k, (y + bh) * k))
+                        rs.append(rect(x + i * mw, y, x + (i + n) * mw, y + bh))
                 else:
                     mw = min(w, h) / len(c['mods'])
                     for r, row in enumerate(c['mods']):
                         for i, n in _runs(row):
-                            sh.draw_rect(fitz.Rect((x + i * mw) * k, (y + r * mw) * k, (x + (i + n) * mw) * k, (y + (r + 1) * mw) * k))
-                sh.finish(color=None, fill=(0, 0, 0), width=0)
-                sh.commit()
+                            rs.append(rect(x + i * mw, y + r * mw, x + (i + n) * mw, y + (r + 1) * mw))
+                if rs:
+                    ops.append('q\n' + '\n'.join(rs) + '\n0 0 0 rg f\nQ')
                 if c['kind'] == '1d' and el.get('hr'):
-                    put_text(page, c['hr_text'], x, y + _bars_h(el) + 0.4, _hr_h(h), 0, w, 'center')
+                    put_text(ops, c['hr_text'], x, y + _bars_h(el) + 0.4, _hr_h(h), 0, w, 'center')
             elif t == 'line':
-                page.draw_line(fitz.Point(x * k, y * k), fitz.Point(_num(el, 'x2', x) * k, _num(el, 'y2', y) * k),
-                               color=(0, 0, 0), width=_num(el, 't', 0.3) * k)
+                ops.append(f'q {_pf(_num(el, "t", 0.3) * k)} w 0 0 0 RG {_pf(x * k)} {_pf(PH - y * k)} m '
+                           f'{_pf(_num(el, "x2", x) * k)} {_pf(PH - _num(el, "y2", y) * k)} l S Q')
             elif t == 'box':
                 w, h, th = _num(el, 'w'), _num(el, 'h'), _num(el, 't', 0.3)
                 if el.get('fill'):
-                    page.draw_rect(fitz.Rect(x * k, y * k, (x + w) * k, (y + h) * k), color=None, fill=(0, 0, 0), width=0)
-                else:
-                    page.draw_rect(fitz.Rect((x + th / 2) * k, (y + th / 2) * k, (x + w - th / 2) * k, (y + h - th / 2) * k),
-                                   color=(0, 0, 0), width=th * k)
+                    ops.append(f'q 0 0 0 rg {rect(x, y, x + w, y + h)} f Q')
+                else:             # 线宽画在框内（与 ZPL ^GB 一致）
+                    ops.append(f'q {_pf(th * k)} w 0 0 0 RG {rect(x + th / 2, y + th / 2, x + w - th / 2, y + h - th / 2)} S Q')
             elif t == 'image':
                 raw = _image_bytes(el.get('src'))
-                if raw:
-                    page.insert_image(fitz.Rect(x * k, y * k, (x + _num(el, 'w')) * k, (y + _num(el, 'h')) * k),
-                                      stream=raw, keep_proportion=False)
-    doc.set_metadata({})
-    return doc.tobytes(deflate=True, garbage=3)
+                w, h = _num(el, 'w'), _num(el, 'h')
+                name = image(raw) if raw and w > 0 and h > 0 else None
+                if name:
+                    ops.append(f'q {_pf(w * k)} 0 0 {_pf(h * k)} {_pf(x * k)} {_pf(PH - (y + h) * k)} cm /{name} Do Q')
+        pages.append(add(stream('/Filter /FlateDecode', zlib.compress('\n'.join(ops).encode('latin-1')))))
+
+    fr = []
+    for f in sorted(fonts):
+        if f == 'china-s':
+            fd = add(b'<< /Type /FontDescriptor /FontName /Heiti /FontBBox [-200 -200 1200 1200] /Flags 4 /ItalicAngle 0 '
+                     b'/Ascent 1000 /Descent -200 /StemV 80 >>')
+            cid = add(f'<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Heiti /CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) '
+                      f'/Supplement 5 >> /FontDescriptor {fd} 0 R >>'.encode('latin-1'))
+            fo = add(f'<< /Type /Font /Subtype /Type0 /BaseFont /Heiti /Encoding /UniGB-UTF16-H /DescendantFonts [{cid} 0 R] >>'.encode('latin-1'))
+        else:
+            fo = add(f'<< /Type /Font /Subtype /Type1 /BaseFont /{_PDF_BASE14[f]} /Encoding /WinAnsiEncoding >>'.encode('latin-1'))
+        fr.append(f'/{f} {fo} 0 R')
+    xo = ' '.join(f'/{n} {o} 0 R' for n, o in images.values())
+    res = add(f'<< /ProcSet [/PDF /Text /ImageB /ImageC] /Font << {" ".join(fr)} >>{f" /XObject << {xo} >>" if xo else ""} >>'.encode('latin-1'))
+    kids = [add(f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_pf(W * k)} {_pf(PH)}] /Resources {res} 0 R /Contents {c} 0 R >>'.encode('latin-1'))
+            for c in pages]
+    objs[0] = b'<< /Type /Catalog /Pages 2 0 R >>'
+    objs[1] = f'<< /Type /Pages /Kids [{" ".join(f"{p} 0 R" for p in kids)}] /Count {len(kids)} >>'.encode('latin-1')
+    buf = io.BytesIO()
+    buf.write(b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')
+    offs = []
+    for i, o in enumerate(objs, 1):
+        offs.append(buf.tell())
+        buf.write(f'{i} 0 obj\n'.encode('latin-1') + o + b'\nendobj\n')
+    xref = buf.tell()
+    buf.write(f'xref\n0 {len(objs) + 1}\n0000000000 65535 f \n'.encode('latin-1'))
+    buf.write(''.join(f'{o:010d} 00000 n \n' for o in offs).encode('latin-1'))
+    buf.write(f'trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode('latin-1'))
+    return buf.getvalue()

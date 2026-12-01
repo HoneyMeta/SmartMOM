@@ -4,7 +4,8 @@ SmartMOM, Copyright (C) 2026 蜂元科技（郑州）有限责任公司 (HoneyMe
 below. Each component is licensed under its own terms; the license texts are included in the respective packages
 (Python wheels, npm packages) and, for the Docker image, in the installed packages. This list covers direct
 dependencies and the components bundled into the web UI; transitive dependencies are listed in the package metadata
-(`pip show`, `web/package-lock.json`).
+(`pip show`, `web/package-lock.json`). `python tests/license_check.py` lists the installed Python packages with their
+transitive dependencies and licenses, and fails on GPL, AGPL, unlisted LGPL and unknown licenses.
 
 ## Acknowledgement: ktg-mes
 
@@ -54,17 +55,15 @@ From `requirements.txt` and `replayer/requirements.txt`.
 | asyncua (opcua-asyncio) | OPC UA client and the replayer's OPC UA server | LGPL-3.0-or-later |
 | pymodbus | Modbus TCP client and the replayer's Modbus server | BSD-3-Clause |
 | openpyxl | Excel import/export, point tables | MIT |
-| PyMuPDF (`pymupdf`) | label PDF rendering | AGPL-3.0, or a commercial license from Artifex |
 | python-docx | Word export | MIT |
-| Pillow | image handling | MIT-CMU (HPND) |
+| Pillow | image handling, images in label PDFs | MIT-CMU (HPND) |
 
 psycopg and asyncua are used unmodified as separately installed libraries, as the LGPL permits. If you distribute
 SmartMOM, including under a commercial license, keep them replaceable (as installed packages) and include their
 license texts.
 
-PyMuPDF is licensed under the AGPL-3.0, which is compatible with SmartMOM's AGPL-3.0. A distribution of SmartMOM
-under the SmartMOM commercial license that includes PyMuPDF also needs a commercial PyMuPDF license from Artifex,
-or label PDF rendering must be switched off or replaced.
+Label PDFs are written by SmartMOM itself (`smartmom/labelrender.py`) and use only the standard PDF fonts, which are
+not embedded; no PDF library is involved.
 
 ## Web UI dependencies
 

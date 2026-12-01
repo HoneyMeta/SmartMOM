@@ -68,6 +68,9 @@ cd web && npm run dev                    # optional, terminal 3: Vite dev server
   log) and the existing services in `smartmom/services/ops.py` for actions that AI or agents can trigger; AI-triggered
   writes always need a confirmation or approval step.
 - **Permissions.** New endpoints check permission points and data scopes like the existing ones (`smartmom/perms.py`).
+- **Dependency licenses.** SmartMOM is also available under a commercial license, so no Python dependency (direct or
+  transitive) may be GPL or AGPL; LGPL only for the libraries listed in `THIRD-PARTY-NOTICES.md`. Run
+  `python tests/license_check.py` after changing `requirements.txt`, and add new packages to `THIRD-PARTY-NOTICES.md`.
 - **No secrets or personal data.** No API keys, passwords, tokens, real customer or person names in code, fixtures,
   recordings or screenshots. Demo data uses fictional names.
 
@@ -76,6 +79,7 @@ cd web && npm run dev                    # optional, terminal 3: Vite dev server
 Checks that run without a browser and without other services (these run in CI):
 
 ```bash
+python tests/license_check.py
 python tests/i18n_check.py
 python tests/i18n_web_check.py
 python tests/code_check.py

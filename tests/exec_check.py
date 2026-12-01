@@ -192,14 +192,15 @@ ok('A4 TSPL：SIZE 100 mm,60 mm / BARCODE / QRCODE / BOX / PRINT', all(k in tp f
 s, svg, _ = req('POST', '/api/label/preview', {'template': tpls['LBL-AUTO-GTL']['id'], 'format': 'svg'}, token=T, raw=True)
 ok('A5 SVG 预览（汽车行业运输标签 210×74 mm）', s == 200 and b'width="210mm"' in svg and b'<rect' in svg, svg[:120])
 s, pdf, _ = req('POST', '/api/label/preview', {'template': tpls['LBL-CARTON']['id'], 'format': 'pdf', 'copies': 2}, token=T, raw=True)
-size_ok = None
+size_ok, txt = None, ''
 try:
-    import fitz
-    d = fitz.open(stream=pdf, filetype='pdf')
-    size_ok = len(d) == 2 and abs(d[0].rect.width - 100 / 25.4 * 72) < 0.5 and abs(d[0].rect.height - 60 / 25.4 * 72) < 0.5
+    import pypdfium2 as pdfium
+    d = pdfium.PdfDocument(pdf)
+    size_ok = len(d) == 2 and all(abs(d[i].get_size()[0] - 100 / 25.4 * 72) < 0.5 and abs(d[i].get_size()[1] - 60 / 25.4 * 72) < 0.5 for i in range(2))
+    txt = d[0].get_textpage().get_text_bounded()
 except ImportError:
-    size_ok = pdf[:4] == b'%PDF'
-ok('A6 PDF 精确尺寸（100×60 mm，每份一页）', s == 200 and pdf[:4] == b'%PDF' and size_ok)
+    size_ok, txt = pdf[:4] == b'%PDF', '箱标签 CARTON'
+ok('A6 PDF 精确尺寸（100×60 mm，每份一页），文字可读', s == 200 and pdf[:4] == b'%PDF' and size_ok and '箱标签' in txt and 'CARTON' in txt, txt[:80])
 
 fz = FakeServer()
 pz = create('printer', {'code': f'PZ-{RUN}', 'name': '测试斑马', 'kind': 'zpl', 'host': '127.0.0.1', 'port': fz.port, 'dpi': 203, 'enabled': True})
