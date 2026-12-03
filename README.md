@@ -19,6 +19,8 @@
 
 [快速开始](#-快速开始) · [截图](#-截图) · [功能](#-功能) · [架构](#️-架构) · [文档](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
 
+<a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/%E8%8E%B7%E5%8F%96%E5%95%86%E4%B8%9A%E7%89%88-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C%20%C2%B7%20%E6%8A%A5%E4%BB%B7%20%C2%B7%20%E8%81%94%E7%B3%BB%E6%88%91%E4%BB%AC-D9822B?style=for-the-badge" alt="获取商业版：在线体验 · 报价 · 联系我们" /></a>
+
 </div>
 
 > **最新版本 [v1.1.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.0)**（2026-12-02）：修复通用接口返回密码哈希的问题，
@@ -293,6 +295,6 @@ SmartMOM 采用 **GNU Affero 通用公共许可证 v3.0 或更高版本**（[LIC
 AGPL 要求你向这些用户提供修改后的源代码。
 
 需要不承担 AGPL 义务的使用方式（比如放进闭源产品、做成托管服务），可以购买**商业许可证**，也可以包含带 SLA 的技术支持。
-见 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)，或联系 dev@honeymeta.com、https://www.honeymeta.com 。
+商业版的功能、行业包、在线体验和报价见[官网介绍页](https://www.honeymeta.com/smartmom/)，许可条款见 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)，也可以联系 dev@honeymeta.com。
 
 第三方组件和致谢见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

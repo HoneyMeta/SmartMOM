@@ -19,6 +19,8 @@
 
 [Quick start](#-quick-start) · [Screenshots](#-screenshots) · [Features](#-features) · [Architecture](#️-architecture) · [Docs](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
 
+<a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/Commercial%20edition-trial%20%C2%B7%20quote%20%C2%B7%20contact-D9822B?style=for-the-badge" alt="Commercial edition: online trial, quote and contact (site in Chinese)" /></a>
+
 </div>
 
 > **Latest release: [v1.1.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.0)** (2026-12-02): fixes password
@@ -327,6 +329,7 @@ modified version for users over a network, the AGPL requires you to offer them i
 
 A **commercial license** is available for organisations that want to use SmartMOM without the AGPL obligations, for
 example in a proprietary product or a hosted service, and it can include support with an SLA. See
-[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) or contact dev@honeymeta.com, https://www.honeymeta.com.
+[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) or contact dev@honeymeta.com. The commercial edition's features,
+industry packs, online trial and quotes are on [its product page](https://www.honeymeta.com/smartmom/) (in Chinese).
 
 Third-party components and acknowledgements: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
