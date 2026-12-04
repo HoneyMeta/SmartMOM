@@ -17,7 +17,7 @@
 
 [简体中文](README.md) · **English**
 
-[Quick start](#-quick-start) · [Screenshots](#-screenshots) · [Features](#-features) · [Architecture](#️-architecture) · [Docs](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
+[Online demo](https://www.honeymeta.com/smartmom/trial/) · [Quick start](#-quick-start) · [Screenshots](#-screenshots) · [Features](#-features) · [Architecture](#️-architecture) · [Docs](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
 
 <a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/Commercial%20edition-trial%20%C2%B7%20quote%20%C2%B7%20contact-D9822B?style=for-the-badge" alt="Commercial edition: online trial, quote and contact (site in Chinese)" /></a>
 
@@ -58,6 +58,8 @@ of a demo foundry over MQTT, OPC UA and Modbus, so you can try everything withou
   to drive it live from [SimFactory](https://github.com/HoneyMeta/SimFactory).
 
 ## 🚀 Quick start
+
+> Want to look around first? [Request an online trial](https://www.honeymeta.com/smartmom/trial/) (page in Chinese); we open a trial account after review. The online demo runs the commercial edition, which has more industry packs than this repository (die casting, automotive parts, SMT); the plant data is fictional.
 
 ### Docker (demo)
 
@@ -318,7 +320,7 @@ Bug reports, fixes, translations, device templates and industry templates are we
 request. Please follow the [code of conduct](CODE_OF_CONDUCT.md) and report security problems privately as described in
 [SECURITY.md](SECURITY.md).
 
-Main repository: https://github.com/HoneyMeta/SmartMOM. Read-only mirrors on Gitee and GitCode.
+Main repository: https://github.com/HoneyMeta/SmartMOM. Read-only mirror for users in China: https://gitee.com/honeymeta/SmartMOM (synced automatically).
 
 ## 📄 License
 

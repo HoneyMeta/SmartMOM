@@ -17,7 +17,7 @@
 
 **简体中文** · [English](README.en.md)
 
-[快速开始](#-快速开始) · [截图](#-截图) · [功能](#-功能) · [架构](#️-架构) · [文档](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
+[在线体验](https://www.honeymeta.com/smartmom/trial/) · [快速开始](#-快速开始) · [截图](#-截图) · [功能](#-功能) · [架构](#️-架构) · [文档](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory) · [Gitee 镜像](https://gitee.com/honeymeta/SmartMOM)
 
 <a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/%E8%8E%B7%E5%8F%96%E5%95%86%E4%B8%9A%E7%89%88-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C%20%C2%B7%20%E6%8A%A5%E4%BB%B7%20%C2%B7%20%E8%81%94%E7%B3%BB%E6%88%91%E4%BB%AC-D9822B?style=for-the-badge" alt="获取商业版：在线体验 · 报价 · 联系我们" /></a>
 
@@ -49,6 +49,10 @@
 - **没有工厂也能试**：`docker compose up` 回放示范铸造厂录好的一天数据；加 `--profile factory` 改由 [SimFactory](https://github.com/HoneyMeta/SimFactory) 实时仿真供数。
 
 ## 🚀 快速开始
+
+> 不想先装，可以[申请在线体验](https://www.honeymeta.com/smartmom/trial/)，审核后开通试用账号。在线体验跑的是商业版，比本仓库多压铸、汽车零部件、SMT 等行业包，工厂数据是虚构的。
+>
+> 国内访问 GitHub 慢，可以从 Gitee 镜像克隆，内容与 GitHub 自动同步：`git clone https://gitee.com/honeymeta/SmartMOM.git`
 
 ### Docker（演示）
 
@@ -285,7 +289,7 @@ AI 功能用 OpenAI 的 chat completions 接口格式（`POST <base_url>/chat/co
 贡献者需要签一次 [CLA](CLA.md)，第一次提交 pull request 时 CLA 机器人会提示。请遵守[行为准则](CODE_OF_CONDUCT.md)，
 安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
-主仓库：https://github.com/HoneyMeta/SmartMOM 。Gitee 和 GitCode 上有只读镜像。
+主仓库：https://github.com/HoneyMeta/SmartMOM 。国内镜像：https://gitee.com/honeymeta/SmartMOM （只读，自动同步；问题和 pull request 请提到 GitHub）。
 
 ## 📄 许可证
 
