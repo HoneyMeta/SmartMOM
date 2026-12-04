@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 (2026-12-04)
+
+Two security fixes and a calmer workbench. One migration (`v0883`, runs at start-up).
+
+### Security
+
+- Agent HTTP node: the URL can come from variables, i.e. from model output, and was only checked for an http(s)
+  prefix, so an agent could make the server call its own API, cloud metadata (169.254.169.254) or devices on the
+  plant network. Loopback, link-local, multicast, reserved and unspecified addresses are now refused; private-network
+  addresses too, unless an administrator allows the host or network in the system parameter `agent_http_allow`
+  (comma-separated host names or networks, e.g. `erp.local, 10.0.8.0/24`). Redirects are checked the same way. If
+  your agents call internal services, add them to `agent_http_allow` after upgrading.
+- Report exports: a scheduled report was generated once with the owner's rights and sent to every recipient, so a
+  recipient with a narrower data scope got the owner's data; and anyone who could see a report could download another
+  user's export by its id. Recipients (to_users plus the active users of to_roles) are now grouped by roles and data
+  scope, each group gets its own export generated with one member's rights, and only that group can download it; a
+  manual export is for the person who made it. Older exports: the person who made them and the report owner.
+  `report_export.audience` (migration `v0883`).
 
 ### Calmer workbench and navigation
 
