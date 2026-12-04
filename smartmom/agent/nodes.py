@@ -167,10 +167,61 @@ def n_sql(ctx, node, p):
     P('method', '方法', 'select', default='GET', options=[{'value': 'GET', 'label': 'GET'}, {'value': 'POST', 'label': 'POST'}]),
     P('url', '地址', 'text', vars=True, required=True), P('headers', '请求头', 'kv', default=[]), P('body', '请求体（JSON）', 'json', vars=True, default='',
                                                                                                      show={'method': ['POST']})], outputs=['status', 'json', 'text'])
-def n_http(ctx, node, p):
-    url = str(p.get('url') or '')
+def _allowed_targets():
+    """系统参数 agent_http_allow：放行的主机名或网段（逗号分隔），例如 erp.local, 10.0.8.0/24。"""
+    from .. import db
+    with db.engine.connect() as c:
+        v = db.setting(c, 'agent_http_allow', '') or ''
+    return [x.strip().lower() for x in str(v).replace(chr(0xff0c), ',').split(',') if x.strip()]
+
+
+def check_http_target(url: str):
+    """智能体 HTTP 节点的出站检查（防 SSRF）：地址可以由变量、也就是模型输出填进来，不能让它打到服务器本机的管理接口、
+    云主机元数据或内网设备。本机、链路本地（含 169.254.169.254）、组播、保留地址、未指定地址一律拒绝；内网地址默认拒绝，
+    管理员可在系统参数 agent_http_allow 里按主机名或网段放行。重定向的目标同样检查。"""
+    import ipaddress
+    import socket
+    from urllib.parse import urlsplit
     if not url.startswith(('http://', 'https://')):
         raise NodeError(_tr('地址要以 http:// 或 https:// 开头'))
+    u = urlsplit(url)
+    host = (u.hostname or '').lower()
+    if not host:
+        raise NodeError(_tr('地址里没有主机名'))
+    allow = _allowed_targets()
+    if host in allow:
+        return
+    nets = []
+    for a in allow:
+        try:
+            nets.append(ipaddress.ip_network(a, strict=False))
+        except ValueError:
+            pass
+    try:
+        infos = socket.getaddrinfo(host, u.port or (443 if u.scheme == 'https' else 80), proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        raise NodeError(_tr('解析不了主机名 {host}', host=host))
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split('%')[0])
+        if getattr(ip, 'ipv4_mapped', None):
+            ip = ip.ipv4_mapped
+        if any(ip in n for n in nets):
+            continue
+        if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise NodeError(_tr('不允许访问 {host}（{ip}）：本机、链路本地等地址不能从智能体访问', host=host, ip=ip))
+        if ip.is_private:
+            raise NodeError(_tr('不允许访问内网地址 {host}（{ip}）。确实要访问时，请管理员在系统参数 agent_http_allow 里放行这个主机或网段', host=host, ip=ip))
+
+
+class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_http_target(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def n_http(ctx, node, p):
+    url = str(p.get('url') or '')
+    check_http_target(url)
     hdr = {h['key']: str(h.get('value') or '') for h in p.get('headers') or [] if h.get('key')}
     data = None
     if p.get('method') == 'POST':
@@ -178,7 +229,7 @@ def n_http(ctx, node, p):
         data = (b if isinstance(b, str) else json.dumps(b, ensure_ascii=False)).encode()
         hdr.setdefault('Content-Type', 'application/json')
     req = urllib.request.Request(url, data=data, method=p.get('method') or 'GET', headers=hdr)
-    with urllib.request.urlopen(req, timeout=10) as r:
+    with urllib.request.build_opener(_CheckedRedirect).open(req, timeout=10) as r:
         raw = r.read(500000).decode('utf-8', 'replace')
         st = r.status
     try:
