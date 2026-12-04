@@ -4,7 +4,7 @@
 
 <h3>蜂元智能 MOM：开源的制造运营管理（MOM）/ 制造执行系统（MES），面向离散制造</h3>
 
-<p>生产、质量、维护、库存四大运营（ISA-95 第 3 层）加内置 ERP，直接通过 MQTT、Sparkplug B、OPC UA、Modbus TCP 采集设备数据；AI 功能在管理员开启前全部关闭。<br/>Python + Vue 3 · SQLite / PostgreSQL · 私有化部署 · AGPL-3.0</p>
+<p>Python + Vue 3 · SQLite / PostgreSQL · 私有化部署 · AGPL-3.0</p>
 
 [![Stars](https://img.shields.io/github/stars/HoneyMeta/SmartMOM?style=flat-square&logo=github&color=yellow)](https://github.com/HoneyMeta/SmartMOM/stargazers)
 [![Release](https://img.shields.io/github/v/release/HoneyMeta/SmartMOM?style=flat-square&color=blue)](https://github.com/HoneyMeta/SmartMOM/releases)
@@ -17,38 +17,43 @@
 
 **简体中文** · [English](README.en.md)
 
-[在线体验](https://www.honeymeta.com/smartmom/trial/) · [快速开始](#-快速开始) · [截图](#-截图) · [功能](#-功能) · [架构](#️-架构) · [文档](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory) · [Gitee 镜像](https://gitee.com/honeymeta/SmartMOM)
+[在线体验](https://www.honeymeta.com/smartmom/trial/) · [快速开始](#快速开始) · [截图](#截图) · [功能](#功能) · [架构](#架构) · [文档](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory) · [Gitee 镜像](https://gitee.com/honeymeta/SmartMOM)
 
 <a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/%E8%8E%B7%E5%8F%96%E5%95%86%E4%B8%9A%E7%89%88-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C%20%C2%B7%20%E6%8A%A5%E4%BB%B7%20%C2%B7%20%E8%81%94%E7%B3%BB%E6%88%91%E4%BB%AC-D9822B?style=for-the-badge" alt="获取商业版：在线体验 · 报价 · 联系我们" /></a>
 
 </div>
 
-> **最新版本 [v1.1.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.0)**（2026-12-02）：修复通用接口返回密码哈希的问题，
-> 增加登录失败锁定和 AI 每日调用上限，标签 PDF 不再依赖 PyMuPDF。见 [CHANGELOG.md](CHANGELOG.md)。
+> **最新版本 [v1.1.1](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.1)**（2026-12-04）：两个安全修复。
+> 智能体的 HTTP 节点现在拒绝回环、链路本地这类地址，内网地址要管理员在系统参数 `agent_http_allow` 里放行才能访问；
+> 智能体要调内网服务的，升级后把地址加进去。报表导出文件只有它所属的人能下载：手动导出归导出人，
+> 定时报表按收件人的角色和数据范围分组，每组单独生成、只能下载自己那份。
+> 另外工作台界面改得更简洁，修了手机上顶栏溢出、标题一字一行的问题。升级时自动执行一个迁移（`v0883`）。
+> 详见 [CHANGELOG.md](CHANGELOG.md)。
 >
-> 蜂元智能 MOM 的英文名是 SmartMOM（原名 HoneyMOM），只改了名字，见 [CHANGELOG.md](CHANGELOG.md)。
+> 英文名 SmartMOM 原来叫 HoneyMOM，只改了名字。
 
-蜂元智能 MOM（SmartMOM）是开源的制造运营管理（MOM/MES）系统，面向离散制造工厂，最先为铸造厂、机加工厂和铸造 + 机加一体化工厂设计。
-它覆盖 ISA-95 第 3 层的四个领域（生产、质量、维护、库存运营），内置 ERP（销售、采购、MRP、成本），
-自己通过 MQTT、Sparkplug B、OPC UA、Modbus TCP、HTTP 推送和中间库采集设备数据。AI 功能（按权限查数据的助手、日报、
-异常值守、带人工审批的智能体、供外部 AI 工具使用的 MCP 接口）可接任何 OpenAI 兼容的大模型，管理员开启之前全部关闭。
-后端是 Python（FastAPI、SQLAlchemy），数据库用 SQLite 或 PostgreSQL，前端是 Vue 3。
-仓库里带一个数据回放器，通过 MQTT、OPC UA、Modbus 回放一座示范铸造厂录制好的 24 小时数据，没有真实工厂也能把所有功能跑起来。
+蜂元智能 MOM（SmartMOM）是给离散制造工厂用的开源 MOM / MES，最先为铸造厂、机加工厂和铸造 + 机加一体化工厂设计。
+后端是 Python（FastAPI、SQLAlchemy），数据库用 SQLite 或 PostgreSQL，前端是 Vue 3，装在工厂自己的服务器上。
 
 <p align="center">
   <img src="docs/images/architecture-zh.webp" alt="SmartMOM 架构" width="100%" />
 </p>
 
-## ✨ 亮点
+## 亮点
 
-- **ISA-95 四大运营全覆盖**：生产、质量、维护、库存，左侧菜单就按这四块组织。
-- **内置 ERP**：销售、采购、MRP、成本；已经有 ERP 的工厂，也可以通过 REST、带签名的 webhook 和中间库对接。
-- **直接连设备**：MQTT（统一命名空间）、Sparkplug B、OPC UA、Modbus TCP、HTTP 推送、中间库。OEE 由设备状态和零件事件自动算出，不用手填。
-- **铸造厂、机加工厂用得上的细节**：熔炼记录、最低成本配料、NC 程序审批发布、刀具寿命，机加工发现的缺陷能追溯回熔炼炉次。
-- **AI 默认关闭**：开启后，助手按用户权限只读查数据，智能体带人工审批，另有供外部 AI 工具用的 MCP 接口；任何 OpenAI 兼容的大模型都能接。
-- **没有工厂也能试**：`docker compose up` 回放示范铸造厂录好的一天数据；加 `--profile factory` 改由 [SimFactory](https://github.com/HoneyMeta/SimFactory) 实时仿真供数。
+- 覆盖 ISA-95 第 3 层的生产、质量、维护、库存四块运营，并且自带 ERP（销售、采购、MRP、成本）。
+  工厂已经有 ERP 的，改用外部 ERP 模式，通过 REST、带签名的 webhook 和中间库对接。
+- 直接连设备采数：MQTT（统一命名空间）、Sparkplug B、OPC UA、Modbus TCP，另外支持 HTTP 推送和中间库。
+  OEE 由设备状态和零件事件算出来，不靠人填。
+- 铸造和机加工做得细：熔炼炉次记录、最低成本配料、NC 程序审批下发、刀具寿命。
+  机加工之后才暴露的缺陷，可以追回到炉次、浇包和浇注温度。
+- 仓库里带着一座示范铸造厂录好的 24 小时数据。`docker compose up` 之后，回放器通过 MQTT、OPC UA、Modbus 把它播出来，
+  没有真实工厂也能把功能都跑一遍；加 `--profile factory` 换成 [SimFactory](https://github.com/HoneyMeta/SimFactory)
+  实时仿真，可以调速度、注入故障。
+- AI 助手只在当前用户的权限和数据范围内做只读查询，要写数据时先出草稿，用户确认后才执行。
+  智能体流程里可以加人工审批节点，外部 AI 工具通过 MCP 接口查工厂数据。大模型接任何 OpenAI 兼容的服务，自建的也行。
 
-## 🚀 快速开始
+## 快速开始
 
 > 不想先装，可以[申请在线体验](https://www.honeymeta.com/smartmom/trial/)，审核后开通试用账号。在线体验跑的是商业版，比本仓库多压铸、汽车零部件、SMT 等行业包，工厂数据是虚构的。
 >
@@ -64,7 +69,7 @@ cd SmartMOM
 docker compose up
 ```
 
-第一次运行要构建镜像（几分钟）。然后打开 http://localhost:8900，用 `admin` / `honey123` 登录。其他演示账号：
+第一次运行要构建镜像，需要几分钟。然后打开 http://localhost:8900，用 `admin` / `honey123` 登录。其他演示账号：
 `manager`、`planner`、`leader`、`operator`、`qc`、`maint`、`wh`、`engineer`（密码相同）。回放器开始发数据后，
 驾驶舱、工厂地图和 OEE 大约一分钟内就有数。
 
@@ -132,7 +137,7 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 
 更多见 [docs/getting-started.md](docs/getting-started.md)。
 
-## 📸 截图
+## 截图
 
 示范工厂 "Northfield Castings"，数据来自回放器。
 
@@ -141,11 +146,11 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 | ![工作台：生产驾驶舱和实时工厂地图](docs/images/home.webp) | ![排产与派工](docs/images/scheduling.webp) |
 | 工作台：各运营领域指标、实时工厂地图、提醒 | 有限产能排产，标出约束冲突 |
 | ![设备实时监控](docs/images/equipment-monitor.webp) | ![各设备 OEE](docs/images/oee.webp) |
-| 全部设备实时监控 | 各设备 OEE，由设备状态和零件事件算出 |
+| 全部设备实时监控 | 各设备 OEE |
 | ![质量总览](docs/images/quality.webp) | ![接入中心：导入交付包](docs/images/connectivity.webp) |
 | 质量总览：缺陷帕累托、不合格品处置 | 接入中心：导入交付包、核对点位 |
 
-## 🧩 功能
+## 功能
 
 按 ISA-95（IEC 62264）的活动领域分组，网页左侧菜单也是这样分的。
 
@@ -174,7 +179,7 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 
 ### 维护运营
 
-- 设备台账和实时监控、报警，OEE 由设备状态和零件事件自动算出，不用人工填。
+- 设备台账和实时监控、报警，OEE（由设备状态和零件事件算出）。
 - 点检保养计划、维修工单、备件（领用到维修单）、小时能耗。
 
 ### 库存运营
@@ -196,7 +201,9 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 - 每个点位都有时序（原始值、1 分钟和 1 小时汇总、保留策略；装了 TimescaleDB 就用它），数据库暂时不可用时断网续传，
   2D/3D 工厂地图显示实时状态。
 
-### AI（默认关闭）
+### AI
+
+AI 功能默认关闭，管理员配好大模型、打开总开关后才生效，步骤见 [AI 配置](#ai-配置)。
 
 - 每个页面右侧的 AI 助手：按用户的权限和数据范围执行只读 SQL 和业务查询来回答；写操作（维修单、不合格品、安灯、物料申请、排程建议）
   先给草稿，用户确认后才执行。
@@ -213,7 +220,7 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 - 行业模板：铸造、机加、注塑、装配。
 - 界面和演示数据有英文和简体中文。
 
-## 🏗️ 架构
+## 架构
 
 结构图见页首。
 
@@ -227,9 +234,9 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 - `replayer/`：按工厂提供的同样接口回放录制数据，见 [replayer/README.md](replayer/README.md)。
 - `tests/`：接口和进程内检查（`*_check.py`）、浏览器走查（`*_ui.js`）。
 
-业务时间以"数据时钟"（采集到的数据的时间）为准，所以数据源比真实时间跑得快时，报表依然正确。
+业务时间以“数据时钟”（采集到的数据的时间）为准，所以数据源比真实时间跑得快时，报表依然正确。
 
-## ⚙️ 配置
+## 配置
 
 启动时读环境变量，常用的：
 
@@ -251,7 +258,7 @@ MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 pyt
 完整列表见 [docs/configuration.md](docs/configuration.md)。公司信息、班次、备份时间、AI 开关、MCP 限流等在网页的
 **系统**菜单里改。
 
-## 🤖 AI 配置
+## AI 配置
 
 AI 功能用 OpenAI 的 chat completions 接口格式（`POST <base_url>/chat/completions`，带工具调用），
 所以云端服务和自建的 vLLM、Ollama、LM Studio 等提供 OpenAI 兼容接口的服务都能用。
@@ -269,21 +276,20 @@ AI 功能用 OpenAI 的 chat completions 接口格式（`POST <base_url>/chat/co
    “后台定时”功能默认关闭，需要时再逐个打开。每天的调用次数和 token 有上限（默认 300 次 / 40 万），
    到了就停止并说明原因；页面上能看到当天的用量。
 
-代码里不带任何大模型地址、模型名和密钥，仓库里也不存密钥。三项都配置好之前 AI 不会调用大模型：AI 功能用规则版，
-演示模式回放录制好的回答。
+代码和仓库里不带大模型地址、模型名和密钥。这三项配齐之前系统不调用大模型：AI 功能走规则版，演示模式回放录制好的回答。
 配置了大模型后，带工厂数据的提示词（查询结果、页面上下文）会发到这个接口。详见 [docs/ai.md](docs/ai.md)。
 
-## 🗺️ 路线图
+## 路线图
 
-下面是可能的方向，不是承诺；欢迎在 issue 里讨论和贡献：
+下面是可能的方向，不是承诺，欢迎在 issue 里讨论：
 
-- 更多的行业模板和设备模板；
-- 更多界面和演示数据语言；
-- Kubernetes 的 Helm chart，带 TimescaleDB 的官方镜像；
-- 回放器回放 OPC UA 历史和报警事件；
-- 在 CI 里跑浏览器走查（Playwright）。
+- 更多的行业模板和设备模板
+- 更多界面和演示数据语言
+- Kubernetes 的 Helm chart，带 TimescaleDB 的官方镜像
+- 回放器回放 OPC UA 历史和报警事件
+- 在 CI 里跑浏览器走查（Playwright）
 
-## 🤝 参与贡献
+## 参与贡献
 
 欢迎提交问题报告、修复、翻译、设备模板和行业模板。请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 贡献者需要签一次 [CLA](CLA.md)，第一次提交 pull request 时 CLA 机器人会提示。请遵守[行为准则](CODE_OF_CONDUCT.md)，
@@ -291,7 +297,7 @@ AI 功能用 OpenAI 的 chat completions 接口格式（`POST <base_url>/chat/co
 
 主仓库：https://github.com/HoneyMeta/SmartMOM 。国内镜像：https://gitee.com/honeymeta/SmartMOM （只读，自动同步；问题和 pull request 请提到 GitHub）。
 
-## 📄 许可证
+## 许可证
 
 Copyright (C) 2026 蜂元科技（郑州）有限责任公司（HoneyMeta Technology (Zhengzhou) Co., Ltd.）
 

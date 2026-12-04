@@ -4,7 +4,7 @@
 
 <h3>Open-source MOM / MES for discrete manufacturing</h3>
 
-<p>Production, quality, maintenance and inventory operations (ISA-95 Level 3), a built-in ERP, machine data over MQTT, Sparkplug B, OPC UA and Modbus TCP, and AI features that stay off until you turn them on.<br/>Python + Vue 3 · SQLite or PostgreSQL · self-hosted · AGPL-3.0</p>
+<p>Python + Vue 3 · SQLite or PostgreSQL · self-hosted · AGPL-3.0</p>
 
 [![Stars](https://img.shields.io/github/stars/HoneyMeta/SmartMOM?style=flat-square&logo=github&color=yellow)](https://github.com/HoneyMeta/SmartMOM/stargazers)
 [![Release](https://img.shields.io/github/v/release/HoneyMeta/SmartMOM?style=flat-square&color=blue)](https://github.com/HoneyMeta/SmartMOM/releases)
@@ -17,47 +17,50 @@
 
 [简体中文](README.md) · **English**
 
-[Online demo](https://www.honeymeta.com/smartmom/trial/) · [Quick start](#-quick-start) · [Screenshots](#-screenshots) · [Features](#-features) · [Architecture](#️-architecture) · [Docs](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
+[Online demo](https://www.honeymeta.com/smartmom/trial/) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Docs](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
 
 <a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/Commercial%20edition-trial%20%C2%B7%20quote%20%C2%B7%20contact-D9822B?style=for-the-badge" alt="Commercial edition: online trial, quote and contact (site in Chinese)" /></a>
 
 </div>
 
-> **Latest release: [v1.1.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.0)** (2026-12-02): fixes password
-> hashes in the generic entity API, adds a sign-in lock and a daily limit for AI calls, writes label PDFs without
-> PyMuPDF. See [CHANGELOG.md](CHANGELOG.md).
+> **Latest release: [v1.1.1](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.1)** (2026-12-04): two security
+> fixes. The agent HTTP node now refuses loopback, link-local and similar addresses, and reaches private-network
+> addresses only if an administrator has allowed the host or network in the system parameter `agent_http_allow`; if
+> your agents call internal services, add them there after upgrading. A report export can be downloaded only by the
+> people it was made for: a manual export by whoever made it, a scheduled report by recipients grouped by roles and data
+> scope, each group getting its own copy. The workbench is also plainer, and on phones the top bar no longer overflows
+> and page titles no longer wrap one character per line. One migration (`v0883`) runs at start-up.
+> See [CHANGELOG.md](CHANGELOG.md).
 >
-> SmartMOM (Chinese name 蜂元智能 MOM) was formerly called HoneyMOM. Only the name changed, see [CHANGELOG.md](CHANGELOG.md).
+> SmartMOM (Chinese name 蜂元智能 MOM) was formerly HoneyMOM; only the name changed.
 
-SmartMOM is an open-source manufacturing operations management (MOM/MES) system for discrete plants, built first
-for foundries, machine shops and plants that do both. It covers the four ISA-95 Level 3 areas (production, quality,
-maintenance and inventory operations), adds a built-in ERP for sales, purchasing, MRP and costing, and collects machine
-data over MQTT, Sparkplug B, OPC UA, Modbus TCP, HTTP push and SQL staging tables. AI features (an assistant that
-queries plant data, daily reports, anomaly watch, agents with human approval, an MCP endpoint for external AI tools)
-work with any OpenAI-compatible model and stay off until an administrator enables them. The backend is Python
-(FastAPI, SQLAlchemy) on SQLite or PostgreSQL, the web UI is Vue 3. A data replayer plays back a recorded 24-hour day
-of a demo foundry over MQTT, OPC UA and Modbus, so you can try everything without a plant.
+SmartMOM is an open-source MOM / MES for discrete manufacturing plants, built first for foundries, machine shops and
+plants that do both. The backend is Python (FastAPI, SQLAlchemy) on SQLite or PostgreSQL, the web UI is Vue 3, and it
+runs on the plant's own servers.
 
 <p align="center">
   <img src="docs/images/architecture-en.webp" alt="SmartMOM architecture" width="100%" />
 </p>
 
-## ✨ Highlights
+## Highlights
 
-- **All four ISA-95 operations areas**: production, quality, maintenance and inventory; the menu follows the same
-  grouping.
-- **Built-in ERP**: sales, purchasing, MRP and costing, or connect the ERP you already have over REST, signed webhooks
-  and a staging database.
-- **Connects to machines directly**: MQTT (unified namespace), Sparkplug B, OPC UA, Modbus TCP, HTTP push and SQL
-  staging tables. OEE is computed from machine states and part events, not typed in.
-- **Built for foundries and machine shops**: heat records, least-cost charge optimisation, NC program release, tool
-  life, and machining defects traced back to the heat they came from.
-- **AI that stays off until you enable it**: an assistant that answers from read-only queries under the user's
-  permissions, agents with human approval, an MCP endpoint. Works with any OpenAI-compatible model.
-- **Try it without a plant**: `docker compose up` replays a recorded day of a demo foundry; add `--profile factory`
-  to drive it live from [SimFactory](https://github.com/HoneyMeta/SimFactory).
+- Covers the four ISA-95 Level 3 areas (production, quality, maintenance and inventory operations) and includes an
+  ERP for sales, purchasing, MRP and costing. A plant that already has an ERP runs SmartMOM in external-ERP mode and
+  connects the two over REST, signed webhooks and a staging database.
+- Collects machine data itself over MQTT (unified namespace), Sparkplug B, OPC UA and Modbus TCP, plus HTTP push and
+  SQL staging tables. OEE is computed from machine states and part events; nobody types it in.
+- Goes into detail where foundries and machine shops need it: heat records, least-cost charge optimization, NC program
+  approval and release, tool life. A defect that only shows up in machining can be traced back to the heat, the ladle
+  and the pouring temperature.
+- Comes with a recorded 24-hour day of a demo foundry. After `docker compose up` the replayer plays it back over MQTT,
+  OPC UA and Modbus, so you can try everything without a plant. Add `--profile factory` to swap the recording for
+  [SimFactory](https://github.com/HoneyMeta/SimFactory), a live simulation where you can change the speed and inject
+  faults.
+- The AI assistant answers from read-only queries within the user's permissions and data scope, and any write is
+  drafted first and executed only after the user confirms. Agent flows can include human approval steps, and external
+  AI tools query plant data through an MCP endpoint. Any OpenAI-compatible model works, self-hosted ones included.
 
-## 🚀 Quick start
+## Quick start
 
 > Want to look around first? [Request an online trial](https://www.honeymeta.com/smartmom/trial/) (page in Chinese); we open a trial account after review. The online demo runs the commercial edition, which has more industry packs than this repository (die casting, automotive parts, SMT); the plant data is fictional.
 
@@ -71,9 +74,9 @@ cd SmartMOM
 docker compose up
 ```
 
-The first run builds the image (a few minutes). Then open http://localhost:8900 and log in as `admin` with password
-`honey123`. Other demo accounts: `manager`, `planner`, `leader`, `operator`, `qc`, `maint`, `wh`, `engineer` (same
-password). The cockpit, plant map and OEE fill within about a minute as the replayer sends data.
+The first run builds the image, which takes a few minutes. Then open http://localhost:8900 and log in as `admin` with
+password `honey123`. Other demo accounts: `manager`, `planner`, `leader`, `operator`, `qc`, `maint`, `wh`, `engineer`
+(same password). The cockpit, plant map and OEE fill within about a minute as the replayer sends data.
 
 `docker compose up` starts three containers: `mom` (SmartMOM and the web UI), `db` (PostgreSQL 17) and `replayer`.
 
@@ -138,7 +141,7 @@ For front-end work, run `npm run dev` in `web/` (Vite on port 5190, `/api` is pr
 
 More in [docs/getting-started.md](docs/getting-started.md).
 
-## 📸 Screenshots
+## Screenshots
 
 Demo plant "Northfield Castings" fed by the replayer.
 
@@ -147,11 +150,11 @@ Demo plant "Northfield Castings" fed by the replayer.
 | ![Home: production cockpit with live plant map](docs/images/home.webp) | ![Scheduling and dispatch](docs/images/scheduling.webp) |
 | Home: KPIs per operations area, live plant map, alerts | Finite-capacity scheduling with constraint markers |
 | ![Live equipment monitor](docs/images/equipment-monitor.webp) | ![OEE by machine](docs/images/oee.webp) |
-| Live monitor of all machines | OEE by machine, computed from machine states and part events |
+| Live monitor of all machines | OEE by machine |
 | ![Quality overview](docs/images/quality.webp) | ![Connectivity: delivery package import](docs/images/connectivity.webp) |
 | Quality overview: defect Pareto, NCR disposition | Connectivity: import a delivery package, check tags |
 
-## 🧩 Features
+## Features
 
 Grouped by the ISA-95 (IEC 62264) activity areas. The left-hand menu of the web UI follows the same grouping.
 
@@ -187,7 +190,7 @@ Grouped by the ISA-95 (IEC 62264) activity areas. The left-hand menu of the web 
 
 ### Maintenance operations
 
-- Equipment register and live monitor, alarms, OEE computed from machine states and part events (no manual entry).
+- Equipment register and live monitor, alarms, OEE (computed from machine states and part events).
 - Inspection and preventive maintenance plans, repair orders, spare parts linked to repairs, energy per hour.
 
 ### Inventory operations
@@ -214,7 +217,10 @@ Grouped by the ISA-95 (IEC 62264) activity areas. The left-hand menu of the web 
 - Time series for every tag (raw values, 1-minute and 1-hour rollups, retention; TimescaleDB when available),
   store-and-forward when the database is unavailable, 2D/3D plant map with live states.
 
-### AI (off by default)
+### AI
+
+The AI features are off by default. They start working once an administrator has configured a model and turned on
+the master switch; see [AI configuration](#ai-configuration).
 
 - Assistant panel on every page: questions answered from read-only SQL and business queries under the user's
   permissions; write actions (repair order, NCR, andon, material request, schedule proposal) only after the user
@@ -236,7 +242,7 @@ Grouped by the ISA-95 (IEC 62264) activity areas. The left-hand menu of the web 
 - Industry templates for foundry, machining, injection molding and assembly.
 - English and Simplified Chinese UI and demo data.
 
-## 🏗️ Architecture
+## Architecture
 
 The diagram at the top of this page shows the layers.
 
@@ -254,7 +260,7 @@ The diagram at the top of this page shows the layers.
 Business time follows the data clock (timestamps of the collected data), so reports stay correct when a source runs
 faster than real time.
 
-## ⚙️ Configuration
+## Configuration
 
 SmartMOM reads environment variables at start-up. The most used ones:
 
@@ -277,7 +283,7 @@ name wins when both are set.
 The full list is in [docs/configuration.md](docs/configuration.md). Plant-specific settings (company, shifts,
 backup time, AI switches, MCP limits) are changed in the UI under **System**.
 
-## 🤖 AI configuration
+## AI configuration
 
 The AI features use the OpenAI chat-completions API format (`POST <base_url>/chat/completions`, with tool calling),
 so they work with hosted services and with self-hosted servers such as vLLM, Ollama or LM Studio that offer an
@@ -295,25 +301,25 @@ OpenAI-compatible endpoint.
    variables take precedence over the file; the old names `MES_LLM_*` still work.
 2. Log in as an administrator, open **System → AI features** and turn on the master switch. On-demand features (the
    model is called only when someone asks) are then available; background / scheduled features stay off until you
-   turn them on one by one. A daily limit on calls and tokens (default 300 / 400,000) stops AI with a clear message
-   when it is reached; the page shows today's usage.
+   turn them on one by one. A daily limit on calls and tokens (default 300 / 400,000) stops AI with a message that
+   says so when it is reached; the page shows today's usage.
 
-SmartMOM ships with no model endpoint, model name or key, and no keys are stored in the repository. AI stays off until
-all three values are configured: until then the AI features use rule-based results, and demo mode replays recorded
-answers without calling a model. When a model is configured, prompts that contain
-plant data (query results, page context) are sent to that endpoint. Details: [docs/ai.md](docs/ai.md).
+SmartMOM ships with no model endpoint, model name or key, and the repository stores no keys. Until all three values
+are configured no model is called: the AI features use their rule-based versions, and demo mode replays recorded
+answers. Once a model is configured, prompts that contain plant data (query results, page context) are sent to that
+endpoint. Details: [docs/ai.md](docs/ai.md).
 
-## 🗺️ Roadmap
+## Roadmap
 
-Possible next steps, not commitments; discussion and contributions are welcome in the issues:
+Possible next steps, not commitments. Discussion is welcome in the issues.
 
-- more industry templates and device templates;
-- more UI and demo-data languages;
-- a Helm chart for Kubernetes and an official image with TimescaleDB;
-- replaying OPC UA history and alarm events in the replayer;
-- running the browser walk-throughs (Playwright) in CI.
+- more industry templates and device templates
+- more UI and demo-data languages
+- a Helm chart for Kubernetes and an official image with TimescaleDB
+- replaying OPC UA history and alarm events in the replayer
+- running the browser walk-throughs (Playwright) in CI
 
-## 🤝 Contributing
+## Contributing
 
 Bug reports, fixes, translations, device templates and industry templates are welcome. Read
 [CONTRIBUTING.md](CONTRIBUTING.md) first. Contributors sign the [CLA](CLA.md) once; the CLA bot asks on your first pull
@@ -322,7 +328,7 @@ request. Please follow the [code of conduct](CODE_OF_CONDUCT.md) and report secu
 
 Main repository: https://github.com/HoneyMeta/SmartMOM. Read-only mirror for users in China: https://gitee.com/honeymeta/SmartMOM (synced automatically).
 
-## 📄 License
+## License
 
 Copyright (C) 2026 蜂元科技（郑州）有限责任公司 (HoneyMeta Technology (Zhengzhou) Co., Ltd.)
 
