@@ -519,8 +519,27 @@ due = reports.due_reports()
 ok('定时：到点的报表', any(r_['id'] == rid_ for r_ in due))
 reports.run_schedule(next(r_ for r_ in due if r_['id'] == rid_))
 with db.engine.connect() as c:
-    nt = db.rows(c, 'notice', to_role='planner')
+    nt = db.rows(c, 'notice', to_user=planner['username'])
 ok('定时导出：通知发给计划员，再查不再到点', any('测试报表' in n['title'] for n in nt) and not any(r_['id'] == rid_ for r_ in reports.due_reports()))
+# 定时报表按接收人的“角色 + 数据范围”分组生成，只给这一组下载（以前按所有者生成一份发给所有人）
+import sqlalchemy as _sa  # noqa: E402
+rid2 = reports.save(None, {'name': '设备清单', 'dataset': 'equipment', 'config': {'fields': ['code']}, 'shared_roles': ['*'],
+                           'schedule': {'enabled': True, 'freq': 'daily', 'time': '00:00', 'format': 'xlsx', 'to_users': ['rpu', admin['username']]}}, admin)
+with db.engine.begin() as c:
+    c.execute(schema.IMPL_TABLES['report_def'].update().where(schema.IMPL_TABLES['report_def'].c.id == rid2).values(created_at=db.clock_wall() - timedelta(days=1)))
+reports.run_schedule(next(r_ for r_ in reports.due_reports() if r_['id'] == rid2))
+_rx = schema.IMPL_TABLES['report_export']
+with db.engine.connect() as c:
+    _ex = [dict(x) for x in c.execute(_sa.select(_rx).where(_rx.c.report == rid2)).mappings()]
+_mine = next((x for x in _ex if 'rpu' in (x['audience'] or [])), None)
+_full = next((x for x in _ex if admin['username'] in (x['audience'] or [])), None)
+ok('定时报表按接收人的数据范围分别生成：范围小的人只拿到自己范围内的数据', len(_ex) == 2 and _mine and _full and 0 < _mine['rows'] < _full['rows'],
+   [(x['audience'], x['rows']) for x in _ex])
+ok2, why = raises(lambda: reports.export_file(_full['id'], rpu), 403)
+ok('别人那一份按编号也不能下载', ok2, why)
+_e3 = reports.export(rid_, 'xlsx', admin)
+ok3, why = raises(lambda: reports.export_file(_e3['id'], planner), 403)
+ok('手动导出只有导出人能下载', ok3 and reports.export_file(_e3['id'], admin)[0][:2] == b'PK', why)
 reports.pin(rid_, planner)
 ok('钉到工作台（工作台布局里有 report:<id>）', reports.widgets(planner)[0]['id'] == rid_)
 reports.pin(rid_, planner, on=False)

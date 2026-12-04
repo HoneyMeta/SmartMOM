@@ -80,7 +80,8 @@ def define_tables(metadata):
       sa.Column('owner', sa.String(80), index=True), sa.Column('shared_roles', sa.JSON), sa.Column('schedule', sa.JSON), sa.Column('last_run_at', sa.DateTime),
       sa.Column('source', sa.String(60)), sa.Column('remark', sa.String(400)), sa.Column('created_at', sa.DateTime), sa.Column('updated_at', sa.DateTime))
     t('report_export', sa.Column('report', sa.Integer, index=True), sa.Column('file', sa.String(300)), sa.Column('fmt', sa.String(10)), sa.Column('rows', sa.Integer),
-      sa.Column('kind', sa.String(20)), sa.Column('created_by', sa.String(80)), sa.Column('created_at', sa.DateTime, index=True))
+      sa.Column('kind', sa.String(20)), sa.Column('created_by', sa.String(80)), sa.Column('created_at', sa.DateTime, index=True),
+      sa.Column('audience', sa.JSON))          # 可下载的账号（导出人 / 定时报表的这一组接收人）；空 = 旧记录
     # 行业模板应用记录（启用了哪些模板 → 枚举选项、可选模块、KPI、报表集）
     t('pack_applied', sa.Column('pack', sa.String(60), index=True), sa.Column('version', sa.String(20)), sa.Column('demo', sa.Boolean),
       sa.Column('summary', sa.JSON), sa.Column('applied_by', sa.String(80)), sa.Column('applied_at', sa.DateTime))

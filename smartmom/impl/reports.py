@@ -575,10 +575,13 @@ def export_dir():
     return d
 
 
-def export(rid, fmt, user, kind='manual') -> dict:
-    """导出并存档（report_export）；返回 {id, file, rows}。"""
+def export(rid, fmt, user, kind='manual', runner=None, audience=None) -> dict:
+    """导出并存档（report_export）；返回 {id, file, rows}。
+    手动导出：按导出人的权限和数据范围生成，只有导出人能下载。定时报表：user=None，runner = 这一组接收人之一，audience = 这一组。"""
     r = load(rid, user) if user is not None else _load_raw(rid)
-    runner = user if user is not None else _owner_user(r)
+    runner = runner or (user if user is not None else _owner_user(r))
+    if audience is None and user is not None:
+        audience = [user['username']]
     res = run(r['dataset'], r['config'] or {}, runner, limit=MAX_ROWS)
     data = to_pdf(r['name'], res) if fmt == 'pdf' else to_xlsx(r['name'], res)
     name = f"report{rid}-{db.clock_wall():%Y%m%d%H%M%S}.{fmt}"
@@ -588,7 +591,7 @@ def export(rid, fmt, user, kind='manual') -> dict:
     with db.engine.begin() as c:
         eid = c.execute(_T['report_export'].insert().values(report=rid, file=name, fmt=fmt, rows=len(res['rows']), kind=kind,
                                                             created_by=(user or {}).get('username') or 'system:schedule',
-                                                            created_at=db.clock_wall())).inserted_primary_key[0]
+                                                            created_at=db.clock_wall(), audience=audience)).inserted_primary_key[0]
     return {'id': eid, 'file': name, 'rows': len(res['rows']), 'data': data, 'name': r['name']}
 
 
@@ -607,6 +610,8 @@ def export_file(eid, user) -> tuple:
     if not e:
         raise HTTPException(404, _tr('导出文件不存在'))
     r = load(e['report'], user)
+    if not _may_download(user, r, e):
+        raise HTTPException(403, _tr('这个导出文件不是发给你的'))
     p = os.path.join(export_dir(), e['file'])
     if not os.path.isfile(p):
         raise HTTPException(404, _tr('文件已清理'))
@@ -614,7 +619,43 @@ def export_file(eid, user) -> tuple:
         return f.read(), f"{r['name']}-{e['created_at']:%Y%m%d%H%M}.{e['fmt']}", e['fmt']
 
 
+def _may_download(user, r, e) -> bool:
+    """导出文件按生成它的人的权限和数据范围做的，只给名单里的人（管理员除外）。旧记录没有名单：导出人、报表所有者。"""
+    if 'admin' in (user.get('role_list') or []):
+        return True
+    aud = e.get('audience')
+    if aud is not None:
+        return user['username'] in aud
+    return user['username'] in (e.get('created_by'), r.get('owner'))
+
+
 # ───────────────────────── 定时 ─────────────────────────
+def _view_key(u) -> str:
+    """看到的数据一样的人归一组：角色（决定权限和脱敏）+ 数据范围。"""
+    return json.dumps([sorted(u.get('role_list') or []), perms.user_scope(u)], sort_keys=True, default=str)
+
+
+def _recipients(r, s) -> list:
+    """定时报表的接收人，具体到账号：to_users + to_roles 里的在用账号；都没有时 = 报表所有者。只留能看这张报表的人。"""
+    from .. import auth
+    names = [str(x) for x in s.get('to_users') or []]
+    roles = set(s.get('to_roles') or [])
+    if roles:
+        with db.engine.connect() as c:
+            for u in db.rows(c, 'sys_user'):
+                if u.get('active') and roles & {x.strip() for x in str(u.get('roles') or '').replace('，', ',').split(',')}:
+                    names.append(u['username'])
+    out, seen = [], set()
+    for n in names or [r['owner']]:
+        if n in seen:
+            continue
+        seen.add(n)
+        u = auth.user_by_name(n)
+        if u and u.get('active', True) and can_see(u, r):
+            out.append(u)
+    return out
+
+
 def last_due(s, now: datetime) -> datetime:
     """最近一次应运行的时间（≤ now）。"""
     hh, mm = (int(x) for x in s['time'].split(':'))
@@ -649,18 +690,33 @@ def due_reports(now=None) -> list:
 
 
 def run_schedule(r) -> dict:
+    """到点生成并通知。接收人按“角色 + 数据范围”分组，每组用组里一个人的身份生成一份（权限、范围、脱敏都按他），
+    只发给这一组、只有这一组能下载；以前是用报表所有者的身份生成一份发给所有人，范围小的人也能看到全部。"""
     s = r['schedule']
-    e = export(r['id'], s.get('format') or 'xlsx', None, kind='scheduled')
+    fmt = s.get('format') or 'xlsx'
+    groups: dict = {}
+    for u in _recipients(r, s):
+        groups.setdefault(_view_key(u), []).append(u)
+    done = []
+    for us in groups.values():
+        try:
+            e = export(r['id'], fmt, None, kind='scheduled', runner=us[0], audience=[u['username'] for u in us])
+        except HTTPException as ex:          # 这组人没有数据集里某张表的查看权限
+            log.warning('report %s schedule: skipped %s (%s)', r['id'], [u['username'] for u in us], ex.detail)
+            continue
+        done.append((e, us))
     with db.engine.begin() as c:
         c.execute(T().update().where(T().c.id == r['id']).values(last_run_at=db.clock_wall()))
-        targets = [('to_role', x) for x in s.get('to_roles') or []] + [('to_user', x) for x in s.get('to_users') or []] or [('to_user', r['owner'])]
-        for k, v in targets:
-            db.insert(c, 'notice', {'title': _tr('定时报表：{name}（{rows} 行）', name=r['name'], rows=e['rows'])[:190], 'content': _tr('{upper} 文件已生成，点开下载。', upper=s['format'].upper()),
-                                    k: v, 'channel': 'inbox', 'level': 'info', 'link': f"/impl/reports?export={e['id']}", 'source': '报表设计器',
-                                    'read': False, 'time': db.clock.now()}, raw=True)
-        audit.audit(c, 'report_schedule', 'report_def', r['id'], detail={'export': e['id'], 'rows': e['rows'], 'format': s['format']}, user='system:schedule',
-                    source='system')
-    return e
+        for e, us in done:
+            for u in us:
+                db.insert(c, 'notice', {'title': _tr('定时报表：{name}（{rows} 行）', name=r['name'], rows=e['rows'])[:190],
+                                        'content': _tr('{upper} 文件已生成，点开下载。', upper=fmt.upper()),
+                                        'to_user': u['username'], 'channel': 'inbox', 'level': 'info', 'link': f"/impl/reports?export={e['id']}",
+                                        'source': '报表设计器', 'read': False, 'time': db.clock.now()}, raw=True)
+        audit.audit(c, 'report_schedule', 'report_def', r['id'],
+                    detail={'exports': [e['id'] for e, _ in done], 'recipients': {e['id']: [u['username'] for u in us] for e, us in done}, 'format': fmt},
+                    user='system:schedule', source='system')
+    return done[0][0] if done else {'id': None, 'rows': 0}
 
 
 async def _loop():
