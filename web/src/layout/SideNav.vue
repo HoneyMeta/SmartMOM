@@ -108,11 +108,11 @@ defineExpose({ focusSearch: () => inp.value?.focus() });
 </script>
 
 <style scoped>
-.hm-nav { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--hm-glass-strong); backdrop-filter: var(--hm-glass-blur); border-right: 1px solid var(--hm-border); }
+.hm-nav { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--hm-surface); border-right: 1px solid var(--hm-border); }
 .search { position: relative; margin: 10px 10px 6px; }
 .si { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--hm-text-3); font-size: 14px; }
 .sq { width: 100%; height: 30px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-md); background: var(--hm-surface-2); padding: 0 26px 0 30px; font: inherit; font-size: var(--hm-fs-sm); color: var(--hm-text); outline: none; transition: border-color var(--hm-dur-1), box-shadow var(--hm-dur-1), background var(--hm-dur-1); }
-.sq:focus { border-color: var(--hm-primary); background: #fff; box-shadow: 0 0 0 3px rgba(20, 99, 214, .12); }
+.sq:focus { border-color: var(--hm-primary); background: var(--hm-surface); box-shadow: var(--hm-focus); }
 .kh { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
 .clr { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--hm-text-3); cursor: pointer; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
 .clr:hover { background: var(--hm-surface-3); }

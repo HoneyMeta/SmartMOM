@@ -1,12 +1,12 @@
 <template>
   <div class="hm-shell" :class="{ 'nav-c': navC, 'dock-open': aiState.dockOpen, mobile, overlay: dockOverlay }" :style="vars">
     <a class="skip" href="#hm-main">{{ $t('layout.skipToMainContent') }}</a>
-    <TopBar :nav-collapsed="navC && !mobile" @palette="shell.paletteOpen = true" @burger="shell.navDrawer = !shell.navDrawer" />
-    <div class="nav-cell" :class="{ drawer: mobile, show: shell.navDrawer }">
+    <TopBar :nav-collapsed="navC && !mobile" :mobile="mobile" :nav-drawer="shell.navDrawer" @palette="shell.paletteOpen = true" @burger="shell.navDrawer = !shell.navDrawer" />
+    <div id="hm-navigation" class="nav-cell" :class="{ drawer: mobile, show: shell.navDrawer }" :inert="mobile && !shell.navDrawer">
       <SideNav :collapsed="navC && !mobile" @toggle="toggleNav" @navigate="shell.navDrawer = false" />
     </div>
     <div v-if="mobile && shell.navDrawer" class="nav-mask" @click="shell.navDrawer = false" />
-    <main id="hm-main" class="hm-main hm-grid-bg" tabindex="-1">
+    <main id="hm-main" class="hm-main" tabindex="-1">
       <div class="crumbs" :aria-label="$t('layout.youAreHere')" data-test="breadcrumbs">
         <template v-for="(c, i) in crumbs" :key="i">
           <span v-if="i" class="sl" aria-hidden="true">/</span>
@@ -102,13 +102,13 @@ onUnmounted(() => { stopShellPolling(); document.removeEventListener('keydown', 
 .skip:focus { left: 8px; }
 .nav-cell { grid-area: nav; min-height: 0; overflow: hidden; position: relative; z-index: calc(var(--hm-z-shell) - 1); }
 .hm-main { grid-area: main; min-width: 0; min-height: 0; overflow: auto; position: relative; outline: none; }
-.crumbs { display: flex; align-items: center; gap: 6px; height: calc(34px * var(--hm-scale)); padding: 0 20px; font-size: var(--hm-fs-xs); color: var(--hm-text-3); position: sticky; top: 0; z-index: 5;
-  background: linear-gradient(var(--hm-canvas) 70%, rgba(243, 246, 250, 0)); }
+.crumbs { display: flex; align-items: center; gap: 6px; height: calc(34px * var(--hm-scale)); padding: 0 20px; font-size: var(--hm-fs-xs); color: var(--hm-text-2); position: sticky; top: 0; z-index: 5;
+  background: var(--hm-canvas); border-bottom: 1px solid var(--hm-hairline); }
 .crumbs a { color: var(--hm-text-3); } .crumbs a:hover { color: var(--hm-primary); text-decoration: none; }
 .crumbs .last { color: var(--hm-text-2); font-weight: 600; } .crumbs .sl { color: var(--hm-border-strong); }
 .crumbs .grow { flex: 1; }
-.hint { font-size: 11px; color: var(--hm-text-3); white-space: nowrap; }
-kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 3px; background: #fff; color: var(--hm-text-2); }
+.hint { color: var(--hm-text-2); white-space: nowrap; }
+kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); margin-inline-end: 3px; color: var(--hm-text-2); }
 .hm-main :deep(.page) { padding-top: 2px; }
 
 /* AI panel overlay (tablet) */

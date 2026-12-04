@@ -1,18 +1,17 @@
 <template>
   <header class="hm-top" data-test="top-bar">
     <div class="brand" :class="{ narrow: navCollapsed }">
-      <button class="burger" :aria-label="$t('topBar.menu')" @click="$emit('burger')"><el-icon><Menu /></el-icon></button>
+      <button class="burger" :aria-label="$t('topBar.menu')" :aria-expanded="navDrawer" aria-controls="hm-navigation" @click="$emit('burger')"><el-icon><Menu /></el-icon></button>
       <a class="logo" href="/" @click.prevent="router.push('/')" :aria-label="$t('topBar.smartmomHome')">
         <img src="/brand/mark.svg" alt="" width="28" height="28" />
-        <span v-if="!navCollapsed" class="bt"><b>{{ $t('common.smartmom') }}</b><small :title="$t('topBar.manufacturingOperationsManagement')">{{ $t('topBar.subtitleShort') }}</small></span>
+        <b v-if="!navCollapsed" class="bt">{{ $t('common.smartmom') }}</b>
       </a>
     </div>
 
     <button class="cmd" data-test="cmd-bar" :aria-label="$t('topBar.searchAnythingOrAskAi')" @click="$emit('palette')">
       <el-icon class="ci"><Search /></el-icon>
       <span class="ph">{{ $t('topBar.searchAnythingOrAskAi2') }}</span>
-      <span class="ai-mark" :class="{ off: !aiOn('ask') }" aria-hidden="true">AI</span>
-      <kbd>Ctrl</kbd><kbd>K</kbd>
+      <kbd>Ctrl K</kbd>
     </button>
 
     <div class="right">
@@ -50,16 +49,17 @@
           <div v-if="!notices.length" class="muted small" style="padding:8px">{{ $t('topBar.noNotifications') }}</div>
         </div>
       </el-popover>
-      <LangSwitch compact />
+      <LangSwitch v-if="!mobile" compact />
       <button class="ai-btn" :class="{ on: aiState.dockOpen, off: !aiOn() }" :aria-pressed="aiState.dockOpen" data-test="ai-toggle"
         :title="aiState.dockOpen ? $t('topBar.collapseAiPanel') : $t('aiDock.openAiPanel')" @click="openAiDock(!aiState.dockOpen)">
-        <span class="sp" aria-hidden="true" /><span>AI</span><em v-if="aiState.items.length" class="hm-num">{{ aiState.items.length }}</em>
+        <span>AI</span><em v-if="aiState.items.length" class="hm-num">{{ aiState.items.length }}</em>
       </button>
       <el-dropdown trigger="click" @command="onCmd">
-        <button class="user" data-test="user-menu"><span class="av">{{ (session.user?.name || '?').slice(0, 1) }}</span><span class="un">{{ session.user?.name }}</span><el-icon class="dd"><ArrowDown /></el-icon></button>
+        <button class="user" data-test="user-menu" :aria-label="session.user?.name"><span class="av">{{ (session.user?.name || '?').slice(0, 1) }}</span><span class="un">{{ session.user?.name }}</span><el-icon class="dd"><ArrowDown /></el-icon></button>
         <template #dropdown>
           <el-dropdown-menu>
             <div class="uh"><b>{{ session.user?.name }}</b><span>{{ roleText }}</span><span class="co">{{ session.user?.company }}</span></div>
+            <div v-if="mobile" class="user-language"><LangSwitch compact /></div>
             <el-dropdown-item command="pw" divided><el-icon><Key /></el-icon>{{ $t('topBar.changePassword') }}</el-dropdown-item>
             <el-dropdown-item command="m"><el-icon><Iphone /></el-icon>{{ $t('topBar.mobile') }}</el-dropdown-item>
             <el-dropdown-item command="ai"><el-icon><MagicStick /></el-icon>{{ $t('commandPalette.aiFeatureSettings') }}</el-dropdown-item>
@@ -81,7 +81,7 @@ import { get, post, session } from '../api';
 import { refreshShell, shell } from './shell';
 import LangSwitch from '../components/LangSwitch.vue';
 
-defineProps<{ navCollapsed: boolean }>();
+defineProps<{ navCollapsed: boolean; mobile: boolean; navDrawer: boolean }>();
 defineEmits<{ palette: []; burger: [] }>();
 const router = useRouter();
 const notices = ref<any[]>([]);
@@ -105,33 +105,30 @@ async function onCmd(c: string) {
 </script>
 
 <style scoped>
-.hm-top { grid-area: top; display: flex; align-items: center; gap: 12px; height: var(--hm-top-h); padding: 0 12px 0 0; background: var(--hm-glass-strong); backdrop-filter: var(--hm-glass-blur);
+.hm-top { grid-area: top; display: flex; align-items: center; gap: 12px; height: var(--hm-top-h); padding: 0 12px 0 0; background: var(--hm-surface);
   border-bottom: 1px solid var(--hm-border); position: relative; z-index: var(--hm-z-shell); }
-.hm-top::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, transparent, rgba(11, 165, 196, .35) 30%, rgba(20, 99, 214, .35) 60%, transparent); pointer-events: none; }
 .brand { width: var(--hm-nav-w); flex: none; display: flex; align-items: center; padding-left: 14px; height: 100%; transition: width var(--hm-dur-3) var(--hm-ease); }
 .brand.narrow { width: var(--hm-nav-w-collapsed); padding-left: 16px; }
 .burger { display: none; border: 0; background: transparent; font-size: 20px; color: var(--hm-text-2); cursor: pointer; margin-right: 6px; }
 .logo { display: flex; align-items: center; gap: 10px; text-decoration: none !important; color: var(--hm-text); }
 .logo img { width: 28px; height: 28px; flex: none; }
-.bt { display: flex; flex-direction: column; line-height: 1.15; white-space: nowrap; }
-.bt b { font-size: 15px; letter-spacing: .04em; font-weight: 700; } .bt small { font-size: 10.5px; color: var(--hm-text-3); letter-spacing: .12em; }
+.bt { font-size: var(--hm-fs-lg); font-weight: 650; white-space: nowrap; }
 
 .cmd { flex: 1 1 auto; max-width: 560px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-md);
   background: var(--hm-surface-2); cursor: text; font: inherit; color: var(--hm-text-3); transition: border-color var(--hm-dur-1), box-shadow var(--hm-dur-1), background var(--hm-dur-1); min-width: 0; }
 .cmd:hover { border-color: var(--hm-border-strong); background: #fff; }
-.cmd:focus-visible { border-color: var(--hm-primary); box-shadow: 0 0 0 3px rgba(20, 99, 214, .14); }
+.cmd:focus-visible { border-color: var(--hm-primary); box-shadow: var(--hm-focus); }
 .ci { font-size: 15px; } .ph { flex: 1; text-align: left; font-size: var(--hm-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ai-mark { font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #fff; background: var(--hm-ai-grad); border-radius: 4px; padding: 0 5px; line-height: 16px; }
-.ai-mark.off { background: var(--hm-surface-3); color: var(--hm-text-3); }
-kbd { font-family: var(--hm-font-mono); font-size: 10.5px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fff; color: var(--hm-text-2); line-height: 16px; }
+kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); color: var(--hm-text-2); white-space: nowrap; }
 
 .right { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
-.clock { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: var(--hm-r-md); background: var(--hm-surface-2); border: 1px solid var(--hm-border); margin-right: 4px; }
+.clock { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 8px; }
 .clock .t { font-size: 15px; font-weight: 600; color: var(--hm-text); letter-spacing: .02em; } .clock .d { font-size: 11px; color: var(--hm-text-3); }
 .pd { width: 7px; height: 7px; border-radius: 50%; background: var(--hm-offline); display: inline-block; align-self: center; color: rgba(21, 163, 74, .4); }
 .clock.live .pd { background: var(--hm-run); } .clock.stale .pd { background: var(--hm-fault); }
-.conn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: var(--hm-r-pill); font-size: var(--hm-fs-xs); cursor: pointer; border: 1px solid var(--hm-border); background: #fff; color: var(--hm-text-2); }
-.conn.good .pd { background: var(--hm-run); } .conn.warn .pd { background: var(--hm-idle); } .conn.bad .pd { background: var(--hm-fault); } .conn.bad { color: var(--hm-fault-ink); border-color: #f4c7c7; background: var(--hm-fault-soft); }
+.conn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border-radius: var(--hm-r-sm); font-size: var(--hm-fs-xs); cursor: pointer; color: var(--hm-text-2); }
+.conn:hover { background: var(--hm-surface-3); }
+.conn.good .pd { background: var(--hm-run); } .conn.warn .pd { background: var(--hm-idle); } .conn.bad .pd { background: var(--hm-fault); } .conn.bad { color: var(--hm-fault-ink); }
 .cl { color: var(--hm-text-3); }
 .ib { display: inline-flex; align-items: center; gap: 4px; height: 32px; min-width: 32px; justify-content: center; padding: 0 8px; border: 0; border-radius: var(--hm-r-md); background: transparent; color: var(--hm-text-2); cursor: pointer; font: inherit; font-size: var(--hm-fs-sm); }
 .ib:hover { background: var(--hm-surface-3); color: var(--hm-text); }
@@ -140,21 +137,36 @@ kbd { font-family: var(--hm-font-mono); font-size: 10.5px; border: 1px solid var
 .cnt { font-size: 13px; }
 .bdg :deep(.el-badge__content) { top: 6px; right: 8px; }
 .apl { font-size: var(--hm-fs-sm); }
-.ai-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; margin-left: 4px; border-radius: var(--hm-r-pill); cursor: pointer; font: inherit; font-weight: 700; font-size: 12.5px; letter-spacing: .06em;
-  color: var(--hm-primary-press); border: 1px solid transparent; background: linear-gradient(#fff, #fff) padding-box, var(--hm-ai-grad) border-box; }
-.ai-btn .sp { width: 14px; height: 14px; background: var(--hm-ai-grad); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
-.ai-btn.on { background: var(--hm-ai-grad) border-box; color: #fff; } .ai-btn.on .sp { background: #fff; }
-.ai-btn.off { background: linear-gradient(#fff, #fff) padding-box, linear-gradient(var(--hm-border-strong), var(--hm-border-strong)) border-box; color: var(--hm-text-3); } .ai-btn.off .sp { background: var(--hm-text-3); }
-.ai-btn em { font-style: normal; font-size: 10.5px; background: var(--hm-amber); color: #fff; border-radius: var(--hm-r-pill); padding: 0 5px; line-height: 15px; letter-spacing: 0; }
+.ai-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 9px; border-radius: var(--hm-r-md); cursor: pointer; font: inherit; font-weight: 650; font-size: var(--hm-fs-sm);
+  color: var(--hm-text-2); border: 1px solid var(--hm-border); background: var(--hm-surface); }
+.ai-btn:hover { background: var(--hm-surface-3); }
+.ai-btn.on { border-color: var(--hm-primary); background: var(--hm-primary-soft); color: var(--hm-primary-press); }
+.ai-btn.off:not(.on) { color: var(--hm-text-3); }
+.ai-btn em { font-style: normal; font-size: var(--hm-fs-xs); }
 .user { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 6px 0 4px; margin-left: 4px; border: 0; border-radius: var(--hm-r-pill); background: transparent; cursor: pointer; font: inherit; color: var(--hm-text); }
 .user:hover { background: var(--hm-surface-3); }
-.av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #e09a45, var(--hm-amber)); }
+.av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: var(--hm-fs-sm); font-weight: 650; color: var(--hm-text-2); background: var(--hm-surface-3); }
 .un { font-size: var(--hm-fs-sm); } .dd { font-size: 11px; color: var(--hm-text-3); }
 .uh { display: flex; flex-direction: column; padding: 8px 16px 6px; font-size: 12px; color: var(--hm-text-3); gap: 1px; } .uh b { font-size: 13.5px; color: var(--hm-text); } .uh .co { font-size: 11px; }
+.user-language { padding: 0 12px 6px; }
 .nt { max-height: 420px; overflow: auto; } .nth { display: flex; align-items: center; padding: 0 2px 6px; border-bottom: 1px solid var(--hm-border); }
 .nti { padding: 6px 4px; border-bottom: 1px solid #f2f4f7; font-size: 13px; } .nti.unread b { color: var(--hm-primary-press); } .nti:hover { background: var(--hm-surface-2); }
 
-@media (max-width: 1279px) { .apl, .un, .cl { display: none; } .clock .d { display: none; } }
-@media (max-width: 1023px) { .brand { width: auto; padding-left: 10px; } .bt small { display: none; } .cmd .ph { display: none; } .cmd { flex: 0 0 auto; width: 74px; } kbd { display: none; } }
-@media (max-width: 700px) { .burger { display: block; } .bt, .conn, .clock { display: none; } .cmd { width: 40px; padding: 0 10px; } .cmd .ai-mark { display: none; } }
+@media (max-width: 1279px) { .apl, .un, .cl, .clock .d { display: none; } }
+@media (max-width: 1023px) {
+  .cmd .ph, kbd { display: none; }
+  .brand { width: auto; padding-left: 10px; }
+  .cmd { flex: none; width: 36px; justify-content: center; padding: 0; }
+}
+@media (max-width: 700px) {
+  .hm-top { gap: 5px; padding: 0 6px; }
+  .brand { gap: 3px; padding: 0; }
+  .burger { display: grid; place-items: center; width: 32px; height: 38px; padding: 0; margin: 0; }
+  .bt, .conn, .clock, .user .dd { display: none; }
+  .right { gap: 1px; }
+  .ib { padding-inline: 5px; }
+  .bdg :deep(.el-badge__content) { top: 4px; right: 15px; padding-inline: 4px; }
+  .ai-btn, .user { margin: 0; }
+  .user { padding-inline: 3px; }
+}
 </style>

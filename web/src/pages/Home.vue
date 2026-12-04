@@ -5,30 +5,31 @@
       <div class="tt">
         <h2>{{ $t('common.home') }}</h2>
         <span class="sub">{{ company }}<template v-if="ck?.day"> · {{ ck.day }}</template>
-          <span class="live" :class="{ stale: !!live.error.value }" data-test="live-badge"><i :class="{ 'hm-pulse': !live.error.value }" />{{ live.error.value ? $t('home.dataInterrupted') : $t('pinnedBlocks.live') }}</span>
+          <span class="live" :class="{ stale: !!live.error.value }" data-test="live-badge"><i />{{ live.error.value ? $t('home.dataInterrupted') : $t('pinnedBlocks.live') }}</span>
         </span>
       </div>
-      <span class="grow" />
-      <el-button v-if="aiOn('agents')" @click="router.push('/agents')"><el-icon><Cpu /></el-icon>{{ $t('home.agents') }}</el-button>
-      <el-button :type="editing ? 'primary' : 'default'" data-test="layout-edit" @click="editing = !editing"><el-icon><Grid /></el-icon>&nbsp;{{ editing ? $t('common.done') : $t('home.layout') }}</el-button>
-      <el-button data-test="open-screen" @click="router.push('/screen')"><el-icon><Monitor /></el-icon>{{ $t('home.shopFloorDisplay') }}</el-button>
+      <div class="ck-actions">
+        <el-button v-if="aiOn('agents')" @click="router.push('/agents')"><el-icon><Cpu /></el-icon>{{ $t('home.agents') }}</el-button>
+        <el-button :type="editing ? 'primary' : 'default'" data-test="layout-edit" @click="editing = !editing"><el-icon><Grid /></el-icon>{{ editing ? $t('common.done') : $t('home.layout') }}</el-button>
+        <el-button data-test="open-screen" @click="router.push('/screen')"><el-icon><Monitor /></el-icon>{{ $t('home.shopFloorDisplay') }}</el-button>
+      </div>
     </header>
 
     <!-- AI status bar: one-line situation + one-click question; with AI off, only the rule-based summary -->
-    <section v-if="!stripHidden" class="ai-strip" :class="{ off: !aiOn('ask') }" data-test="ai-strip" v-ai="briefAi">
-      <div class="orb" aria-hidden="true"><span /></div>
+    <section v-if="!stripHidden" class="ai-strip" data-test="ai-strip" v-ai="briefAi">
       <div class="brief">
-        <div class="bt"><b>{{ aiOn('ask') ? $t('home.aiSituation') : $t('home.situationSummary') }}</b><span class="tag" :class="{ on: aiOn('watch') }">{{ aiOn('watch') ? $t('feedList.aiWatchActive') : aiOn() ? $t('home.aiWatchIsOff') : $t('home.aiOffRuleBasedWatch') }}</span></div>
+        <div class="bt"><b>{{ aiOn('ask') ? $t('home.aiSituation') : $t('home.situationSummary') }}</b><span class="watch" :class="{ on: aiOn('watch') }">{{ aiOn('watch') ? $t('feedList.aiWatchActive') : aiOn() ? $t('home.aiWatchIsOff') : $t('home.aiOffRuleBasedWatch') }}</span></div>
         <div class="bx" data-test="ai-brief">{{ brief }}</div>
       </div>
-      <div class="qs" role="group" :aria-label="$t('home.quickQuestions')">
-        <button v-for="q in QUICK" :key="q.id" class="q" :class="{ dis: !aiOn('ask') }" :title="aiOn('ask') ? q.prompt : aiOffText('ask')" :data-q="q.id" @click.stop="quick(q)">
-          <span class="spk" />{{ q.label }}</button>
-        <button v-if="aiOn('daily')" class="q" data-q="daily" @click.stop="router.push('/ai/daily')"><span class="spk" />{{ $t('home.aiDailyReport') }}</button>
+      <div v-if="aiOn('ask') || aiOn('daily')" class="qs" role="group" :aria-label="$t('home.quickQuestions')">
+        <template v-if="aiOn('ask')">
+          <button v-for="q in QUICK" :key="q.id" class="q" :title="q.prompt" :data-q="q.id" @click.stop="quick(q)">{{ q.label }}</button>
+        </template>
+        <button v-if="aiOn('daily')" class="q" data-q="daily" @click.stop="router.push('/ai/daily')">{{ $t('home.aiDailyReport') }}</button>
       </div>
       <button class="x" :title="$t('home.collapseSituationBar')" :aria-label="$t('home.collapseSituationBar')" @click.stop="setStrip(true)"><el-icon><ArrowUp /></el-icon></button>
     </section>
-    <button v-else class="strip-pill" data-test="ai-strip-show" @click="setStrip(false)"><span class="spk" />{{ $t('home.expandAiSituation') }}</button>
+    <button v-else class="strip-show" data-test="ai-strip-show" @click="setStrip(false)">{{ $t('home.expandAiSituation') }}</button>
 
     <!-- Edit layout -->
     <div v-if="editing" class="edit-bar" data-test="layout-bar">
@@ -258,7 +259,7 @@ const W: Record<string, { title: string; span: Record<string, number> }> = {
   output: { title: $t('home.outputLast24H'), span: { sm: 12, md: 12, lg: 8, xl: 12 } },
   oee: { title: $t('home.machineOee'), span: { sm: 12, md: 6, lg: 4, xl: 3 } },
 };
-const DEFAULT = ['mom', 'kpi', 'map', 'feed', 'andon', 'pins', 'orders', 'quality', 'output', 'oee'];
+const DEFAULT = ['kpi', 'mom', 'map', 'feed', 'andon', 'pins', 'orders', 'quality', 'output', 'oee'];
 const order = ref<string[]>([...DEFAULT]), hidden = ref<string[]>([]);
 // Pinned AI results: available only if there are pinned blocks and the AI master switch is on (order / hidden still stored in the layout)
 const pinN = ref(0);
@@ -334,42 +335,31 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 </script>
 
 <style scoped>
-.ck { padding: var(--hm-sp-3) var(--hm-sp-5) var(--hm-sp-6); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.ck-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tt { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.tt h2 { margin: 0; font-size: var(--hm-fs-xl); font-weight: 600; letter-spacing: .02em; }
-.sub { color: var(--hm-text-3); font-size: var(--hm-fs-xs); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.live { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; color: var(--hm-run-ink); background: var(--hm-run-soft); border-radius: var(--hm-r-pill); padding: 0 8px 0 6px; font-weight: 600; font-size: 11px; line-height: 18px; }
-.live i { width: 6px; height: 6px; border-radius: 50%; background: var(--hm-run); color: rgba(21, 163, 74, .45); }
-.live.stale { color: var(--hm-fault-ink); background: var(--hm-fault-soft); } .live.stale i { background: var(--hm-fault); }
+.ck { padding: var(--hm-sp-3) var(--hm-sp-5) var(--hm-sp-6); display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ck-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.tt { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; }
+.tt h2 { margin: 0; font-size: var(--hm-fs-xl); font-weight: 650; }
+.sub { color: var(--hm-text-2); font-size: var(--hm-fs-xs); display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; }
+.live { display: inline-flex; align-items: center; gap: 5px; color: var(--hm-run-ink); font-size: var(--hm-fs-xs); }
+.live i { width: 6px; height: 6px; border-radius: 50%; background: var(--hm-run); }
+.live.stale { color: var(--hm-fault-ink); } .live.stale i { background: var(--hm-fault); }
+.ck-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ck-actions :deep(.el-button) { margin: 0; }
+.ck-actions :deep(.el-button .el-icon) { margin-inline-end: 5px; }
 
-/* AI status bar */
-.ai-strip { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px 44px 10px 14px; border-radius: var(--hm-r-lg); border: 1px solid transparent;
-  background: linear-gradient(100deg, rgba(238, 243, 255, .97), rgba(255, 255, 255, .97) 45%, rgba(227, 246, 250, .92)) padding-box, var(--hm-ai-grad) border-box; box-shadow: var(--hm-e1); overflow: hidden; }
-.ai-strip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .6) 50%, transparent);
-  transform: translateX(-120%); will-change: transform; animation: ck-sheen 8s ease-in-out infinite; pointer-events: none; }
-@keyframes ck-sheen { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
-.ai-strip.off { background: var(--hm-surface); border-color: var(--hm-border); } .ai-strip.off::after { display: none; }
-.orb { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--hm-ai-grad); box-shadow: 0 0 0 4px rgba(20, 99, 214, .1), 0 4px 14px rgba(20, 99, 214, .35); }
-.orb span { width: 16px; height: 16px; will-change: transform; background: #fff; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: ck-spin 9s linear infinite; }
-@keyframes ck-spin { to { transform: rotate(360deg); } }
-.off .orb { background: var(--hm-surface-3); box-shadow: none; } .off .orb span { background: var(--hm-text-3); animation: none; }
-.brief { flex: 1; min-width: 0; }
-.bt { display: flex; align-items: center; gap: 8px; } .bt b { font-size: var(--hm-fs-sm); letter-spacing: .04em; background: var(--hm-ai-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.off .bt b { background: none; color: var(--hm-text); }
-.tag { font-size: 10.5px; color: var(--hm-text-3); border: 1px solid var(--hm-border); border-radius: var(--hm-r-pill); padding: 0 7px; line-height: 17px; background: #fff; }
-.tag.on { color: var(--hm-primary-press); border-color: rgba(20, 99, 214, .3); }
-.bx { font-size: var(--hm-fs-sm); color: var(--hm-text); margin-top: 2px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.qs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 46%; position: relative; z-index: 1; }
-.q { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: var(--hm-r-pill); font: inherit; font-size: var(--hm-fs-xs); cursor: pointer; white-space: nowrap;
-  color: var(--hm-primary-press); border: 1px solid rgba(20, 99, 214, .25); background: rgba(255, 255, 255, .85); transition: all var(--hm-dur-2); }
-.q:hover { background: #fff; border-color: var(--hm-primary); box-shadow: 0 2px 8px rgba(20, 99, 214, .15); }
-.q.dis { color: var(--hm-text-3); border-color: var(--hm-border); cursor: not-allowed; } .q.dis .spk { background: var(--hm-text-3); }
-.spk { width: 10px; height: 10px; background: var(--hm-ai-grad); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); flex: none; }
-.x { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; border: 0; background: transparent; color: var(--hm-text-3); cursor: pointer; border-radius: var(--hm-r-sm); z-index: 1; }
-.x:hover { background: rgba(15, 27, 45, .06); color: var(--hm-text); }
-.strip-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border-radius: var(--hm-r-pill); font: inherit; font-size: var(--hm-fs-xs); cursor: pointer;
-  color: var(--hm-primary-press); border: 1px solid transparent; background: linear-gradient(#fff, #fff) padding-box, var(--hm-ai-grad) border-box; margin-top: -4px; }
+.ai-strip { position: relative; display: flex; align-items: center; gap: 8px 16px; padding: 10px 42px 10px 12px; border-radius: var(--hm-r-md); border: 1px solid var(--hm-border); background: var(--hm-surface); }
+.brief { flex: 1; min-width: min(300px, 100%); }
+.bt { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.bt b { font-size: var(--hm-fs-sm); }
+.watch { color: var(--hm-text-2); font-size: var(--hm-fs-xs); }
+.watch.on { color: var(--hm-run-ink); }
+.bx { font-size: var(--hm-fs-sm); color: var(--hm-text-2); margin-top: 3px; line-height: 1.5; }
+.qs { display: flex; gap: 4px 6px; flex-wrap: wrap; justify-content: flex-end; }
+.q, .strip-show { min-height: 28px; padding: 3px 8px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-sm); font: inherit; font-size: var(--hm-fs-xs); cursor: pointer; color: var(--hm-primary-press); background: var(--hm-surface); }
+.q:hover, .strip-show:hover { background: var(--hm-surface-3); border-color: var(--hm-border-strong); }
+.x { position: absolute; right: 7px; top: 7px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; background: transparent; color: var(--hm-text-2); cursor: pointer; border-radius: var(--hm-r-sm); }
+.x:hover { background: var(--hm-surface-3); color: var(--hm-text); }
+.strip-show { align-self: flex-start; }
 
 /* Edit layout */
 .edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--hm-r-md); background: var(--hm-primary-soft); color: var(--hm-primary-press); font-size: var(--hm-fs-xs); border: 1px dashed rgba(20, 99, 214, .4); }
@@ -378,8 +368,8 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 
 /* Widget grid */
 .wg-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 12px; align-items: stretch; }
-.wg { position: relative; min-width: 0; display: flex; flex-direction: column; animation: hm-fade-up var(--hm-dur-3) var(--hm-ease) both; }
-.wg > :deep(.hm-card) { flex: 1; }
+.wg { position: relative; min-width: 0; display: flex; flex-direction: column; }
+.wg > :deep(.hm-card) { flex: 1; box-shadow: none; }
 .editing .wg { outline: 1.5px dashed rgba(20, 99, 214, .35); outline-offset: 3px; border-radius: var(--hm-r-lg); cursor: grab; }
 .editing .wg > :not(.wg-tools) { pointer-events: none; opacity: .8; }
 .wg.drag { opacity: .4; }
@@ -397,6 +387,7 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 .kpis:not(.k6) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sz-sm .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .kpis.compact { gap: 10px; } .kpis.compact :deep(.hm-kpi) { padding: 9px 11px 8px; } .kpis.compact :deep(.hm-kpi .v) { font-size: var(--hm-fs-2xl); }
 .kpis.compact :deep(.hm-kpi .spark) { width: 54px; }
+.kpis :deep(.hm-kpi) { box-shadow: none; }
 .kpis :deep(.hm-kpi .spark) { width: 64px; height: 22px; }
 .sz-xl .kpis :deep(.hm-kpi .spark) { width: 80px; }
 .ttl { display: inline-flex; align-items: center; gap: 8px; }
@@ -417,7 +408,7 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 .bar-row:hover { background: var(--hm-surface-2); }
 .bn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--hm-text-2); }
 .bb { position: relative; height: 8px; background: var(--hm-surface-3); border-radius: 4px; overflow: hidden; }
-.bb i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, var(--hm-amber), #e9a659); border-radius: 4px; transition: width var(--hm-dur-3) var(--hm-ease); }
+.bb i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--hm-amber); border-radius: 4px; transition: width var(--hm-dur-3) var(--hm-ease); }
 .bar-row > b { text-align: right; font-weight: 600; }
 .oee { grid-template-columns: 64px minmax(0, 1fr) 42px; }
 .oee .bb i { background: var(--hm-run); } .oee.warn .bb i { background: var(--hm-idle); } .oee.bad .bb i { background: var(--hm-fault); }
@@ -429,6 +420,14 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 .sz-xl { --hm-fs-2xs: 12px; --hm-fs-xs: 13px; --hm-fs-sm: 14px; --hm-fs-md: 15.5px; --hm-fs-xl: 22px; --hm-fs-3xl: 38px; gap: 14px; padding: var(--hm-sp-4) var(--hm-sp-6) var(--hm-sp-6); }
 .sz-xl .wg-grid { gap: 14px; }
 .sz-xl .bar-row { padding: 4px; } .sz-xl .bb { height: 10px; }
-.sz-md .qs, .sz-sm .qs { max-width: none; } .sz-sm .ai-strip, .sz-md .ai-strip { flex-wrap: wrap; }
-@media (prefers-reduced-motion: reduce) { .ai-strip::after, .orb span { animation: none; } }
+.sz-sm .ai-strip, .sz-md .ai-strip { flex-wrap: wrap; }
+.sz-sm .qs, .sz-md .qs { justify-content: flex-start; }
+@media (max-width: 700px) {
+  .ck { padding-inline: var(--hm-sp-3); }
+  .tt { flex-direction: column; align-items: flex-start; }
+  .ck-actions :deep(.el-button) { min-height: 36px; padding-inline: 8px; }
+  .ai-strip { padding-right: 12px; }
+  .bt { padding-right: 30px; }
+  .q, .strip-show { min-height: 34px; }
+}
 </style>

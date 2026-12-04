@@ -1,6 +1,6 @@
 <template>
   <div class="mom" data-test="mom-domains">
-    <section v-for="d in domains" :key="d.key" class="dom hm-card" :class="'d-' + d.key" :data-test="'mom-' + d.key">
+    <section v-for="d in domains" :key="d.key" class="dom hm-card" :data-test="'mom-' + d.key">
       <header>
         <span class="ic"><el-icon><component :is="d.icon" /></el-icon></span>
         <b>{{ d.title }}</b>
@@ -84,14 +84,16 @@ const domains = computed(() => [
 
 <style scoped>
 .mom { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--hm-gap, 12px); }
-.dom { padding: 10px 12px 12px; min-width: 0; border-top: 3px solid var(--c, var(--hm-primary)); }
-.d-prod { --c: var(--hm-primary); } .d-quality { --c: var(--hm-run, #1f9d55); } .d-maint { --c: var(--hm-cyan, #19a7c4); } .d-inv { --c: var(--hm-amber, #d9822b); }
+.dom { padding: 10px 12px 12px; min-width: 0; box-shadow: none; }
 header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-width: 0; }
 header b { font-size: var(--hm-fs-md, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ic { display: inline-flex; width: 24px; height: 24px; border-radius: 6px; align-items: center; justify-content: center; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); flex: none; }
+.ic { display: inline-flex; align-items: center; color: var(--hm-text-2); flex: none; }
 .grow { flex: 1; }
-.more { font-size: 12px; color: var(--hm-text-3); text-decoration: none; white-space: nowrap; } .more:hover { color: var(--hm-primary); }
-.kp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.more { font-size: var(--hm-fs-xs); color: var(--hm-primary-press); text-decoration: none; white-space: nowrap; } .more:hover { text-decoration: underline; }
+.kp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; }
+.kp :deep(.hm-kpi) { padding: 8px 4px 4px; border: 0; border-top: 1px solid var(--hm-hairline); border-radius: 0; box-shadow: none; }
+.kp :deep(.hm-kpi)::after { display: none; }
+.kp :deep(.hm-kpi:hover) { background: var(--hm-surface-2); transform: none; }
 @media (max-width: 1500px) { .mom { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .mom { grid-template-columns: 1fr; } }
 </style>

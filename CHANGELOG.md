@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Calmer workbench and navigation
+
+- Flatter cards without glass effects and gradients; the KPI row comes first on the workbench.
+- Phones: the top bar no longer overflows (the language switch moved into the user menu), the page title no longer
+  wraps one character per line, and the navigation drawer has `aria-expanded` / `aria-controls` and is inert while
+  closed.
+- Plain AI entry points, and design tokens instead of hard-coded colours.
+
 ## 1.1.0 (2026-12-02)
 
 A security fix, sign-in protection, cost control for the AI features and PDF labels without PyMuPDF.

@@ -351,10 +351,10 @@ onUnmounted(() => { window.removeEventListener('ask-assistant', onAsk); window.r
 
 <style scoped>
 .dock { grid-area: dock; position: relative; min-width: 0; min-height: 0; height: 100%; z-index: var(--hm-z-dock); }
-.edge { position: absolute; inset: 8px 0 8px 2px; width: calc(var(--hm-dock-tab-w) - 4px); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
-  border: 1px solid var(--hm-hairline); border-right: 0; border-radius: 10px 0 0 10px; background: var(--hm-glass-strong); backdrop-filter: var(--hm-glass-blur); cursor: pointer; color: var(--hm-primary-press);
-  box-shadow: -2px 0 10px rgba(15, 32, 60, .05); font: inherit; }
-.edge:hover { background: #fff; box-shadow: -4px 0 16px rgba(20, 99, 214, .12); }
+.edge { position: absolute; inset: 0 0 0 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
+  border: 0; border-left: 1px solid var(--hm-border); background: var(--hm-surface); cursor: pointer; color: var(--hm-primary-press); font: inherit; }
+.edge:hover { background: var(--hm-surface-3); }
+.edge .spk { background: currentColor; }
 .edge.off { color: var(--hm-text-3); } .edge.off .spk { background: var(--hm-text-3); }
 .vt { writing-mode: vertical-rl; letter-spacing: .3em; font-size: 12px; font-weight: 600; } .tcu { text-combine-upright: all; letter-spacing: 0; margin-bottom: 4px; }
 /* Latin text: rotate the whole word instead of stacking letters */
@@ -364,8 +364,7 @@ onUnmounted(() => { window.removeEventListener('ask-assistant', onAsk); window.r
 .spk { width: 14px; height: 14px; background: var(--hm-ai-grad); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); flex: none; display: inline-block; }
 .spk.big { width: 16px; height: 16px; }
 
-.panel { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--hm-glass-strong); backdrop-filter: var(--hm-glass-blur); border-left: 1px solid var(--hm-border); overflow: hidden; }
-.panel::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: linear-gradient(180deg, var(--hm-ai-1), var(--hm-ai-2) 50%, var(--hm-ai-3)); opacity: .55; pointer-events: none; }
+.panel { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--hm-surface); border-left: 1px solid var(--hm-border); overflow: hidden; }
 .rz { position: absolute; left: -3px; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 2; }
 .rz:hover, :global(body.hm-resizing) .rz { background: linear-gradient(90deg, transparent 2px, rgba(20, 99, 214, .5) 3px, transparent 4px); }
 :global(body.hm-resizing) { cursor: ew-resize; user-select: none; }
