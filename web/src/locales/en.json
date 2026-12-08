@@ -4158,7 +4158,8 @@
   "oeeAvailabilityPerformanceQualityCal": "OEE = Availability × Performance × Quality; calculated automatically from machine run states and part events, no manual entry needed",
   "selectAMachine": "Select a machine",
   "tryALongerTimeRange": "Try a longer time range",
-  "worldClass85": "World class 85%"
+  "worldClass85": "World class 85%",
+  "n0Complete1Incomplete2": "{0} machines with OEE, {1} missing data (not averaged) · last {2} h"
  },
  "onboard": {
   "connectivityAiAssist": "Connectivity AI Assist",

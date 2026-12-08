@@ -137,7 +137,7 @@
         <!-- OEE -->
         <HmCard v-else-if="id === 'oee'" :title="$t('home.machineOee')" :sub="$t('home.todayLowestFirst')">
           <template #actions><el-button link type="primary" @click="router.push('/equipment/oee')">{{ $t('home.oee') }}</el-button></template>
-          <div v-for="o in oeeRows" :key="o.code" class="bar-row oee" :class="o.cls"
+          <div v-for="o in oeeRows" :key="o.code" class="bar-row oee" :class="o.cls" :title="o.reason || undefined"
             v-ai="{ kind: 'kpi', label: `${o.code} OEE ${fmtPct(o.OEE, 1)}`, data: { [$t('common.equipment')]: `${o.code} ${o.name}`, OEE: o.OEE, [$t('home.availability')]: o.A, [$t('home.performance')]: o.P, [$t('home.quality')]: o.Q, [$t('home.lostHours')]: o.loss } }">
             <span class="bn"><b class="hm-mono">{{ o.code }}</b></span><span class="bb"><i :style="{ width: (o.OEE || 0) * 100 + '%' }" /><em v-for="m in [0.6, 0.85]" :key="m" :style="{ left: m * 100 + '%' }" /></span><b class="hm-num">{{ fmtPct(o.OEE, 0) }}</b>
           </div>
@@ -224,8 +224,12 @@ function quick(q: any) {
 // ---------------- Charts / lists ----------------
 const pareto = computed(() => { const p = (ck.value?.pareto || []).slice(0, 5); const mx = Math.max(1, ...p.map((x: any) => x.n)); const tot = p.reduce((a: number, x: any) => a + x.n, 0) || 1;
   return p.map((x: any) => ({ ...x, w: (x.n / mx) * 100, share: fmtPct(x.n / tot, 0) })); });
-const oeeRows = computed(() => [...(ck.value?.oee || [])].filter((x: any) => x.OEE !== null).sort((a: any, b: any) => a.OEE - b.OEE).slice(0, size.value === 'xl' ? 12 : 8)
-  .map((o: any) => ({ ...o, cls: o.OEE < 0.6 ? 'bad' : o.OEE < 0.85 ? 'warn' : 'good' })));
+// machines whose OEE can't be computed (missing ideal cycle / no output) come last with "—" and the reason as tooltip
+const oeeRows = computed(() => {
+  const all = ck.value?.oee || [], has = (x: any) => x.OEE !== null && x.OEE !== undefined;
+  return [...all.filter(has).sort((a: any, b: any) => a.OEE - b.OEE).map((o: any) => ({ ...o, cls: o.OEE < 0.6 ? 'bad' : o.OEE < 0.85 ? 'warn' : 'good' })),
+    ...all.filter((x: any) => !has(x)).map((o: any) => ({ ...o, cls: 'na' }))].slice(0, size.value === 'xl' ? 12 : 8);
+});
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined;
 const hourOpt = computed(() => {
   const hs = ck.value.hours, H = ck.value.hourly;
@@ -413,6 +417,7 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 .oee { grid-template-columns: 64px minmax(0, 1fr) 42px; }
 .oee .bb i { background: var(--hm-run); } .oee.warn .bb i { background: var(--hm-idle); } .oee.bad .bb i { background: var(--hm-fault); }
 .oee .bb em { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(15, 27, 45, .25); }
+.oee.na > b { color: var(--hm-text-3); font-weight: 400; }
 .oee.bad > b { color: var(--hm-fault-ink); }
 .ok-note { display: flex; align-items: center; gap: 6px; color: var(--hm-run-ink); font-size: var(--hm-fs-xs); padding: 8px 4px; }
 

@@ -244,6 +244,8 @@ class Runtime:
             hours = max(float(_bp(v['dsl']).get('hours') or 2) for _, v in subs)
             from .queries import q_oee
             for r in q_oee({'hours': hours})['rows']:
+                if r['OEE'] is None:          # 缺数据算不出 OEE：不触发“OEE 低”
+                    continue
                 self.emit('oee_low', {'equipment_code': r['code'], 'equipment_name': r['name'], 'oee': round(r['OEE'] * 100, 1), 'A': r['A'], 'P': r['P'], 'Q': r['Q'],
                                       'hours': hours, 'loss': r['loss_h'], 'time': db.jsonable(clock.now())})
 

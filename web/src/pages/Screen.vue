@@ -87,7 +87,7 @@
                     <div v-for="e in eqRows" :key="e.code" class="tr" :class="'t-' + e.tone">
                       <span class="el"><b class="hm-mono">{{ e.code }}</b> {{ e.name }}</span>
                       <span class="stt"><i />{{ e.text }}</span>
-                      <span class="pc"><i><b :style="{ width: (e.oee || 0) * 100 + '%' }" /></i><em class="hm-num">{{ e.oee === null ? '—' : fmtPct(e.oee, 0) }}</em></span>
+                      <span class="pc" :title="e.why || undefined"><i><b :style="{ width: (e.oee || 0) * 100 + '%' }" /></i><em class="hm-num">{{ e.oee === null ? '—' : fmtPct(e.oee, 0) }}</em></span>
                       <span class="el al">{{ e.alarm || '—' }}</span>
                     </div>
                   </HmAutoScroll>
@@ -285,8 +285,9 @@ const statusCounts = computed(() => {
 });
 const eqRows = computed(() => {
   const oee = new Map((sd.value?.equipment || []).map((e: any) => [e.code, e.oee8h]));
+  const why = new Map((sd.value?.equipment || []).map((e: any) => [e.code, e.oee8h_reason]));     // OEE can't be computed: reason as tooltip
   return liveItems.value.filter((e: any) => !['crew', 'agv'].includes(e.etype) && e.etype !== 'other')
-    .map((e: any) => ({ code: e.code, name: e.name, tone: TONE[e.status] || 'offline', text: STATE_TEXT[e.status] || e.status, oee: oee.get(e.code) ?? null, alarm: e.alarms?.[0]?.msg || '' }))
+    .map((e: any) => ({ code: e.code, name: e.name, tone: TONE[e.status] || 'offline', text: STATE_TEXT[e.status] || e.status, oee: oee.get(e.code) ?? null, why: why.get(e.code) || '', alarm: e.alarms?.[0]?.msg || '' }))
     .sort((a: any, b: any) => (['fault', 'idle', 'setup', 'offline', 'run'].indexOf(a.tone) - ['fault', 'idle', 'setup', 'offline', 'run'].indexOf(b.tone)) || a.code.localeCompare(b.code));
 });
 

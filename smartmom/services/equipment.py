@@ -52,7 +52,16 @@ def counts(c, eq, s, e):
     return good, bad
 
 
+OEE_WHY = {'ideal': '缺理想节拍，性能率无法计算', 'output': '没有产出记录，性能率和质量率无法计算', 'state': '没有设备状态记录，OEE 无法计算'}
+
+
+def _r3(v):
+    return None if v is None else round(v, 3)
+
+
 def oee_of(c, eq, s, e):
+    """OEE = 可用率 × 性能率 × 质量率。某个因子缺数据时这个因子为空（未知），综合 OEE 也为空，reason 写明缺什么：
+    没有理想节拍 → 性能率未知；没有产出记录 → 性能率、质量率未知。不拿运行时长代替性能率，也不把没有产出当质量率 100%。"""
     now = clock.now()
     e2 = min(e, now)
     if e2 <= s:
@@ -68,9 +77,12 @@ def oee_of(c, eq, s, e):
     total = good + bad
     A = oper / span
     ideal = eq['ideal_cycle_s']
-    P = min(1.0, ideal * total / oper) if ideal and total else (run / oper if oper else 0)
-    Q = good / total if total else 1.0
-    return {'A': round(A, 3), 'P': round(P, 3), 'Q': round(Q, 3), 'OEE': round(A * P * Q, 3), 'good': good, 'bad': bad, 'span_h': round(span / 3600, 2),
+    miss = ([] if ideal else ['ideal']) + ([] if total else ['output'])
+    P = min(1.0, ideal * total / oper) if ideal and total else None
+    Q = good / total if total else None
+    oee = A * P * Q if P is not None and Q is not None else None
+    return {'A': round(A, 3), 'P': _r3(P), 'Q': _r3(Q), 'OEE': _r3(oee), 'good': good, 'bad': bad, 'span_h': round(span / 3600, 2),
+            'reason': _tr('；').join(_tr(OEE_WHY[k]) for k in miss) or None,
             'loss': {'停机': round(down / 3600, 2), '换型换刀': round(setup / 3600, 2), '待机/等待': round(dur.get('Idle', 0) / 3600, 2), '运行': round(run / 3600, 2),
                          'down': round(down / 3600, 2), 'setup': round(setup / 3600, 2), 'idle': round(dur.get('Idle', 0) / 3600, 2), 'run': round(run / 3600, 2)}}
 
@@ -136,6 +148,7 @@ def monitor(user=Depends(current_user)):
             eq['online'] = bool(lt)
             o = oee_of(c, eq, s, clock.now()) if eq['etype'] in COUNT_EVENTS else None
             eq['oee8h'] = o['OEE'] if o else None
+            eq['oee8h_reason'] = o['reason'] if o else None
     return {'now': db.jsonable(clock.now()), 'items': out(eqs)}
 
 

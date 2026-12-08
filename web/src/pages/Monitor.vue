@@ -30,6 +30,7 @@
         <dl class="vals">
           <div v-if="e.power != null"><dt>{{ $t('common.power') }}</dt><dd><HmNumber :value="e.power" :digits="1" /><small class="hm-unit">kW</small></dd></div>
           <div v-if="e.oee8h != null"><dt>OEE · 8h</dt><dd :class="oeeCls(e.oee8h)"><HmNumber :value="e.oee8h" format="pct" :digits="0" /></dd><i class="bar"><b :style="{ width: Math.min(100, e.oee8h * 100) + '%' }" :class="oeeCls(e.oee8h)" /></i></div>
+          <div v-else-if="e.oee8h_reason" :title="e.oee8h_reason"><dt>OEE · 8h</dt><dd class="na">—</dd></div>
           <div v-for="t in tagsOf(e)" :key="t.name" :title="t.name"><dt>{{ t.label }}</dt><dd><span class="hm-num">{{ t.text }}</span><small v-if="t.unit" class="hm-unit">{{ t.unit }}</small></dd></div>
         </dl>
         <footer v-if="e.alarm" class="alarm" v-ai="{ kind: 'alert', entity: 'equipment', id: e.id, label: $t('monitor.n0Alarm1', [e.code, e.alarm]), data: { [$t('common.equipment')]: e.code, [$t('common.alarm')]: e.alarm, equipment_id: e.id } }">
@@ -142,7 +143,7 @@ onUnmounted(() => clearInterval(t));
 .vals > div { min-width: 0; position: relative; }
 .vals dt { font-size: var(--hm-fs-2xs); color: var(--hm-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vals dd { margin: 0; font-size: var(--hm-fs-lg); font-weight: 600; color: var(--hm-text); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vals dd.ok { color: var(--hm-run-ink); } .vals dd.warn { color: var(--hm-idle-ink); } .vals dd.bad { color: var(--hm-fault-ink); }
+.vals dd.ok { color: var(--hm-run-ink); } .vals dd.warn { color: var(--hm-idle-ink); } .vals dd.bad { color: var(--hm-fault-ink); } .vals dd.na { color: var(--hm-text-3); }
 .vals dd .hm-unit { font-size: var(--hm-fs-2xs); }
 .bar { display: block; height: 3px; border-radius: 2px; background: var(--hm-surface-3); margin-top: 3px; overflow: hidden; }
 .bar b { display: block; height: 100%; } .bar b.ok { background: var(--hm-run); } .bar b.warn { background: var(--hm-idle); } .bar b.bad { background: var(--hm-fault); }

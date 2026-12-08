@@ -393,7 +393,7 @@ def sample_events(kind: str, user=Depends(current_user)):
                 out_.append({'label': _tr('（当作延误）{code} 交期 {v}', code=w['code'], v=(w.get('due') or '')[:16]), 'payload': runtime.wo_payload(w)})
     elif kind == 'oee_low':
         from .queries import q_oee
-        for r in q_oee({'hours': 8})['rows'][:10]:
+        for r in [x for x in q_oee({'hours': 8})['rows'] if x['OEE'] is not None][:10]:       # 缺数据算不出 OEE 的不当成“OEE 低”
             out_.append({'label': f"{r['code']} {r['name']} OEE {r['OEE'] * 100:.0f}%", 'payload': {
                 'equipment_code': r['code'], 'equipment_name': r['name'], 'oee': round(r['OEE'] * 100, 1), 'A': r['A'], 'P': r['P'], 'Q': r['Q'], 'hours': 8,
                 'loss': r['loss_h'], 'time': db.jsonable(clock.now())}})

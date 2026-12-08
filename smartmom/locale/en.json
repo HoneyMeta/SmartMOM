@@ -5171,5 +5171,11 @@
 "解析不了主机名 {host}": "Cannot resolve host name {host}",
 "不允许访问 {host}（{ip}）：本机、链路本地等地址不能从智能体访问": "Access to {host} ({ip}) is not allowed: agents cannot reach this server, link-local or similar addresses",
 "不允许访问内网地址 {host}（{ip}）。确实要访问时，请管理员在系统参数 agent_http_allow 里放行这个主机或网段": "Access to the internal address {host} ({ip}) is not allowed. If it is really needed, an administrator can allow this host or network in the system parameter agent_http_allow",
-"这个导出文件不是发给你的": "This export was not made for you"
+"这个导出文件不是发给你的": "This export was not made for you",
+"缺理想节拍，性能率无法计算": "No ideal cycle time, so performance can't be calculated",
+"没有产出记录，性能率和质量率无法计算": "No output recorded, so performance and quality can't be calculated",
+"没有设备状态记录，OEE 无法计算": "No machine state records, so OEE can't be calculated",
+"OEE 说明": "OEE note",
+"；{n} 台缺数据算不出 OEE：{v}": "; {n} machines lack data for OEE: {v}",
+"（{d}）": " ({d})"
 }

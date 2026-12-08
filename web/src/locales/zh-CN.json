@@ -4158,7 +4158,8 @@
   "oeeAvailabilityPerformanceQualityCal": "OEE = 可用率 × 性能率 × 质量率；由设备运行状态和零件事件自动算出，不需要人工填报",
   "selectAMachine": "选一台设备",
   "tryALongerTimeRange": "换一个更长的时间范围试试",
-  "worldClass85": "世界级 85%"
+  "worldClass85": "世界级 85%",
+  "n0Complete1Incomplete2": "{0} 台算得出 OEE，{1} 台缺数据未计入平均 · 最近 {2} 小时"
  },
  "onboard": {
   "connectivityAiAssist": "接入 AI 辅助",

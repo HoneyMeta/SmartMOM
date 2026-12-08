@@ -446,7 +446,7 @@ def day_kpi(day=None):
         for eq in db.rows(c, 'equipment', TABLES['equipment'].c.etype.in_(('cnc', 'molding', 'inspection', 'deburr', 'shotblast'))):
             o = oee_of(c, eq, s, e)
             if o:
-                oee.append({'name': eq['name'], 'code': eq['code'], 'OEE': o['OEE'], 'A': o['A'], 'P': o['P'], 'Q': o['Q'], 'loss': o['loss']})
+                oee.append({'name': eq['name'], 'code': eq['code'], 'OEE': o['OEE'], 'A': o['A'], 'P': o['P'], 'Q': o['Q'], 'loss': o['loss'], 'reason': o['reason']})
         wot = TABLES['work_order']
         wos = db.rows(c, 'work_order', wot.c.status.in_(('released', 'in_progress')))
         late = [w['code'] for w in wos if w['due'] and w['due'] < clock.now() and (w['qty_done'] or 0) < w['qty']]
@@ -520,9 +520,9 @@ def explain(eid: int, user=Depends(current_user)):
     if o4 and o24:
         if o4['A'] < o24['A'] - 0.1:
             rule.append(_tr('近 4 小时可用率 {v:.0f}% 明显低于 24 小时平均 {v2:.0f}%，主要是停机时间增加。', v=o4['A'] * 100, v2=o24['A'] * 100))
-        if o4['P'] < o24['P'] - 0.1:
+        if o4['P'] is not None and o24['P'] is not None and o4['P'] < o24['P'] - 0.1:       # 缺数据的因子为空：不比
             rule.append(_tr('性能率下降（{v:.0f}% → {v2:.0f}%）：常见原因是等料、等人或节拍变慢。', v=o24['P'] * 100, v2=o4['P'] * 100))
-        if o4['Q'] < o24['Q'] - 0.03:
+        if o4['Q'] is not None and o24['Q'] is not None and o4['Q'] < o24['Q'] - 0.03:
             rule.append(_tr('质量率下降（{v:.0f}% → {v2:.0f}%）：检查刀具和尺寸补偿。', v=o24['Q'] * 100, v2=o4['Q'] * 100))
     cnt = Counter(a['msg'] for a in alarms)
     for msg, n in cnt.most_common(3):

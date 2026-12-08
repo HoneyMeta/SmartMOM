@@ -359,7 +359,7 @@ def screen_data():
         for e in eqs:
             o = oee_of(c, e, s, now)
             rows.append({'id': e['id'], 'code': e['code'], 'name': e['name'], 'etype': e['etype'], 'status': e['status'] or 'offline',
-                         'oee8h': o['OEE'] if o else None, 'A': o['A'] if o else None, 'good': o['good'] if o else None})
+                         'oee8h': o['OEE'] if o else None, 'oee8h_reason': o['reason'] if o else None, 'A': o['A'] if o else None, 'good': o['good'] if o else None})
         nt = TABLES['ncr']
         from .quality import ncr_pending      # "待处理"唯一口径
         ncr = db.rows(c, 'ncr', ncr_pending(nt), order=nt.c.found_at.desc(), limit=20)

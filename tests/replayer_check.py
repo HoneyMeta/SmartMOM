@@ -144,7 +144,7 @@ mon = get('/api/equipment/monitor')
 ok('equipment monitor', sum(1 for e in mon['items'] if e.get('online')) >= 10, f"{sum(1 for e in mon['items'] if e.get('online'))} online")
 oee = get('/api/equipment/oee?hours=2')
 rows = oee.get('rows') or []
-ok('OEE non-empty', rows and any((x.get('OEE') or 0) > 0 for x in rows), ', '.join(f"{x['code']} {x['OEE']:.2f}" for x in rows[:8]))
+ok('OEE non-empty', rows and any((x.get('OEE') or 0) > 0 for x in rows), ', '.join(f"{x['code']} {x['OEE']:.2f}" if x.get('OEE') is not None else f"{x['code']} - ({x.get('reason')})" for x in rows[:8]))
 rep = get('/api/reports/grouped?hours=24')
 rep_list = get('/api/reports/list?hours=24&size=5')
 n_rep = rep_list.get('total') if isinstance(rep_list, dict) else None

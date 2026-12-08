@@ -78,8 +78,10 @@ def q_oee(p):
             o = oee_of(c, x, s, e)
             if o:
                 rows.append({'code': x['code'], 'name': x['name'], 'OEE': o['OEE'], 'A': o['A'], 'P': o['P'], 'Q': o['Q'], 'good': o['good'], 'bad': o['bad'],
-                             'loss_h': o['loss']})
-    rows.sort(key=lambda r: r['OEE'])
+                             'loss_h': o['loss'], 'reason': o['reason']})
+    full = sorted((r for r in rows if r['OEE'] is not None), key=lambda r: r['OEE'])      # 缺数据算不出 OEE 的放后面，不参与排序
+    na = [r for r in rows if r['OEE'] is None]
+    rows = full + na
     loss = defaultdict(float)
     for r in rows:
         for k, v in r['loss_h'].items():
@@ -87,7 +89,8 @@ def q_oee(p):
                 loss[k] += v
     summary = _tr('近 {hours:g} 小时 OEE（从低到高）：', hours=hours) + _tr('；').join(
         _tr('{code} {v:.0f}%（可用 {v2:.0f}% 性能 {v3:.0f}% 质量 {v4:.0f}%，停机 {停机}h 换型 {换型换刀}h 待机 {v5}h）', code=r['code'], v=r['OEE'] * 100, v2=r['A'] * 100, v3=r['P'] * 100, v4=r['Q'] * 100, 停机=r['loss_h']['停机'], 换型换刀=r['loss_h']['换型换刀'], v5=r['loss_h']['待机/等待'])
-        for r in rows[:8]) + (_tr('。损失合计：') + _tr('、').join(f'{k} {v:.1f}h' for k, v in sorted(loss.items(), key=lambda x: -x[1])) if loss else '')
+        for r in full[:8]) + (_tr('；{n} 台缺数据算不出 OEE：{v}', n=len(na), v=_tr('、').join(r['code'] + _tr('（{d}）', d=r['reason']) for r in na[:6])) if na else '') \
+        + (_tr('。损失合计：') + _tr('、').join(f'{k} {v:.1f}h' for k, v in sorted(loss.items(), key=lambda x: -x[1])) if loss else '')
     return {'rows': rows, 'count': len(rows), 'summary': summary if rows else _tr('这段时间没有 OEE 数据'), 'data': {'loss_tree': dict(loss)}}
 
 

@@ -5,7 +5,8 @@
     </HmPageHead>
 
     <div class="grid g4" data-tour="kpis">
-      <HmKpi :label="$t('common.avgOee')" :value="avg.OEE" format="pct" :status="lvl(avg.OEE)" :hint="$t('oee.n0CountingMachinesLast1', [rows.length, hours])" :loading="!d" />
+      <HmKpi :label="$t('common.avgOee')" :value="avg.OEE" format="pct" :status="lvl(avg.OEE)" :loading="!d"
+        :hint="nInc ? $t('oee.n0Complete1Incomplete2', [rows.length - nInc, nInc, hours]) : $t('oee.n0CountingMachinesLast1', [rows.length, hours])" />
       <HmKpi :label="$t('home.availability')" :value="avg.A" format="pct" :hint="$t('oee.down0HChangeover1', [fmtNum(loss.down, 1), fmtNum(loss.setup, 1)])" :loading="!d" />
       <HmKpi :label="$t('home.performance')" :value="avg.P" format="pct" :hint="$t('oee.actualCycleStandardCycle')" :loading="!d" />
       <HmKpi :label="$t('home.quality')" :value="avg.Q" format="pct" :hint="$t('oee.good0Defective1', [fmtNum(sum.good), fmtNum(sum.bad)])" :loading="!d" />
@@ -20,7 +21,7 @@
     <div class="grid split mt">
       <HmCard :title="$t('common.details')" :sub="$t('oee.clickARowForThe')" flush>
         <HmDataTable :columns="COLS" :rows="tableRows" entity="equipment" clickable max-height="420" :row-label="(r: any) => `${r.code} ${r.name} OEE ${fmtPct(r.OEE)}`" @row-click="pick">
-          <template #cell-OEE="{ row }"><b class="hm-num" :class="lvl(row.OEE)">{{ fmtPct(row.OEE) }}</b></template>
+          <template #cell-OEE="{ row }"><b class="hm-num" :class="lvl(row.OEE)" :title="row.reason || ''">{{ fmtPct(row.OEE) }}</b><small v-if="row.OEE == null && row.reason" class="na">{{ row.reason }}</small></template>
         </HmDataTable>
       </HmCard>
       <HmCard :title="curName ? $t('oee.n0Last24H', [curName]) : $t('oee.machineTimeline')" :sub="$t('oee.hourlyOeeStatus')" data-tour="oee-trend">
@@ -60,7 +61,9 @@ const rows = computed<any[]>(() => d.value?.rows || []);
 const LOSS_ZH: Record<string, string> = { down: '\u505c\u673a', setup: '\u6362\u578b\u6362\u5200', idle: '\u5f85\u673a/\u7b49\u5f85', run: '\u8fd0\u884c' };
 const lossOf = (l: any, k: string) => l?.[k] ?? l?.[LOSS_ZH[k]];
 const tableRows = computed(() => rows.value.map((r) => ({ ...r, down: lossOf(r.loss, 'down'), setup: lossOf(r.loss, 'setup'), idle: lossOf(r.loss, 'idle') })));
+// OEE is null (with a reason) when a factor lacks data: averages only use machines that have the value, never treat null as 0
 const mean = (k: string) => { const v = rows.value.map((r) => r[k]).filter((x) => typeof x === 'number'); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const nInc = computed(() => rows.value.filter((r) => r.OEE === null || r.OEE === undefined).length);
 const avg = computed(() => ({ OEE: mean('OEE'), A: mean('A'), P: mean('P'), Q: mean('Q') }));
 const sum = computed(() => ({ good: rows.value.reduce((a, r) => a + (r.good || 0), 0), bad: rows.value.reduce((a, r) => a + (r.bad || 0), 0) }));
 const loss = computed<any>(() => { const o: any = { down: 0, setup: 0 }; for (const r of rows.value) for (const k of Object.keys(o)) o[k] += lossOf(r.loss, k) || 0; return o; });
@@ -99,4 +102,5 @@ function seg(s: any) {
 .lg { display: flex; gap: 14px; font-size: var(--hm-fs-xs); color: var(--hm-text-3); }
 .lg i { display: inline-block; width: 10px; height: 6px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 b.ok { color: var(--hm-run-ink); } b.warn { color: var(--hm-idle-ink); } b.bad { color: var(--hm-fault-ink); }
+small.na { display: block; font-size: var(--hm-fs-2xs); color: var(--hm-text-3); white-space: normal; line-height: 1.3; }
 </style>
