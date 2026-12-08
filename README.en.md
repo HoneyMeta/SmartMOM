@@ -23,13 +23,12 @@
 
 </div>
 
-> **Latest release: [v1.1.1](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.1.1)** (2026-12-04): two security
-> fixes. The agent HTTP node now refuses loopback, link-local and similar addresses, and reaches private-network
-> addresses only if an administrator has allowed the host or network in the system parameter `agent_http_allow`; if
-> your agents call internal services, add them there after upgrading. A report export can be downloaded only by the
-> people it was made for: a manual export by whoever made it, a scheduled report by recipients grouped by roles and data
-> scope, each group getting its own copy. The workbench is also plainer, and on phones the top bar no longer overflows
-> and page titles no longer wrap one character per line. One migration (`v0883`) runs at start-up.
+> **Latest release: [v1.2.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.2.0)** (2026-12-08): works with the
+> simulation resets of SimFactory 5.3. When SimFactory goes "Back to now" or is reset, the data clock follows the new
+> simulation time at once, and equipment states and alarms still open from the previous run are closed at its last
+> time. Data replayed from the disk spool after a database outage goes into history only and no longer triggers
+> agents. OEE shows "—" with the reason when the ideal cycle time or the output is missing, instead of a guessed value.
+> The `honeymom` alias package (deprecated since 1.0.0) is gone; use `python -m smartmom`.
 > See [CHANGELOG.md](CHANGELOG.md).
 >
 > SmartMOM (Chinese name 蜂元智能 MOM) was formerly HoneyMOM; only the name changed.

@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.2.0 (2026-12-08)
+
+Works with the runs and resets of SimFactory 5.3, two calculation fixes, and the `honeymom` alias is gone. No migration.
+
+### SimFactory runs and resets
+
+- SimFactory 5.3 starts a new run when a plant is reset or put "Back to now" and sends a `sim_reset` event first (run
+  number, reason, previous simulation time). The data clock now follows it at once, also backwards; before, it waited
+  for 30 earlier timestamps. Equipment states and alarms still open from the previous run are closed at the previous
+  run's last time, and the per-equipment counters start over. A message of a newer run whose `sim_reset` was missed
+  (SmartMOM was down) is handled the same way.
+- A jump back of the data time no longer gives a state or alarm row an end before its start, and a serial seen again
+  after a jump back archives the old part, as a repeated serial later in time already did.
+- Part and event messages use `ts` when they have it (the time chosen in SimFactory's protocol settings: simulation or
+  wall-clock time) and fall back to `t`.
+- Test: `tests/sim_reset_check.py`.
+
+### Fixes
+
+- Data replayed from the collector's disk spool after a database outage goes into history (states, alarms) but no
+  longer fires agent triggers (repair order drafts, andon) as if it had just happened. Test:
+  `tests/ingest_replay_check.py`.
+- OEE: without an ideal cycle time the performance rate was replaced by the running time, and without output the
+  quality rate was 100 %, which inflated OEE. A factor without data is now empty, OEE is empty with a `reason`, and
+  the OEE page, monitor, big screen, workbench and the assistant show "—" with the reason; averages only use machines
+  with a complete OEE.
+
+### Removed
+
+- The `honeymom` alias package (deprecated in 1.0.0, removal announced in 1.1.0): use `import smartmom` and
+  `python -m smartmom`. The old environment variable names (`HONEYMOM_*`, `HONEYMES_*`, `HM_*`) still work, and the
+  replay format name `honeymom-replay/1` stays.
+
 ## 1.1.1 (2026-12-04)
 
 Two security fixes and a calmer workbench. One migration (`v0883`, runs at start-up).
