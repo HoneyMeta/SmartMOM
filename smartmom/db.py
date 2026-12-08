@@ -83,6 +83,12 @@ class Clock:
         else:
             self._behind = 0
 
+    def reset(self, ts: datetime | None):
+        """The data source started a new simulation run (SimFactory 5.3 sim_reset, or a new run number): follow its clock at once,
+        also backwards, instead of waiting for 30 earlier timestamps."""
+        if ts:
+            self.data_now, self._behind = ts, 0
+
 
 clock = Clock()
 

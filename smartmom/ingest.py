@@ -34,6 +34,7 @@ PART_CREATED: list = []          # fn(c, 零件)：新零件投产时调用（�
 
 class Ingest:
     def __init__(self):
+        self.replaying = False                        # 补传磁盘缓存时为 True：照常记历史（状态、报警），不触发实时联动（智能体触发器）
         self.equip_by_src: dict[str, int] = {}        # 'VF:CNC1' -> equipment.id
         self.equip_code: dict[int, str] = {}
         self.state: dict[int, tuple] = {}             # equipment -> (state, since, row id)
@@ -55,6 +56,7 @@ class Ingest:
         self.energy_key: dict[int, str] = {}            # 每台设备只用一个电能点 / 一个产量计数点（多个时优先标准名 / 语义 output）
         self.output_key: dict[int, str] = {}
         self.output_acc: dict[tuple, float] = defaultdict(float)
+        self.src_run: dict[str, int] = {}               # SimFactory 5.3: data source -> run number of the simulation it is sending
 
     # ---------- 基础映射 ----------
     def reload(self):
@@ -175,11 +177,13 @@ class Ingest:
         es = TABLES['equip_state']
         with db.engine.begin() as c:
             if cur:
-                dur = max(0.0, (ts - cur[1]).total_seconds())
-                c.execute(es.update().where(es.c.id == cur[2]).values(end=ts, dur_s=dur))
+                end = max(ts, cur[1])                    # the data time went backwards (a simulation reset): close at the start, not before it
+                c.execute(es.update().where(es.c.id == cur[2]).values(end=end, dur_s=(end - cur[1]).total_seconds()))
             rid = c.execute(es.insert().values(equipment=eid, state=st, start=ts, created_at=ts, updated_at=ts)).inserted_primary_key[0]
             c.execute(TABLES['equipment'].update().where(TABLES['equipment'].c.id == eid).values(status=STATE_MAP.get(st, 'idle')))
         self.state[eid] = (st, ts, rid)
+        if self.replaying:                 # 补传的是断库期间的旧数据：记进历史，不再当成刚发生的事去触发智能体
+            return
         from .agent.runtime import on_equipment_state
         on_equipment_state(eid, cur[0] if cur else None, st, ts)
 
@@ -191,10 +195,11 @@ class Ingest:
         with db.engine.begin() as c:
             if cur:
                 st = c.execute(sa.select(t.c.start).where(t.c.id == cur[1])).scalar()
-                c.execute(t.update().where(t.c.id == cur[1]).values(end=ts, dur_s=(ts - st).total_seconds() if st else None))
+                end = max(ts, st) if st else ts
+                c.execute(t.update().where(t.c.id == cur[1]).values(end=end, dur_s=(end - st).total_seconds() if st else None))
             rid = c.execute(t.insert().values(equipment=eid, msg=msg, start=ts, created_at=ts, updated_at=ts)).inserted_primary_key[0] if msg else None
         self.alarm[eid] = (msg, rid) if msg else None
-        if msg:
+        if msg and not self.replaying:     # 补传的旧报警只进历史
             from .agent.runtime import on_alarm
             on_alarm(eid, msg, ts)
 
@@ -294,7 +299,8 @@ class Ingest:
         return None
 
     def on_part(self, src: str, m: dict):
-        ts = parse_dt(m.get('t')) or clock.now()
+        ts = parse_dt(m.get('ts') or m.get('t')) or clock.now()
+        self._check_run(src, m.get('run'), ts)
         clock.feed(ts)
         sn, ev, station, data = m['sn'], m['event'], m.get('station', ''), m.get('data') or {}
         pt = TABLES['part']
@@ -304,7 +310,7 @@ class Ingest:
                 return
             self.stats['part_events'] += 1
             part = db.get(c, 'part', sn=sn)
-            if ev in ('poured', 'received') and part and part['born_at'] and (ts - part['born_at']).total_seconds() > 60:
+            if ev in ('poured', 'received') and part and part['born_at'] and abs((ts - part['born_at']).total_seconds()) > 60:   # also after a jump back
                 # 编号重复（仿真重启或扫码错误）：旧记录改名归档
                 c.execute(pt.update().where(pt.c.id == part['id']).values(sn=f"{sn}~{part['id']}"))
                 pe = TABLES['part_event']      # 旧件的履历跟着一起改名，追溯不丢
@@ -439,9 +445,13 @@ class Ingest:
 
     # ---------- 网关：生产日志 ----------
     def on_event(self, src: str, ev: dict):
-        ts = parse_dt(ev.get('t')) or clock.now()
-        clock.feed(ts)
+        ts = parse_dt(ev.get('ts') or ev.get('t')) or clock.now()
         kind, station = ev.get('kind'), ev.get('station', '')
+        if kind == 'sim_reset':
+            self.sim_reset(src, ev.get('run'), ts, parse_dt(ev.get('prev_time')))
+            return
+        self._check_run(src, ev.get('run'), ts)
+        clock.feed(ts)
         eid = self.equip(f'{src}:{station}') or self.equip_code_of(station)
         from .services import foundry
         with db.engine.begin() as c:
@@ -462,6 +472,55 @@ class Ingest:
                 self._tool_change(c, eid, ev['tool'], None, ev.get('used'), 'broken', ts)
             elif kind == 'ship' and ev.get('qty'):
                 db.insert(c, 'shipment', {'qty': ev['qty'], 'time': ts, 'customer': _tr('主机厂')}, raw=True)
+
+    # ---------- SimFactory 5.3: runs and resets ----------
+    def _check_run(self, src, run, ts):
+        """A message of a new run without its sim_reset event (missed while MOM was down): handle it as a reset."""
+        if not isinstance(run, int):
+            return
+        known = self.src_run.get(src)
+        if known is None:
+            self.src_run[src] = run
+        elif run != known:
+            self.sim_reset(src, run, ts, None)
+
+    def sim_reset(self, src, run, ts, prev):
+        """The simulation behind data source src started a new run at sim time ts (prev = its sim time before the reset):
+        the data clock follows at once (also backwards), equipment states and alarms still open from the previous run are
+        closed at the previous run's last time, and the per-equipment counters start over."""
+        if isinstance(run, int):
+            if self.src_run.get(src) == run:
+                return
+            self.src_run[src] = run
+        before = clock.now()
+        end_prev = prev or before
+        clock.reset(ts)
+        own = {eid for k, eid in self.equip_by_src.items() if k.startswith(src + ':')}
+        stale = {eid for eid, cur in self.state.items() if cur and cur[1] > ts} | {eid for eid, (st, t0) in self.pending_state.items() if t0 > ts}
+        eids = own | stale
+        es, at = TABLES['equip_state'], TABLES['alarm']
+        closed = 0
+        with db.engine.begin() as c:
+            for eid in eids:
+                cur = self.state.pop(eid, None)
+                if cur:
+                    end = max(end_prev, cur[1])
+                    c.execute(es.update().where((es.c.id == cur[2]) & es.c.end.is_(None)).values(end=end, dur_s=(end - cur[1]).total_seconds()))
+                    closed += 1
+                al = self.alarm.pop(eid, None)
+                if al and al[1]:
+                    st = c.execute(sa.select(at.c.start).where(at.c.id == al[1])).scalar()
+                    end = max(end_prev, st) if st else end_prev
+                    c.execute(at.update().where((at.c.id == al[1]) & at.c.end.is_(None)).values(end=end, dur_s=(end - st).total_seconds() if st else None))
+                    closed += 1
+                self.pending_state.pop(eid, None)
+                self.energy_last.pop(eid, None)
+        for k in [k for k, v in self.latest.items() if v[0] in eids]:
+            self.count_last.pop(k, None)
+        for k in [k for k in self.sample_last if k.split('|', 1)[0].isdigit() and int(k.split('|', 1)[0]) in eids]:
+            self.sample_last.pop(k, None)
+        self.stats['sim_resets'] += 1
+        log.info('data source %s: simulation run %s from %s (was %s); %d open state / alarm rows closed', src, run, ts, end_prev, closed)
 
     def _tool_change(self, c, eid, tool, name, used, reason, ts):
         db.insert(c, 'tool_change', {'equipment': eid, 'tool': tool, 'tool_name': name, 'used': used, 'reason': reason, 'time': ts}, raw=True)
@@ -606,12 +665,15 @@ class Gate:
         return n
 
     def _replay(self, kind, args):
+        ING.replaying = True               # 补传：历史照记，实时联动（智能体触发器）不触发
         try:
             self.dispatch(kind, args)
         except DB_DOWN_ERRORS:
             raise
         except Exception:
             log.exception(_tr('补传一条消息失败，跳过：%s'), kind)
+        finally:
+            ING.replaying = False
 
     def status(self) -> dict:
         return {'buffering': self.buffering, 'since': db.jsonable(self.since), 'pending': self.spool().pending(), 'last_error': self.last_error,
