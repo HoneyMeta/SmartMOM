@@ -48,8 +48,6 @@ RUN pip install ${PIP_MIRROR:+--index-url "$PIP_MIRROR"} -r /tmp/requirements.tx
  && rm /tmp/requirements*.txt
 
 COPY smartmom/ ./smartmom/
-# Deprecated alias package (SmartMOM was formerly HoneyMOM): "python -m honeymom" keeps working for one release.
-COPY honeymom/ ./honeymom/
 COPY replayer/ ./replayer/
 COPY config/llm.example.json ./config/llm.example.json
 COPY --from=web /src/web/dist ./web/dist

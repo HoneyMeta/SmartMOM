@@ -57,7 +57,7 @@ jobs:
           python tests/i18n_check.py
           python tests/i18n_web_check.py
 
-      - name: Rename compatibility (deprecated honeymom alias, old env var names)
+      - name: Rename compatibility (old env var names; the honeymom alias was removed in 1.2.0)
         run: python tests/compat_check.py
 
       - name: Document numbering
@@ -68,6 +68,9 @@ jobs:
 
       - name: Sign-in lock (failed attempts per user name and client address, forwarded headers)
         run: python tests/login_guard_check.py
+
+      - name: SimFactory runs and resets (data clock, open states and alarms, part times)
+        run: python tests/sim_reset_check.py
 
       - name: AI cost control (on-demand / background switches, daily limit, usage; fake model)
         run: python tests/ai_cost_check.py

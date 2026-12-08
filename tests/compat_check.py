@@ -1,15 +1,14 @@
-"""Rename check (1.0.0: HoneyMOM -> SmartMOM): the deprecated `honeymom` alias package and the old env var names.
+"""Rename check (1.0.0: HoneyMOM -> SmartMOM): the old env var names still work.
 
     python tests/compat_check.py
 
-- `import honeymom` warns (DeprecationWarning) and `honeymom.<module>` is the same module object as `smartmom.<module>`
-- `python -m honeymom ...` runs the smartmom command line (with a note on stderr); `python -m smartmom ...` works
+- the deprecated `honeymom` alias package was removed in 1.2.0 (announced in 1.0.0 and 1.1.0); `python -m smartmom ...` works
 - MOM_API_KEY falls back to HONEYMOM_API_KEY, then HONEYMES_API_KEY; the new name wins
 """
+import importlib.util
 import os
 import subprocess
 import sys
-import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -21,23 +20,9 @@ def ok(name, cond, detail=''):
     print(('PASS ' if cond else 'FAIL ') + name + (f'  ({detail})' if detail != '' else ''), flush=True)
 
 
-with warnings.catch_warnings(record=True) as caught:
-    warnings.simplefilter('always')
-    import honeymom
-ok('import honeymom warns with DeprecationWarning', any(issubclass(w.category, DeprecationWarning) for w in caught))
-
-import smartmom  # noqa: E402
-import smartmom.db  # noqa: E402
-import honeymom.db  # noqa: E402
-ok('honeymom.db is smartmom.db (one module object)', honeymom.db is smartmom.db)
-from honeymom.services import ai as ai_old  # noqa: E402
-from smartmom.services import ai as ai_new  # noqa: E402
-ok('from honeymom.services import ai -> smartmom.services.ai', ai_old is ai_new)
-from honeymom.migrations import baseline_47 as b_old  # noqa: E402
-ok('honeymom.migrations.baseline_47 -> smartmom', b_old is sys.modules['smartmom.migrations.baseline_47'])
-ok('attribute access honeymom.seed', honeymom.seed is __import__('smartmom.seed', fromlist=['x']))
-ok('no second copy of the package in sys.modules', not any(k.startswith('honeymom.') and v is not sys.modules.get('smartmom' + k[8:])
-                                                            for k, v in list(sys.modules.items())))
+spec = importlib.util.find_spec('honeymom')       # another checkout on the path may still have it; this repository must not
+ok('the honeymom alias package is gone (removed in 1.2.0)', not os.path.exists(os.path.join(ROOT, 'honeymom'))
+   and (spec is None or not os.path.abspath(spec.origin or '').startswith(ROOT + os.sep)), spec and spec.origin)
 
 from smartmom import env  # noqa: E402
 saved = {k: os.environ.pop(k, None) for k in ('MOM_API_KEY', 'HONEYMOM_API_KEY', 'HONEYMES_API_KEY')}
@@ -65,9 +50,6 @@ def run_module(mod, *args):
 
 r = run_module('smartmom', '--help')
 ok('python -m smartmom --help', r.returncode == 0 and 'serve' in r.stdout, r.returncode)
-r = run_module('honeymom', '--help')
-ok('python -m honeymom --help (deprecated alias)', r.returncode == 0 and 'serve' in r.stdout, r.returncode)
-ok('python -m honeymom prints the deprecation note', 'python -m smartmom' in r.stderr, r.stderr.strip()[:120])
 
 n = sum(results)
 print(f'\n{n}/{len(results)} passed')
