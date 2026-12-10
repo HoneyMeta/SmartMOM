@@ -24,7 +24,8 @@
 
     <!-- Floating toolbar: selected text / table rows -->
     <Transition name="hm-fade">
-      <div v-if="bar.open" ref="barEl" class="ai-bar hm-glass" role="toolbar" :aria-label="$t('aiLayer.quickActions') + bar.item?.label" data-test="ai-toolbar"
+      <div v-if="bar.open && aiState.hoverBarEnabled" ref="barEl" class="ai-bar hm-glass" :class="[bar.placement, { orbiting: bar.kind === 'row' }]"
+        role="toolbar" :aria-label="$t('aiLayer.quickActions') + bar.item?.label" data-test="ai-toolbar"
         :style="{ left: bar.x + 'px', top: bar.y + 'px' }" @mouseenter="barHover(true)" @mouseleave="barHover(false)" @mousedown.prevent>
         <span class="spark" aria-hidden="true" />
         <button v-for="a in bar.actions" :key="a.id" class="bi" :class="{ dis: isOff(a) || !!dis(a, bar.item) }" :data-action="a.id"
@@ -32,6 +33,9 @@
           <el-icon><component :is="a.icon || 'Pointer'" /></el-icon><span>{{ a.id === 'ask' ? $t('common.askAi') : a.id === 'explain' ? $t('aiLayer.explain') : a.label }}</span>
         </button>
         <button class="bi more" :title="$t('aiLayer.moreActionsRightClickMenu')" @click="moreFromBar"><el-icon><MoreFilled /></el-icon></button>
+        <button class="bi close-bar" data-test="ai-toolbar-disable" :title="$t('aiLayer.disableHoverBar')" :aria-label="$t('aiLayer.disableHoverBar')" @click="disableHoverBar">
+          <el-icon><Close /></el-icon>
+        </button>
       </div>
     </Transition>
   </Teleport>
@@ -41,7 +45,7 @@
 import { $t } from '../i18n';
 import { nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { actionsFor, AI_OFF, aiBus, aiContext, aiOffText, aiOn, aiState, normalizeItem, runAction, toast, type AiAction, type AiItem } from './index';
+import { actionsFor, AI_OFF, aiBus, aiContext, aiOffText, aiOn, aiState, normalizeItem, runAction, setHoverBarEnabled, toast, type AiAction, type AiItem } from './index';
 import { refreshMarks, resolveAiTarget } from './directive';
 import { installAiExtras } from './actions';
 
@@ -49,7 +53,8 @@ const KIND: Record<string, string> = { kpi: $t('common.kpi'), 'chart-point': $t(
 const route = useRoute();
 const menuEl = ref<HTMLElement>(), barEl = ref<HTMLElement>();
 const menu = reactive({ open: false, x: 0, y: 0, item: null as AiItem | null, actions: [] as AiAction[], multi: 1, idx: 0, returnFocus: null as HTMLElement | null });
-const bar = reactive({ open: false, x: 0, y: 0, item: null as AiItem | null, actions: [] as AiAction[], anchor: null as HTMLElement | null, hover: false, kind: '' as 'row' | 'text' | '' });
+const bar = reactive({ open: false, x: 0, y: 0, originX: 0, placement: 'above' as 'above' | 'below', item: null as AiItem | null, actions: [] as AiAction[], anchor: null as HTMLElement | null, hover: false, kind: '' as 'row' | 'text' | '' });
+const pointer = { x: 0, y: 0, has: false };
 
 const isOff = (a: AiAction) => !!a.ai && !aiOn(a.feature || 'ask');
 const offText = (a: AiAction) => aiOffText(a.feature || 'ask') || AI_OFF;
@@ -96,24 +101,66 @@ function pick(a: AiAction) {
 
 // ---------------- Toolbar ----------------
 let barTimer: any, hideTimer: any;
-function showBar(item: AiItem, anchor: HTMLElement | null, rect: DOMRect, kind: 'row' | 'text') {
+const BAR_GAP = 10;
+const CURSOR_OFFSET = 16;
+
+function getTopSafe(): number {
+  const topEl = document.querySelector('.hm-top');
+  return (topEl ? Math.ceil(topEl.getBoundingClientRect().bottom) : 56) + 6;
+}
+
+function placeBar(rect: DOMRect, kind: 'row' | 'text', cursorX?: number) {
+  const topSafe = getTopSafe();
+  const w = Math.min(barEl.value?.offsetWidth || 290, Math.max(120, innerWidth - 16));
+  const h = barEl.value?.offsetHeight || 32;
+  const maxX = Math.max(8, innerWidth - w - 8);
+  const spaceAbove = rect.top - topSafe;
+  const spaceBelow = innerHeight - 8 - rect.bottom;
+  const needed = h + BAR_GAP;
+  const placement: 'above' | 'below' =
+    spaceAbove >= needed ? 'above'
+      : spaceBelow >= needed ? 'below'
+        : spaceAbove >= spaceBelow ? 'above' : 'below';
+  bar.placement = placement;
+  bar.y = placement === 'above'
+    ? Math.max(topSafe, rect.top - h - BAR_GAP)
+    : Math.max(topSafe, Math.min(innerHeight - h - 8, rect.bottom + BAR_GAP));
+  if (kind === 'text') {
+    bar.x = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, maxX));
+    return;
+  }
+  const cx = typeof cursorX === 'number' ? cursorX : (pointer.has ? pointer.x : rect.left + rect.width / 2);
+  bar.originX = cx;
+  // Orbit around cursor: prefer right-offset so pointer is never obscured; flip left near right edge
+  let x = cx + CURSOR_OFFSET;
+  if (x > maxX) x = cx - w - CURSOR_OFFSET;
+  bar.x = Math.max(8, Math.min(x, maxX));
+}
+
+function showBar(item: AiItem, anchor: HTMLElement | null, rect: DOMRect, kind: 'row' | 'text', cursorX?: number) {
+  if (!aiState.hoverBarEnabled) return;
   bar.item = item; bar.anchor = anchor; bar.kind = kind;
   bar.actions = actionsFor(item).filter((a) => a.toolbar).slice(0, 4);
   bar.open = true;
   nextTick(() => {
-    const w = barEl.value?.offsetWidth || 260, h = barEl.value?.offsetHeight || 32;
-    if (kind === 'text') { bar.x = Math.max(6, Math.min(rect.left + rect.width / 2 - w / 2, innerWidth - w - 6)); bar.y = rect.top - h - 8 < 56 ? rect.bottom + 8 : rect.top - h - 8; }
-    else {
-      const box = (anchor?.closest('.el-table__body-wrapper, .el-scrollbar__wrap, .hm-dt') as HTMLElement | null)?.getBoundingClientRect() || rect;
-      bar.x = Math.max(box.left + 6, Math.min(rect.right, box.right) - w - 10); bar.y = rect.top + (rect.height - h) / 2;
-    }
+    if (!bar.open) return;
+    placeBar(anchor?.isConnected ? anchor.getBoundingClientRect() : rect, kind, cursorX);
   });
 }
-function hideBar() { clearTimeout(barTimer); bar.open = false; bar.anchor = null; }
-function barHover(v: boolean) { bar.hover = v; if (!v) scheduleHide(); else clearTimeout(hideTimer); }
-function scheduleHide() { clearTimeout(hideTimer); hideTimer = setTimeout(() => { if (!bar.hover && bar.kind === 'row') hideBar(); }, 280); }
+function hideBar() { clearTimeout(barTimer); clearTimeout(hideTimer); bar.open = false; bar.anchor = null; bar.hover = false; }
+function barHover(v: boolean) {
+  bar.hover = v;
+  if (v) { clearTimeout(barTimer); clearTimeout(hideTimer); }
+  else scheduleHide();
+}
+function scheduleHide() { clearTimeout(hideTimer); hideTimer = setTimeout(() => { if (!bar.hover && bar.kind === 'row') hideBar(); }, 320); }
 function pickBar(a: AiAction) { const it = bar.item!; hideBar(); window.getSelection()?.removeAllRanges(); runAction(a, it); }
 function moreFromBar() { const it = bar.item!, r = barEl.value!.getBoundingClientRect(); openMenu(it, r.right - 220, r.bottom + 4, bar.anchor); }
+function disableHoverBar() {
+  hideBar();
+  setHoverBarEnabled(false);
+  toast($t('aiLayer.hoverBarTurnedOff'), 'info', 2200);
+}
 
 // ---------------- Global events ----------------
 function flash(el: HTMLElement) { el.classList.remove('ai-flash'); void el.offsetWidth; el.classList.add('ai-flash'); setTimeout(() => el.classList.remove('ai-flash'), 600); }
@@ -176,26 +223,67 @@ function selectionItem(): { item: AiItem; rect: DOMRect } | null {
   return item ? { item, rect: s.getRangeAt(0).getBoundingClientRect() } : null;
 }
 function onMouseUp(e: MouseEvent) {
-  if (e.button !== 0 || inShellChrome(e.target)) return;
+  if (!aiState.hoverBarEnabled || e.button !== 0 || inShellChrome(e.target)) return;
   setTimeout(() => {
+    if (!aiState.hoverBarEnabled) return;
     const sel = selectionItem();
     if (sel) showBar(sel.item, null, sel.rect, 'text');
     else if (bar.kind === 'text') hideBar();
   }, 10);
 }
+function onMouseMove(e: MouseEvent) {
+  const prevX = pointer.x, prevY = pointer.y, hadPrev = pointer.has;
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  pointer.has = true;
+  if (!bar.open || bar.kind !== 'row' || bar.hover || !bar.anchor?.isConnected) return;
+  const r = bar.anchor.getBoundingClientRect();
+  if (e.clientY < r.top || e.clientY > r.bottom) return;
+  const w = barEl.value?.offsetWidth || 290;
+  // Freeze bar while cursor is under/near the bar span or moving vertically toward it so clicks never miss
+  if (e.clientX >= bar.x - 40 && e.clientX <= bar.x + w + 40) return;
+  if (hadPrev) {
+    const dy = e.clientY - prevY;
+    const dx = Math.abs(e.clientX - prevX);
+    const movingTowardBar = (bar.placement === 'above' && dy < -1) || (bar.placement === 'below' && dy > 1);
+    if (movingTowardBar && dx < Math.abs(dy) * 3) return;
+  }
+  if (Math.abs(e.clientX - bar.originX) > 160) {
+    placeBar(r, 'row', e.clientX);
+  }
+}
 function onMouseOver(e: MouseEvent) {
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  pointer.has = true;
+  if (!aiState.hoverBarEnabled) { if (bar.open) hideBar(); else clearTimeout(barTimer); return; }
   const t = e.target as Element;
-  if (!(t instanceof Element) || bar.kind === 'text' && bar.open) return;
+  if (!(t instanceof Element) || (bar.kind === 'text' && bar.open)) return;
+  if (t.closest('.ai-bar')) { clearTimeout(barTimer); clearTimeout(hideTimer); return; }
   const tr = t.closest('tr') as HTMLElement | null;
-  if (!tr || tr === bar.anchor) { if (!tr) scheduleHide(); else clearTimeout(hideTimer); return; }
-  if (!(tr.closest('[data-ai-rows]') || tr.hasAttribute('data-ai-kind') || (tr as any).__ai)) { scheduleHide(); return; }
+  if (!tr || tr === bar.anchor) {
+    clearTimeout(barTimer);
+    if (!tr) scheduleHide();
+    else clearTimeout(hideTimer);
+    return;
+  }
+  if (!(tr.closest('[data-ai-rows]') || tr.hasAttribute('data-ai-kind') || (tr as any).__ai)) {
+    clearTimeout(barTimer);
+    scheduleHide();
+    return;
+  }
   clearTimeout(barTimer); clearTimeout(hideTimer);
   barTimer = setTimeout(() => {
+    if (!aiState.hoverBarEnabled || bar.hover || !tr.isConnected) return;
+    const rect = tr.getBoundingClientRect();
+    const insideRow = pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
+    if (!tr.matches(':hover') && !insideRow) return;
     const hit = resolveAiTarget(tr);
-    if (hit && tr.isConnected) showBar(hit.item, tr, tr.getBoundingClientRect(), 'row');
-  }, 260);
+    if (hit) showBar(hit.item, tr, rect, 'row', pointer.x);
+  }, 240);
 }
 function onFocusIn(e: FocusEvent) {
+  if (!aiState.hoverBarEnabled) return;
   const t = e.target as HTMLElement;
   if (!(t instanceof HTMLElement) || t.tagName !== 'TR' || inShellChrome(t)) return;
   const hit = resolveAiTarget(t);
@@ -204,9 +292,10 @@ function onFocusIn(e: FocusEvent) {
 function onPointerDown(e: MouseEvent) {
   if (menu.open && !menuEl.value?.contains(e.target as Node)) closeMenu(false);
 }
-function onScroll() { if (menu.open) closeMenu(false); if (bar.open) hideBar(); }
+function onScroll() { clearTimeout(barTimer); if (menu.open) closeMenu(false); if (bar.open) hideBar(); }
 
 let mo: MutationObserver | null = null, moPending = false;
+let offCtx: (() => void) | null = null, offHoverPref: (() => void) | null = null;
 onMounted(() => {
   installAiExtras();          // Global AI context actions: dispatch repair / raise Andon / adjust schedule / set as automation alert (actions.ts)
   document.addEventListener('click', onClickCapture, true);
@@ -214,30 +303,36 @@ onMounted(() => {
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('keyup', onKeyUp, true);
   document.addEventListener('mouseup', onMouseUp);
+  document.addEventListener('mousemove', onMouseMove, { passive: true });
   document.addEventListener('mouseover', onMouseOver);
   document.addEventListener('focusin', onFocusIn);
   document.addEventListener('pointerdown', onPointerDown, true);
   document.addEventListener('scroll', onScroll, true);
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onScroll);
-  aiBus.on('context-change', () => refreshMarks());
+  offCtx = aiBus.on('context-change', () => refreshMarks());
+  offHoverPref = aiBus.on('hover-bar', (on) => { if (!on) hideBar(); });
   // Rows are rebuilt after table paging/refresh: re-mark the selected rows
   mo = new MutationObserver(() => { if (moPending || !aiState.items.length) return; moPending = true; requestAnimationFrame(() => { moPending = false; refreshMarks(); }); });
   const main = document.querySelector('.hm-main');
   if (main) mo.observe(main, { childList: true, subtree: true });
 });
 onUnmounted(() => {
+  clearTimeout(barTimer); clearTimeout(hideTimer);
   document.removeEventListener('click', onClickCapture, true);
   document.removeEventListener('contextmenu', onContextMenu);
   document.removeEventListener('keydown', onKeyDown, true);
   document.removeEventListener('keyup', onKeyUp, true);
   document.removeEventListener('mouseup', onMouseUp);
+  document.removeEventListener('mousemove', onMouseMove);
   document.removeEventListener('mouseover', onMouseOver);
   document.removeEventListener('focusin', onFocusIn);
   document.removeEventListener('pointerdown', onPointerDown, true);
   document.removeEventListener('scroll', onScroll, true);
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('resize', onScroll);
+  offCtx?.();
+  offHoverPref?.();
   mo?.disconnect();
 });
 defineExpose({ openMenu, closeMenu });
@@ -261,9 +356,21 @@ defineExpose({ openMenu, closeMenu });
 .foot { font-size: 10.5px; color: var(--hm-text-3); padding: 6px 8px 2px; border-top: 1px solid var(--hm-hairline); margin-top: 4px; }
 kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 3px; background: #fff; color: var(--hm-text-2); }
 
-.ai-bar { position: fixed; z-index: var(--hm-z-pop); display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--hm-r-pill); box-shadow: var(--hm-e3); background: var(--hm-glass-strong); }
-.spark { width: 6px; height: 18px; border-radius: 3px; background: var(--hm-ai-grad); margin: 0 3px 0 4px; }
-.bi { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; font: inherit; font-size: var(--hm-fs-xs); color: var(--hm-text); padding: 4px 9px; border-radius: var(--hm-r-pill); cursor: pointer; white-space: nowrap; }
+.ai-bar { position: fixed; z-index: var(--hm-z-pop); display: flex; align-items: center; gap: 2px; padding: 3px; max-width: calc(100vw - 16px); border-radius: var(--hm-r-pill); box-shadow: var(--hm-e3); background: var(--hm-glass-strong); }
+.ai-bar.orbiting { transition: left 130ms cubic-bezier(.22, 1, .36, 1), top 130ms cubic-bezier(.22, 1, .36, 1); }
+.ai-bar.orbiting.above::after { content: ''; position: absolute; left: 8px; right: 8px; top: 100%; height: 12px; }
+.ai-bar.orbiting.below::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 100%; height: 12px; }
+.spark { flex-shrink: 0; width: 6px; height: 18px; border-radius: 3px; background: var(--hm-ai-grad); margin: 0 3px 0 4px; }
+.bi { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; font: inherit; font-size: var(--hm-fs-xs); color: var(--hm-text); padding: 4px 9px; border-radius: var(--hm-r-pill); cursor: pointer; white-space: nowrap; }
 .bi:hover { background: var(--hm-primary-soft); color: var(--hm-primary); }
 .bi.dis { color: var(--hm-text-3); } .bi.more { padding: 4px 7px; }
+.bi.close-bar { padding: 4px 6px; color: var(--hm-text-3); margin-left: 1px; border-left: 1px solid var(--hm-hairline); border-radius: 0 var(--hm-r-pill) var(--hm-r-pill) 0; }
+.bi.close-bar:hover { color: var(--hm-fault-ink); background: var(--hm-fault-soft, var(--hm-surface-3)); }
+@media (max-width: 560px) {
+  .ai-bar .bi { padding: 4px 6px; }
+  .ai-bar .bi:not([data-action="ask"]) span { display: none; }
+}
+@media (max-width: 320px) {
+  .ai-bar .bi span { display: none; }
+}
 </style>

@@ -59,19 +59,22 @@ export const AI_OFF = $t('aiIndex.aiIsTurnedOffEnable');
 export function toast(message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info', duration = 1800) {
   ElMessage({ type, message, grouping: true, duration, offset: 64 });
 }
-const K_OPEN = 'mes_assist_open', K_W = 'hm_dock_w', K_CTX = 'hm_ai_ctx';
+const K_OPEN = 'mes_assist_open', K_W = 'hm_dock_w', K_CTX = 'hm_ai_ctx', K_HOVER_BAR = 'hm_ai_hover_bar';
 
 export const aiState = reactive({
   items: [] as AiItem[],
   switches: null as any,
   dockOpen: false,
   dockWidth: 400,
+  /** Whether the floating hover/selection AI toolbar is enabled */
+  hoverBarEnabled: true,
   /** Text prefilled in the panel input ("Ask AI…") */
   draft: '',
 });
 try {
   aiState.dockOpen = localStorage.getItem(K_OPEN) === '1';
   aiState.dockWidth = Math.min(720, Math.max(320, Number(localStorage.getItem(K_W)) || 400));
+  aiState.hoverBarEnabled = localStorage.getItem(K_HOVER_BAR) !== '0';
   aiState.items = JSON.parse(sessionStorage.getItem(K_CTX) || '[]');
 } catch { /* incognito mode etc. */ }
 
@@ -151,6 +154,11 @@ export function openAiDock(open = true) {
 export function setDockWidth(w: number) {
   aiState.dockWidth = Math.round(Math.min(720, Math.max(320, w)));
   try { localStorage.setItem(K_W, String(aiState.dockWidth)); } catch { /* */ }
+}
+export function setHoverBarEnabled(enabled: boolean) {
+  aiState.hoverBarEnabled = enabled;
+  try { localStorage.setItem(K_HOVER_BAR, enabled ? '1' : '0'); } catch { /* */ }
+  aiBus.emit('hover-bar', enabled);
 }
 
 /** Hand a task to AI: open the right panel, attach context, send. If AI (or the given feature) is off, show a hint and return false.

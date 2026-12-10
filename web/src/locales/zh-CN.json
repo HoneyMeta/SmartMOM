@@ -415,7 +415,12 @@
   "quickActions": "快捷操作：",
   "removedFromAiContext0": "已移出 AI 上下文：{0}",
   "selectedText": "选中的文字",
-  "tableRow": "表格行"
+  "tableRow": "表格行",
+  "disableHoverBar": "关闭悬浮问询框",
+  "hoverBarMenuOff": "关闭悬浮问询框",
+  "hoverBarMenuOn": "开启悬浮问询框",
+  "hoverBarTurnedOff": "已关闭悬浮问询框，可在右上角的用户菜单里重新开启",
+  "hoverBarTurnedOn": "已开启悬浮问询框"
  },
  "aiSettings": {
   "aiMasterSwitch": "AI 总开关",

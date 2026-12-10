@@ -415,7 +415,12 @@
   "quickActions": "Quick actions:",
   "removedFromAiContext0": "Removed from AI context: {0}",
   "selectedText": "Selected text",
-  "tableRow": "Table row"
+  "tableRow": "Table row",
+  "disableHoverBar": "Disable hover AI toolbar",
+  "hoverBarMenuOff": "Disable hover AI toolbar",
+  "hoverBarMenuOn": "Enable hover AI toolbar",
+  "hoverBarTurnedOff": "Hover AI toolbar disabled. Turn it back on from the user menu at the top right.",
+  "hoverBarTurnedOn": "Hover AI toolbar enabled"
  },
  "aiSettings": {
   "aiMasterSwitch": "AI Master Switch",

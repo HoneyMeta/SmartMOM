@@ -63,6 +63,7 @@
             <el-dropdown-item command="pw" divided><el-icon><Key /></el-icon>{{ $t('topBar.changePassword') }}</el-dropdown-item>
             <el-dropdown-item command="m"><el-icon><Iphone /></el-icon>{{ $t('topBar.mobile') }}</el-dropdown-item>
             <el-dropdown-item command="ai"><el-icon><MagicStick /></el-icon>{{ $t('commandPalette.aiFeatureSettings') }}</el-dropdown-item>
+            <el-dropdown-item command="hover-bar" data-test="menu-hover-bar"><el-icon><ChatDotRound /></el-icon>{{ aiState.hoverBarEnabled ? $t('aiLayer.hoverBarMenuOff') : $t('aiLayer.hoverBarMenuOn') }}</el-dropdown-item>
             <el-dropdown-item command="out" divided><el-icon><SwitchButton /></el-icon>{{ $t('commandPalette.signOut') }}</el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -76,7 +77,7 @@ import { $t } from '../i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { aiOn, aiState, openAiDock } from '../ai';
+import { aiOn, aiState, openAiDock, setHoverBarEnabled, toast } from '../ai';
 import { get, post, session } from '../api';
 import { refreshShell, shell } from './shell';
 import LangSwitch from '../components/LangSwitch.vue';
@@ -92,10 +93,17 @@ const connTip = computed(() => !shell.ok ? $t('topBar.canTReachTheSmartmom') : s
 async function loadNotices() { const r = await get('/api/notices', true).catch(() => ({ items: [], unread: 0 })); notices.value = r.items; shell.unread = r.unread; }
 async function readAll() { await post('/api/notices/read', {}); loadNotices(); }
 async function openNotice(x: any) { if (!x.read) await post('/api/notices/read', { ids: [x.id] }); if (x.link) router.push(x.link); loadNotices(); refreshShell(); }
+// The floating AI toolbar over table rows and selected text: switched off by its own close button, on and off again here (kept in the browser)
+function toggleHoverBar() {
+  const next = !aiState.hoverBarEnabled;
+  setHoverBarEnabled(next);
+  toast(next ? $t('aiLayer.hoverBarTurnedOn') : $t('aiLayer.hoverBarTurnedOff'), next ? 'success' : 'info', 1800);
+}
 async function onCmd(c: string) {
   if (c === 'out') { session.token = ''; session.user = null; localStorage.removeItem('mes_token'); router.push('/login'); }
   if (c === 'm') router.push('/m');
   if (c === 'ai') router.push('/system/ai');
+  if (c === 'hover-bar') toggleHoverBar();
   if (c === 'pw') {
     const { value: old } = await ElMessageBox.prompt($t('topBar.currentPassword'), $t('topBar.changePassword'), { inputType: 'password' });
     const { value: nw } = await ElMessageBox.prompt($t('topBar.newPasswordAtLeast6'), $t('topBar.changePassword'), { inputType: 'password' });
