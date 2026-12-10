@@ -91,7 +91,7 @@ onMounted(load);
 .small { font-size: var(--hm-fs-xs); } .muted { color: var(--hm-text-3); }
 .lnk { cursor: pointer; }
 .steps { margin: 0; padding-left: 18px; font-size: var(--hm-fs-sm); line-height: 1.7; }
-.steps pre { white-space: pre-wrap; word-break: break-all; background: var(--hm-bg-2, #f5f7fa); padding: 6px 8px; border-radius: var(--hm-r-sm); font-size: 12px; margin: 4px 0; }
+.steps pre { white-space: pre-wrap; word-break: break-all; background: var(--hm-surface-2); padding: 6px 8px; border-radius: var(--hm-r-sm); font-size: 12px; margin: 4px 0; }
 .rt { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: var(--hm-fs-sm); }
 .rt td { padding: 6px; border-bottom: 1px solid var(--hm-border); vertical-align: top; }
 .rt td:first-child { width: 72px; }

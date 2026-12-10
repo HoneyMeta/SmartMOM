@@ -154,7 +154,7 @@ function scrollCur() { nextTick(() => list.value?.querySelector('.po.cur')?.scro
 .t1 :deep(mark) { background: rgba(217, 130, 43, .22); color: inherit; border-radius: 2px; }
 .oh { font-size: 11px; color: var(--hm-text-3); }
 .empty { padding: 24px 16px; text-align: center; color: var(--hm-text-3); font-size: 13px; }
-.pf { display: flex; gap: 14px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--hm-hairline); font-size: 11.5px; color: var(--hm-text-3); background: rgba(247, 249, 252, .7); }
+.pf { display: flex; gap: 14px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--hm-hairline); font-size: 11.5px; color: var(--hm-text-3); background: var(--hm-ctx-bg); }
 .pf .grow { flex: 1; } .ai-st { color: var(--hm-text-3); }
-kbd { font-family: var(--hm-font-mono); font-size: 10.5px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; color: var(--hm-text-2); margin-right: 2px; }
+kbd { font-family: var(--hm-font-mono); font-size: 10.5px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--hm-kbd-bg); color: var(--hm-text-2); margin-right: 2px; }
 </style>

@@ -6,6 +6,7 @@
 // Donut (pie + radius array): default label "name + percent" placed outside, aligned in a column on each side, not truncated (outer radius capped at 60% to leave room); more than 6 slices switches to a right legend.
 import { $t } from '../i18n';
 import * as echarts from 'echarts';
+import { themeState } from './theme';
 
 /** Categorical colors: cobalt, cyan, amber, purple, turquoise, rose, slate, sky blue. The first three are most used, highly distinct, and separable for color-weak users (different lightness). */
 export const PALETTE = ['#1463d6', '#0ba5c4', '#d9822b', '#6d5ae6', '#12a37f', '#d9466f', '#64748b', '#5b9bf0'];
@@ -36,48 +37,65 @@ export function targetLine(label: string, color = CH.ref) {
 
 const FONT = '"HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif';
 const NUMF = '"DIN Alternate", Bahnschrift, "Segoe UI", system-ui, sans-serif';
-const axis = (vert = false, k = 1) => ({
-  axisLine: { show: !vert, lineStyle: { color: CH.axis } },
-  axisTick: { show: false },
-  axisLabel: { color: CH.text3, fontSize: 11 * k, fontFamily: NUMF, hideOverlap: true },
-  splitLine: { show: vert, lineStyle: { color: CH.grid, type: [4, 3] } },
-  nameTextStyle: { color: CH.text3, fontSize: 11 * k },
-});
-
-/** Theme (k = density --hm-scale: 1 / 1.125 / 1.25) */
-export const buildTheme = (k = 1) => ({
-  color: PALETTE,
-  backgroundColor: 'transparent',
-  textStyle: { fontFamily: FONT, color: CH.text2, fontSize: 12 * k },
-  title: { textStyle: { color: CH.text, fontSize: 13 * k, fontWeight: 600 }, subtextStyle: { color: CH.text3 } },
-  legend: { textStyle: { color: CH.text2, fontSize: 12 * k }, icon: 'roundRect', itemWidth: 10 * k, itemHeight: 6 * k, itemGap: 14, pageIconColor: CH.primary, pageTextStyle: { color: CH.text3 } },
-  tooltip: {
-    backgroundColor: 'rgba(255,255,255,.96)', borderColor: '#e2e8f0', borderWidth: 1, padding: [8, 10],
-    textStyle: { color: CH.text, fontSize: 12 * k, fontFamily: FONT },
-    extraCssText: 'box-shadow: 0 2px 6px rgba(15,32,60,.08), 0 10px 28px rgba(15,32,60,.12); border-radius: 8px;',
-    axisPointer: { lineStyle: { color: '#94a3b8', type: 'dashed' }, crossStyle: { color: '#94a3b8' }, shadowStyle: { color: 'rgba(20,99,214,.06)' } },
+const DARK_SCHEMES: Record<string, { palette: string[]; axis: string; grid: string; text: string; text2: string; text3: string; tipBg: string; tipBorder: string; pieBorder: string; primary: string; shadow: string; zoomFill: string; handleBg: string }> = {
+  dark: {
+    palette: ['#60a5fa', '#22d3ee', '#f59e0b', '#a78bfa', '#34d399', '#fb7185', '#94a3b8', '#7dd3fc'],
+    axis: '#334766', grid: 'rgba(148,163,184,.14)', text: '#e6edf7', text2: '#c5d1e3', text3: '#94a3b8',
+    tipBg: 'rgba(18,28,46,.96)', tipBorder: '#324769', pieBorder: '#121c2e', primary: '#60a5fa',
+    shadow: 'rgba(75,150,255,.12)', zoomFill: 'rgba(75,150,255,.14)', handleBg: '#1c2a42',
   },
-  categoryAxis: axis(false, k),
-  valueAxis: axis(true, k),
-  timeAxis: axis(false, k),
-  logAxis: axis(true, k),
-  line: { symbol: 'circle', symbolSize: 5, showSymbol: false, smooth: false, lineStyle: { width: 2 }, emphasis: { focus: 'series' } },
-  bar: { barMaxWidth: 28, itemStyle: { borderRadius: [3, 3, 0, 0] } },
-  pie: { itemStyle: { borderColor: '#fff', borderWidth: 2 } },
-  scatter: { symbolSize: 6 },
-  markLine: { symbol: 'none' },
-  dataZoom: { borderColor: '#e2e8f0', fillerColor: 'rgba(20,99,214,.08)', handleStyle: { color: '#fff', borderColor: '#94a3b8' }, textStyle: { color: CH.text3 } },
-});
-export const THEME = buildTheme(1);
+};
+
+const axis = (vert = false, k = 1, skin = 'cobalt') => {
+  const ds = DARK_SCHEMES[skin];
+  return {
+    axisLine: { show: !vert, lineStyle: { color: ds ? ds.axis : CH.axis } },
+    axisTick: { show: false },
+    axisLabel: { color: ds ? ds.text3 : CH.text3, fontSize: 11 * k, fontFamily: NUMF, hideOverlap: true },
+    splitLine: { show: vert, lineStyle: { color: ds ? ds.grid : CH.grid, type: [4, 3] } },
+    nameTextStyle: { color: ds ? ds.text3 : CH.text3, fontSize: 11 * k },
+  };
+};
+
+/** Theme (k = density --hm-scale: 1 / 1.125 / 1.25; skin = 'cobalt' (light) or 'dark') */
+export const buildTheme = (k = 1, skin = 'cobalt') => {
+  const ds = DARK_SCHEMES[skin];
+  const pal = ds ? ds.palette : PALETTE;
+  return {
+    color: pal,
+    backgroundColor: 'transparent',
+    textStyle: { fontFamily: FONT, color: ds ? ds.text2 : CH.text2, fontSize: 12 * k },
+    title: { textStyle: { color: ds ? ds.text : CH.text, fontSize: 13 * k, fontWeight: 600 }, subtextStyle: { color: ds ? ds.text3 : CH.text3 } },
+    legend: { textStyle: { color: ds ? ds.text2 : CH.text2, fontSize: 12 * k }, icon: 'roundRect', itemWidth: 10 * k, itemHeight: 6 * k, itemGap: 14, pageIconColor: ds ? ds.primary : CH.primary, pageTextStyle: { color: ds ? ds.text3 : CH.text3 } },
+    tooltip: {
+      backgroundColor: ds ? ds.tipBg : 'rgba(255,255,255,.96)', borderColor: ds ? ds.tipBorder : '#e2e8f0', borderWidth: 1, padding: [8, 10],
+      textStyle: { color: ds ? ds.text : CH.text, fontSize: 12 * k, fontFamily: FONT },
+      extraCssText: ds ? 'box-shadow: 0 4px 12px rgba(0,0,0,.45); border-radius: 8px;' : 'box-shadow: 0 2px 6px rgba(15,32,60,.08), 0 10px 28px rgba(15,32,60,.12); border-radius: 8px;',
+      axisPointer: { lineStyle: { color: ds ? '#64748b' : '#94a3b8', type: 'dashed' }, crossStyle: { color: ds ? '#64748b' : '#94a3b8' }, shadowStyle: { color: ds ? ds.shadow : 'rgba(20,99,214,.06)' } },
+    },
+    categoryAxis: axis(false, k, skin),
+    valueAxis: axis(true, k, skin),
+    timeAxis: axis(false, k, skin),
+    logAxis: axis(true, k, skin),
+    line: { symbol: 'circle', symbolSize: 5, showSymbol: false, smooth: false, lineStyle: { width: 2 }, emphasis: { focus: 'series' } },
+    bar: { barMaxWidth: 28, itemStyle: { borderRadius: [3, 3, 0, 0] } },
+    pie: { itemStyle: { borderColor: ds ? ds.pieBorder : '#fff', borderWidth: 2 } },
+    scatter: { symbolSize: 6 },
+    markLine: { symbol: 'none' },
+    dataZoom: { borderColor: ds ? ds.tipBorder : '#e2e8f0', fillerColor: ds ? ds.zoomFill : 'rgba(20,99,214,.08)', handleStyle: { color: ds ? ds.handleBg : '#fff', borderColor: '#64748b' }, textStyle: { color: ds ? ds.text3 : CH.text3 } },
+  };
+};
+export const THEME = buildTheme(1, 'cobalt');
 echarts.registerTheme('hm', THEME);
-/** Theme name for the current density (registered on first use) */
+/** Theme name for the current density and skin (registered on first use) */
 export function chartScale() {
   try { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hm-scale')) || 1; } catch { return 1; }
 }
 const made = new Set(['hm']);
-export function themeName(k = chartScale()) {
-  const n = k === 1 ? 'hm' : `hm-${k}`;
-  if (!made.has(n)) { echarts.registerTheme(n, buildTheme(k)); made.add(n); }
+export function themeName(k = chartScale(), skin = 'cobalt') {
+  const base = skin === 'cobalt' ? 'hm' : `hm-${skin}`;
+  const n = k === 1 ? base : `${base}-${k}`;
+  if (!made.has(n)) { echarts.registerTheme(n, buildTheme(k, skin)); made.add(n); }
   return n;
 }
 
@@ -91,7 +109,7 @@ function fixGrid(g: any) {
 const shrink = (v: any) => (typeof v === 'number' && v > 16 ? Math.min(v, 16) : v);
 
 /** Donut/pie labels: outside, aligned on both sides, name + percent on two lines, not truncated; too many slices switch to a legend. */
-function fixPie(s: any, height: number, k = 1) {
+function fixPie(s: any, height: number, k = 1, dark = false) {
   if (s.type !== 'pie') return s;
   const n = (s.data || []).length;
   const out: any = { avoidLabelOverlap: true, minShowLabelAngle: 4, ...s };
@@ -99,11 +117,11 @@ function fixPie(s: any, height: number, k = 1) {
     out.label = {
       show: n <= 6, position: 'outside', alignTo: 'labelLine', edgeDistance: 6, bleedMargin: 4, minMargin: 4, overflow: 'none', lineHeight: 15 * k,
       formatter: '{b|{b}}\n{d|{d}%}',
-      rich: { b: { color: CH.text2, fontSize: 11.5 * k }, d: { color: CH.text, fontSize: 12 * k, fontWeight: 600, fontFamily: NUMF } },
+      rich: { b: { color: dark ? '#a9b8cf' : CH.text2, fontSize: 11.5 * k }, d: { color: dark ? '#e6edf7' : CH.text, fontSize: 12 * k, fontWeight: 600, fontFamily: NUMF } },
       ...(s.label || {}),
     };
     if (s.label?.formatter && !s.label.rich) out.label.rich = undefined;
-    out.labelLine = { length: 10, length2: 14, smooth: 0.2, lineStyle: { color: CH.axis }, ...(s.labelLine || {}) };
+    out.labelLine = { length: 10, length2: 14, smooth: 0.2, lineStyle: { color: dark ? '#475569' : CH.axis }, ...(s.labelLine || {}) };
     out.labelLayout = { hideOverlap: true, ...(s.labelLayout || {}) };
     // Outside labels need room: outer radius no more than 60% (smaller on short charts)
     const r = Array.isArray(s.radius) ? s.radius : s.radius ? [0, s.radius] : ['44%', '62%'];
@@ -115,8 +133,42 @@ function fixPie(s: any, height: number, k = 1) {
   return out;
 }
 
-/** Page option → themed option (default grid, tooltip, donut labels). */
-export function themed(opt: any, height = 260, k = 1) {
+// The light theme's ink (CH.text / text2 / text3, CH.axis, CH.grid and the same greys written as literals). In a dark skin a
+// label or line in these colours is dark on dark, so themed() swaps them for the skin's own ink.
+const LIGHT_INK: Record<string, 'text' | 'text2' | 'text3' | 'axis' | 'grid'> = {
+  '#0f1b2d': 'text', '#44536a': 'text2', '#7b8aa0': 'text3', '#cbd5e1': 'axis', '#edf1f6': 'grid', '#eef2f7': 'grid', '#e2e8f0': 'grid',
+};
+const INK_KEYS = new Set(['color', 'borderColor', 'textBorderColor']);
+function inkForDark(v: any, ds: Record<string, any>, depth = 0): any {
+  if (depth > 8 || v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) {
+    let changed = false;
+    const arr = v.map((x) => { const y = inkForDark(x, ds, depth + 1); if (y !== x) changed = true; return y; });
+    return changed ? arr : v;
+  }
+  if (Object.getPrototypeOf(v) !== Object.prototype) return v;          // Dates, typed arrays, echarts objects
+  let out: any = null;
+  for (const key of Object.keys(v)) {
+    const x = v[key];
+    let y = x;
+    if (typeof x === 'string' && INK_KEYS.has(key)) {
+      const t = LIGHT_INK[x.toLowerCase()];
+      if (t) y = ds[t];
+    } else if (x && typeof x === 'object' && key !== 'data') {           // series data can be large and carries no ink
+      y = inkForDark(x, ds, depth + 1);
+    }
+    if (y !== x) { out = out || { ...v }; out[key] = y; }
+  }
+  return out || v;
+}
+
+/** Page option → themed option (default grid, tooltip, donut labels; light-theme ink swapped in dark skins). */
+export function themed(opt: any, height = 260, k = 1, dark = false) {
+  const o = themedLight(opt, height, k, dark);
+  return dark && o ? inkForDark(o, DARK_SCHEMES[themeState.id] || DARK_SCHEMES.dark) : o;
+}
+
+function themedLight(opt: any, height: number, k: number, dark: boolean) {
   if (!opt) return opt;
   const o: any = { ...opt };
   const hasAxis = o.xAxis || o.yAxis;
@@ -124,7 +176,7 @@ export function themed(opt: any, height = 260, k = 1) {
   if (o.legend && !Array.isArray(o.legend) && o.legend.top === undefined && o.legend.bottom === undefined) o.legend = { ...o.legend, top: 0 };
   if (o.legend && !Array.isArray(o.legend) && o.legend.type === undefined) o.legend = { type: 'scroll', ...o.legend };
   if (o.series) {
-    const list = (Array.isArray(o.series) ? o.series : [o.series]).map((s: any) => fixPie(s, height, k));
+    const list = (Array.isArray(o.series) ? o.series : [o.series]).map((s: any) => fixPie(s, height, k, dark));
     const pies = list.filter((s: any) => s.type === 'pie');
     // Many slices: turn labels off, vertical legend on the right (with percentages)
     if (pies.length === 1 && (pies[0].data || []).length > 6 && !o.legend) {

@@ -124,7 +124,7 @@ tbody tr:hover td { background: var(--hm-surface-3); }
 .rf .lb { font-size: var(--hm-fs-2xs); color: var(--hm-text-3); margin-right: 2px; }
 .ai-ref, :deep(.ai-ref) { display: inline-flex; align-items: center; gap: 4px; font-family: var(--hm-font-mono); font-size: 11.5px; line-height: 18px; padding: 0 7px 0 5px; border-radius: var(--hm-r-pill);
   background: var(--hm-primary-soft); color: var(--hm-primary-press); cursor: pointer; text-decoration: none; border: 1px solid transparent; white-space: nowrap; vertical-align: 1px; }
-.ai-ref:hover, :deep(.ai-ref:hover) { border-color: var(--hm-primary); background: #fff; }
+.ai-ref:hover, :deep(.ai-ref:hover) { border-color: var(--hm-primary); background: var(--hm-surface); }
 .ai-ref i, :deep(.ai-ref i) { width: 6px; height: 6px; border-radius: 50%; background: var(--hm-primary); flex: none; }
 .ai-ref em { font-style: normal; font-family: var(--hm-font); font-size: 10.5px; color: var(--hm-text-3); }
 .src { font-size: var(--hm-fs-2xs); color: var(--hm-text-3); }

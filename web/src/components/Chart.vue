@@ -11,6 +11,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { aiState, normalizeItem, type AiItem } from '../ai';
 import { chartScale, themed, themeName } from '../design/chart';
 import { fmtNum } from '../design/format';
+import { themeState } from '../design/theme';
 
 const props = withDefaults(defineProps<{ option: any; height?: number; dark?: boolean; ai?: string | ((p: any) => AiItem | null) | null }>(), { height: 260, dark: false, ai: null });
 const emit = defineEmits(['click']);
@@ -26,21 +27,41 @@ function pointItem(p: any): AiItem | null {
     data: { [$t('common.chart')]: props.ai, [$t('chart.series')]: p.seriesName, [$t('chart.category')]: p.name, [$t('common.value')]: v, [$t('chart.show')]: shown, ...(p.percent !== undefined ? { [$t('chart.share')]: p.percent + '%' } : {}) } };
 }
 /** Hovering a data point: attach it to the container (AiLayer's Ctrl+click / right-click walks up the DOM for __ai) */
+function clearHostAi() {
+  const host = el.value as any;
+  if (!host) return;
+  host.__ai = null;
+  host.__aiPoint = false;
+  host.removeAttribute('data-ai-key');
+  host.removeAttribute('data-ai-kind');
+  host.removeAttribute('data-ai-selected');
+}
 function hover(p: any) {
   const host = el.value as any; if (!host) return;
   const it = normalizeItem(pointItem(p));
   host.__ai = it; host.__aiPoint = !!it;
   if (it) { host.setAttribute('data-ai-key', it.key!); host.setAttribute('data-ai-kind', 'chart-point'); if (aiState.items.some((x) => x.key === it.key)) host.setAttribute('data-ai-selected', ''); else host.removeAttribute('data-ai-selected'); }
-  else { host.removeAttribute('data-ai-key'); host.removeAttribute('data-ai-selected'); }
+  else clearHostAi();
 }
 
 let k = 1;
+const useDark = () => props.dark || themeState.dark;
 function render(o: any, replace = false) {
-  chart?.setOption(themed(o, props.height, k), replace);
+  chart?.setOption(themed(o, props.height, k, useDark()), replace);
 }
-onMounted(() => {
+function mountChart() {
+  let prevLegendSelected: Record<string, boolean> | undefined;
+  if (chart) {
+    try {
+      const opt: any = chart.getOption();
+      const sel = opt?.legend?.[0]?.selected;
+      if (sel && Object.keys(sel).length) prevLegendSelected = { ...sel };
+    } catch { /* ignore */ }
+    chart.dispose();
+  }
+  clearHostAi();
   k = chartScale();
-  chart = echarts.init(el.value!, props.dark ? 'dark' : themeName(k));
+  chart = echarts.init(el.value!, props.dark ? 'dark' : themeName(k, themeState.id));
   chart.on('click', (p) => emit('click', p));
   chart.on('mouseover', hover);
   chart.on('globalout', () => hover(null));
@@ -57,10 +78,15 @@ onMounted(() => {
       data: { [$t('common.chart')]: props.ai, [$t('chart.category')]: cat, ...Object.fromEntries(vals.map((x: any, i: number) => [x[0] || $t('chart.series0', [i + 1]), x[1]])) } });
     const host = el.value as any; host.__ai = it; host.setAttribute('data-ai-key', it!.key!); host.setAttribute('data-ai-kind', 'chart-point');
   });
-  render(props.option);
+  render(props.option, true);
+  if (prevLegendSelected) chart.setOption({ legend: { selected: prevLegendSelected } });
+}
+onMounted(() => {
+  mountChart();
   ro = new ResizeObserver(() => chart?.resize()); ro.observe(el.value!);
 });
 watch(() => props.option, (o) => render(o, true), { deep: true });
+watch(() => themeState.id, () => { if (el.value && !props.dark) mountChart(); });
 onUnmounted(() => { ro?.disconnect(); chart?.dispose(); });
 </script>
 

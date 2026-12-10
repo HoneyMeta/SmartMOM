@@ -429,3 +429,23 @@ const pieOpt = computed(() => {
 .hc .kp b, .hc .fs b, .hc .qg b, .hc .sc-i b { font-weight: 700; } .hc .top::after { background: #111; opacity: 1; height: 3px; }
 @media (prefers-reduced-motion: reduce) { .sc-enter-active, .sc-leave-active, .prog { transition: none; animation: none; } }
 </style>
+
+<style>
+/* Dark skins: the big screen becomes a dark display. Its own light panels with the skin's light text were unreadable.
+   Not scoped, because :global() in a scoped block would drop the .scr-root part. High contrast (.hc) stays black on white. */
+html.dark .scr-root:not(.hc) { background-color: var(--hm-canvas);
+  background-image: radial-gradient(1200px 700px at 80% -10%, rgba(11, 165, 196, .16), transparent 60%), radial-gradient(900px 600px at -5% 110%, rgba(75, 150, 255, .12), transparent 60%),
+    linear-gradient(rgba(148, 163, 184, .06) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, .06) 1px, transparent 1px); }
+html.dark .scr-root:not(.hc)::before { filter: none; mix-blend-mode: screen; opacity: .3; }
+html.dark .scr-root:not(.hc) .top { border-bottom-color: var(--hm-border); }
+html.dark .scr-root:not(.hc) .kp, html.dark .scr-root:not(.hc) .panel, html.dark .scr-root:not(.hc) .foot { background: color-mix(in srgb, var(--hm-surface) 92%, transparent); border-color: var(--hm-border); box-shadow: none; }
+html.dark .scr-root:not(.hc) .scenes button { background: var(--hm-surface-2); border-color: var(--hm-border); }
+html.dark .scr-root:not(.hc) .prog { background: rgba(255, 255, 255, .6); }
+html.dark .scr-root:not(.hc) .tr { border-bottom-color: var(--hm-border); }
+html.dark .scr-root:not(.hc) .tr:nth-child(even) { background: rgba(255, 255, 255, .03); }
+html.dark .scr-root:not(.hc) .pc i { background: var(--hm-surface-3); }
+html.dark .scr-root:not(.hc) .fs { border-color: var(--hm-border); }
+html.dark .scr-root:not(.hc) .ctl { background: color-mix(in srgb, var(--hm-surface) 94%, transparent); }
+html.dark .scr-root:not(.hc) .ctl button, html.dark .scr-root:not(.hc) .ctl select { background: var(--hm-surface-2); color: var(--hm-text-2); }
+html.dark .scr-root:not(.hc) .ctl button.on { background: var(--hm-primary); border-color: var(--hm-primary); color: #fff; }
+</style>

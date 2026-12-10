@@ -99,4 +99,4 @@ onMounted(async () => {
 });
 </script>
 
-<style scoped>.ln { padding: 4px 0; font-size: 13px; border-bottom: 1px dashed #f0f0f0; }</style>
+<style scoped>.ln { padding: 4px 0; font-size: 13px; border-bottom: 1px dashed var(--hm-border); }</style>

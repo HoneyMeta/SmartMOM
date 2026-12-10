@@ -429,7 +429,7 @@ watch(stations, (list) => { if (hover.value) hover.value = list.find((x: any) =>
 .ca { display: flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--hm-fault-ink); background: var(--hm-fault-soft); border-radius: var(--hm-r-sm); padding: 3px 6px; }
 .ca i { font-style: normal; color: var(--hm-text-3); }
 .cf { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--hm-border); color: var(--hm-text-3); font-size: 11px; }
-kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-radius: 3px; padding: 0 3px; background: #fff; }
+kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-radius: 3px; padding: 0 3px; background: var(--hm-surface); }
 
 .strip { display: flex; gap: 4px; margin-top: 6px; }
 .as { flex-basis: 0; min-width: 0; border-radius: var(--hm-r-sm); padding: 4px 6px 5px; background: var(--hm-surface-2); border: 1px solid var(--hm-hairline); cursor: default; }

@@ -15,7 +15,7 @@ withDefaults(defineProps<{ variant?: 'line' | 'text' | 'kpi' | 'table' | 'block'
 
 <style scoped>
 .sk-wrap { display: flex; flex-direction: column; } .sk-wrap.kpi { padding: 12px 14px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-lg); background: var(--hm-surface); }
-.sk { display: block; border-radius: 4px; background: linear-gradient(90deg, #edf1f6 0, #f6f8fb 40%, #edf1f6 80%) 0 0 / 800px 100%; animation: hm-shimmer 1.4s linear infinite; }
+.sk { display: block; border-radius: 4px; background: linear-gradient(90deg, var(--hm-surface-3) 0, var(--hm-surface-2) 40%, var(--hm-surface-3) 80%) 0 0 / 800px 100%; animation: hm-shimmer 1.4s linear infinite; }
 .sk.line { display: inline-block; vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 </style>

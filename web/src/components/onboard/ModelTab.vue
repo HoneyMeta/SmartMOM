@@ -135,6 +135,6 @@ onMounted(load);
 .ver { display: flex; gap: 12px; align-items: center; font-size: var(--hm-fs-sm); padding: 4px 0; border-bottom: 1px dashed var(--hm-hairline); }
 .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff { margin-top: 10px; font-size: var(--hm-fs-sm); display: grid; gap: 6px; }
-.dg { display: grid; gap: 2px; } .add { color: #1f7a45; } .rem { color: #b42318; } .chg { color: var(--hm-text-2); font-size: var(--hm-fs-xs); }
+.dg { display: grid; gap: 2px; } .add { color: var(--hm-run-ink); } .rem { color: var(--hm-fault-ink); } .chg { color: var(--hm-text-2); font-size: var(--hm-fs-xs); }
 .small { font-size: var(--hm-fs-xs); } .muted { color: var(--hm-text-3); }
 </style>

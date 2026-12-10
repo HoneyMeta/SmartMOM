@@ -5351,5 +5351,8 @@
   "viewData": "View data",
   "warning": "Warning",
   "whenFirstDetected": "When first detected"
+ },
+ "theme": {
+  "darkMode": "Dark mode"
  }
 }

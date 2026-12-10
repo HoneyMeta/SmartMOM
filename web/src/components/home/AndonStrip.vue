@@ -44,7 +44,7 @@ function go(e: MouseEvent) { if (!e.ctrlKey && !e.metaKey) router.push('/andon')
 <style scoped>
 .ast { display: flex; align-items: stretch; gap: 14px; min-width: 0; }
 .sum { display: flex; align-items: center; gap: 12px; flex: none; padding-right: 14px; border-right: 1px solid var(--hm-border); min-width: 230px; }
-.lamp { display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 6px; background: #e8edf3; }
+.lamp { display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 6px; background: var(--hm-surface-3); }
 .lamp i { width: 12px; height: 9px; border-radius: 2px; background: #cfd8e3; }
 .lamp i:nth-child(3) { background: var(--hm-run); box-shadow: 0 0 6px rgba(21, 163, 74, .6); }
 .lamp.mid i:nth-child(2) { background: var(--hm-idle); box-shadow: 0 0 6px rgba(217, 154, 22, .6); } .lamp.mid i:nth-child(3), .lamp.on i:nth-child(3) { background: #cfd8e3; box-shadow: none; }
@@ -58,8 +58,8 @@ function go(e: MouseEvent) { if (!e.ctrlKey && !e.metaKey) router.push('/andon')
 .lane { display: flex; gap: 8px; }
 .ac { display: flex; align-items: center; gap: 10px; width: 280px; flex: none; text-align: left; border: 1px solid var(--hm-border); background: var(--hm-surface); border-radius: var(--hm-r-md); padding: 7px 10px; cursor: pointer; font: inherit; }
 .ac:hover { box-shadow: var(--hm-e2); border-color: var(--hm-border-strong); }
-.ac.open { border-color: rgba(220, 43, 43, .45); background: linear-gradient(90deg, var(--hm-fault-soft), #fff 70%); }
-.ac.responding { border-color: rgba(217, 154, 22, .45); background: linear-gradient(90deg, var(--hm-idle-soft), #fff 70%); }
+.ac.open { border-color: rgba(220, 43, 43, .45); background: linear-gradient(90deg, var(--hm-fault-soft), var(--hm-surface) 70%); }
+.ac.responding { border-color: rgba(217, 154, 22, .45); background: linear-gradient(90deg, var(--hm-idle-soft), var(--hm-surface) 70%); }
 .ty { flex: none; font-size: 11px; font-weight: 700; color: #fff; background: var(--hm-text-2); border-radius: var(--hm-r-sm); padding: 2px 6px; }
 .open .ty { background: var(--hm-fault); } .responding .ty { background: var(--hm-idle); } .t-safety .ty { background: #b42318; }
 .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; } .tx b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

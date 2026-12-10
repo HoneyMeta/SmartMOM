@@ -102,6 +102,6 @@ onMounted(load);
 .res { margin-top: 8px; color: var(--hm-text-2); }
 .dr { border: 1px solid var(--hm-hairline); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
 .dh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; } .grow { flex: 1; }
-.low { color: #b4530f; } .warnc { color: #b4530f; }
+.low { color: var(--hm-amber-ink); } .warnc { color: var(--hm-amber-ink); }
 .small { font-size: var(--hm-fs-xs); } .muted { color: var(--hm-text-3); }
 </style>

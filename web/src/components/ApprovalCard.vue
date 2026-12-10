@@ -99,13 +99,13 @@ async function reject() {
 </script>
 
 <style scoped>
-.apc { border: 1px solid #ecd9a8; background: #fffdf7; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-.apc.done { border-color: #e6eaee; background: #fff; }
+.apc { border: 1px solid var(--hm-warn-border); background: var(--hm-warn-surface); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.apc.done { border-color: var(--hm-border); background: var(--hm-surface); }
 .top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .ttl { font-size: 14px; }
-.sum { background: #fff; border: 1px solid #f0e6cc; border-radius: 8px; padding: 6px 10px; font-size: 13px; max-height: 260px; overflow: auto; }
+.sum { background: var(--hm-surface); border: 1px solid var(--hm-warn-border); border-radius: 8px; padding: 6px 10px; font-size: 13px; max-height: 260px; overflow: auto; }
 .kv { font-size: 13px; display: grid; gap: 2px; } .kv > div { word-break: break-all; }
 .edit .row { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: start; margin-bottom: 6px; }
-.edit label { font-size: 12.5px; color: #6b7680; padding-top: 5px; }
+.edit label { font-size: 12.5px; color: var(--hm-text-3); padding-top: 5px; }
 .btns { display: flex; gap: 6px; flex-wrap: wrap; } .rej { margin-top: 2px; }
 .compact .sum { max-height: 140px; }
 .mdx { line-height: 1.6; } .mdx :deep(p) { margin: 2px 0; } .mdx :deep(ul) { margin: 2px 0; padding-left: 18px; }

@@ -34,5 +34,5 @@ const delta = (r: any) => (r.delta_min === null || r.delta_min === undefined ? $
 .bad { color: var(--hm-fault-ink); } .good { color: var(--hm-run-ink); }
 .muted { color: var(--hm-text-3); } .small { font-size: var(--hm-fs-2xs); }
 .more { padding: 6px 0; }
-:deep(.aff) { background: #fffdf6; }
+:deep(.aff) { background: var(--hm-warn-surface); }
 </style>

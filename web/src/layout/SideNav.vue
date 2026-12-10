@@ -116,7 +116,7 @@ defineExpose({ focusSearch: () => inp.value?.focus() });
 .kh { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
 .clr { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--hm-text-3); cursor: pointer; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; }
 .clr:hover { background: var(--hm-surface-3); }
-kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #fff; color: var(--hm-text-3); line-height: 14px; }
+kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--hm-kbd-bg); color: var(--hm-text-3); line-height: 14px; }
 .scroll { flex: 1; min-height: 0; }
 .scroll :deep(.el-scrollbar__view) { padding: 2px 8px 10px; }
 

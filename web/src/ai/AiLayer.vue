@@ -354,7 +354,7 @@ defineExpose({ openMenu, closeMenu });
 .badge.offb { background: var(--hm-surface-3); color: var(--hm-text-3); font-weight: 500; letter-spacing: 0; }
 .sep { height: 1px; background: var(--hm-hairline); margin: 4px 6px; }
 .foot { font-size: 10.5px; color: var(--hm-text-3); padding: 6px 8px 2px; border-top: 1px solid var(--hm-hairline); margin-top: 4px; }
-kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 3px; background: #fff; color: var(--hm-text-2); }
+kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 3px; background: var(--hm-kbd-bg); color: var(--hm-text-2); }
 
 .ai-bar { position: fixed; z-index: var(--hm-z-pop); display: flex; align-items: center; gap: 2px; padding: 3px; max-width: calc(100vw - 16px); border-radius: var(--hm-r-pill); box-shadow: var(--hm-e3); background: var(--hm-glass-strong); }
 .ai-bar.orbiting { transition: left 130ms cubic-bezier(.22, 1, .36, 1), top 130ms cubic-bezier(.22, 1, .36, 1); }

@@ -112,6 +112,6 @@ onMounted(async () => { facets.value = await get('/api/admin/audit/facets'); loa
 .dt th { text-align: left; color: var(--hm-text-3); font-weight: 500; font-size: var(--hm-fs-xs); border-bottom: 1px solid var(--hm-border); padding: 4px 6px; }
 .dt td { padding: 4px 6px; border-bottom: 1px solid var(--hm-border); word-break: break-all; }
 .dt .old { color: var(--hm-text-3); text-decoration: line-through; } .dt .new { color: var(--hm-text); }
-.js { background: var(--hm-bg-2, #f5f7fa); padding: 8px; border-radius: var(--hm-r-sm); font-size: 12px; max-height: 300px; overflow: auto; white-space: pre-wrap; }
+.js { background: var(--hm-surface-2); padding: 8px; border-radius: var(--hm-r-sm); font-size: 12px; max-height: 300px; overflow: auto; white-space: pre-wrap; }
 h4 { margin: 14px 0 6px; font-size: var(--hm-fs-sm); }
 </style>

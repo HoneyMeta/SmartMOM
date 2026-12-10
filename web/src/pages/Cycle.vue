@@ -282,8 +282,8 @@ onMounted(async () => { if (route.query.line) lineId.value = Number(route.query.
 .todo { padding: 8px 14px 12px; font-size: var(--hm-fs-sm); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .tdi { white-space: nowrap; }
 .alerts { margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
-.al { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--hm-r-sm); background: var(--hm-idle-bg, #fff7e6); font-size: var(--hm-fs-sm); }
-.al.critical { background: var(--hm-fault-bg, #fdecec); }
+.al { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--hm-r-sm); background: var(--hm-amber-soft); font-size: var(--hm-fs-sm); }
+.al.critical { background: var(--hm-fault-soft); }
 .al .at { font-weight: 500; }
 .expl { padding: 8px 10px; border-left: 3px solid var(--hm-ai, #6d5ae6); background: var(--hm-surface-2); font-size: var(--hm-fs-sm); line-height: 1.7; }
 .ct { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: var(--hm-fs-sm); }

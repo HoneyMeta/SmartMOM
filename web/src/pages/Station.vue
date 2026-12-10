@@ -325,7 +325,7 @@ onUnmounted(() => { clearInterval(timer); document.documentElement.classList.rem
 .pb { height: 8px; border-radius: 4px; background: var(--hm-surface-3); margin: 6px 0 4px; overflow: hidden; } .pb b { display: block; height: 100%; background: var(--hm-primary); }
 .fai { margin-top: 8px; padding: 8px 10px; border-radius: var(--hm-r-sm); display: flex; align-items: center; gap: 6px; font-weight: 500; }
 .fai.ok { background: var(--hm-run-soft); color: var(--hm-run-ink); } .fai.no { background: var(--hm-idle-soft); color: var(--hm-idle-ink); }
-.sm { margin-left: auto; border: 1px solid currentColor; background: #fff; color: inherit; border-radius: var(--hm-r-sm); padding: 6px 12px; font: inherit; cursor: pointer; }
+.sm { margin-left: auto; border: 1px solid currentColor; background: var(--hm-surface); color: inherit; border-radius: var(--hm-r-sm); padding: 6px 12px; font: inherit; cursor: pointer; }
 .tool { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--hm-hairline); font-size: var(--hm-fs-sm); flex-wrap: wrap; }
 .tool.warn { background: var(--hm-idle-soft); } .tool .due { color: var(--hm-fault-ink); font-weight: 600; }
 .md { padding: 8px 14px; color: var(--hm-idle-ink); background: var(--hm-idle-soft); display: flex; gap: 6px; align-items: center; }

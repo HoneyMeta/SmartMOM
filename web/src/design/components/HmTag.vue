@@ -21,7 +21,7 @@ defineEmits<{ close: [] }>();
 .primary { background: var(--hm-primary-soft); color: var(--hm-primary); }
 .amber { background: var(--hm-amber-soft); color: var(--hm-amber-ink); }
 .ok { background: var(--hm-run-soft); color: var(--hm-run-ink); } .warn { background: var(--hm-idle-soft); color: var(--hm-idle-ink); } .bad { background: var(--hm-fault-soft); color: var(--hm-fault-ink); }
-.ai { background: linear-gradient(#fff, #fff) padding-box, var(--hm-ai-grad) border-box; border: 1px solid transparent; color: var(--hm-primary-press); }
+.ai { background: linear-gradient(var(--hm-surface), var(--hm-surface)) padding-box, var(--hm-ai-grad) border-box; border: 1px solid transparent; color: var(--hm-primary-press); }
 .closable { padding-right: 3px; }
 .x { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; padding: 0; opacity: .7; flex: none; }
 .x:hover { background: rgba(15, 32, 60, .08); opacity: 1; }

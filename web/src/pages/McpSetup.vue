@@ -111,7 +111,7 @@ onMounted(async () => { await load(); const r = await get('/api/cycle/lines', tr
 .split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 1279px) { .split { grid-template-columns: minmax(0, 1fr); } }
 .cfg { background: var(--hm-surface-2); border: 1px solid var(--hm-border); border-radius: var(--hm-r-sm); padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 0 0 6px; max-height: 220px; overflow: auto; }
-.newkey { margin-top: 8px; padding: 8px 10px; background: var(--hm-idle-bg, #fff7e6); border-radius: var(--hm-r-sm); font-size: var(--hm-fs-sm); word-break: break-all; }
+.newkey { margin-top: 8px; padding: 8px 10px; background: var(--hm-amber-soft); border-radius: var(--hm-r-sm); font-size: var(--hm-fs-sm); word-break: break-all; }
 .tools { max-height: 460px; overflow: auto; }
 .tl { padding: 8px 14px; border-bottom: 1px solid var(--hm-border); cursor: pointer; font-size: var(--hm-fs-sm); }
 .tl:hover, .tl.sel { background: var(--hm-surface-2); }

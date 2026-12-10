@@ -146,7 +146,7 @@ onMounted(load);
 .master, .mode, .usage { padding: 16px 18px; }
 .mode-row { margin-bottom: 14px; }
 .master { position: relative; overflow: hidden; }
-.master.on { border-color: transparent; background: linear-gradient(#fff, #fff) padding-box, var(--hm-ai-grad) border-box; border: 1px solid transparent; }
+.master.on { border-color: transparent; background: linear-gradient(var(--hm-surface), var(--hm-surface)) padding-box, var(--hm-ai-grad) border-box; border: 1px solid transparent; }
 .mt { display: flex; align-items: center; gap: 14px; }
 .spk { width: 30px; height: 30px; background: var(--hm-text-3); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); flex: none; }
 .on .spk { background: var(--hm-ai-grad); }

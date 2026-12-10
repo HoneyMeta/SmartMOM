@@ -211,7 +211,7 @@ onMounted(async () => { await load(); if (route.query.id) openDetail({ id: route
 .gt td { padding: 7px 12px; border-bottom: 1px solid var(--hm-hairline); }
 .gt .n { text-align: right; }
 .gt tr.op { cursor: pointer; } .gt tr.op:hover, .gt tr.dev:hover { background: var(--hm-surface-3); }
-.gt tr.dev { cursor: pointer; background: #fbfcfe; } .gt td.dn { padding-left: 38px; }
+.gt tr.dev { cursor: pointer; background: var(--hm-surface-2); } .gt td.dn { padding-left: 38px; }
 .car { transition: transform var(--hm-dur-1); vertical-align: -2px; margin-right: 4px; color: var(--hm-text-3); } .car.open { transform: rotate(90deg); }
 .pb { display: inline-block; width: 60px; height: 4px; background: var(--hm-surface-3); border-radius: 2px; margin-left: 8px; vertical-align: middle; overflow: hidden; }
 .pb b { display: block; height: 100%; background: var(--hm-primary); }

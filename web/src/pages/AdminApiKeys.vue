@@ -83,6 +83,6 @@ onMounted(load);
 <style scoped>
 .small { font-size: var(--hm-fs-xs); }
 .muted { color: var(--hm-text-3); }
-.key { display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; padding: 10px 12px; background: var(--hm-bg-2, #f5f7fa); border-radius: var(--hm-r-md); word-break: break-all; }
+.key { display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; padding: 10px 12px; background: var(--hm-surface-2); border-radius: var(--hm-r-md); word-break: break-all; }
 .key span { flex: 1; font-size: 13px; }
 </style>

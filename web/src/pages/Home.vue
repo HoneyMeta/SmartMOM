@@ -368,7 +368,7 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 /* Edit layout */
 .edit-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--hm-r-md); background: var(--hm-primary-soft); color: var(--hm-primary-press); font-size: var(--hm-fs-xs); border: 1px dashed rgba(20, 99, 214, .4); }
 .hl { color: var(--hm-text-2); }
-.chip { display: inline-flex; align-items: center; gap: 3px; border: 1px solid rgba(20, 99, 214, .35); background: #fff; color: var(--hm-primary-press); border-radius: var(--hm-r-pill); font: inherit; font-size: 12px; padding: 1px 9px; cursor: pointer; }
+.chip { display: inline-flex; align-items: center; gap: 3px; border: 1px solid rgba(20, 99, 214, .35); background: var(--hm-surface); color: var(--hm-primary-press); border-radius: var(--hm-r-pill); font: inherit; font-size: 12px; padding: 1px 9px; cursor: pointer; }
 
 /* Widget grid */
 .wg-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 12px; align-items: stretch; }
@@ -382,7 +382,7 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 .w-kpi.over.before::before, .w-andon.over.before::before { left: 0; right: 0; top: -8px; bottom: auto; width: auto; height: 3px; }
 .wg-tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px; font-size: var(--hm-fs-xs); color: var(--hm-primary-press); }
 .wg-tools .hd { cursor: grab; display: inline-flex; } .wg-tools b { font-weight: 600; }
-.wg-tools button { border: 1px solid rgba(20, 99, 214, .3); background: #fff; color: var(--hm-primary-press); border-radius: var(--hm-r-sm); height: 24px; min-width: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer; font: inherit; font-size: 12px; padding: 0 6px; }
+.wg-tools button { border: 1px solid rgba(20, 99, 214, .3); background: var(--hm-surface); color: var(--hm-primary-press); border-radius: var(--hm-r-sm); height: 24px; min-width: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer; font: inherit; font-size: 12px; padding: 0 6px; }
 .wg-tools button:disabled { opacity: .35; cursor: default; }
 .wg-tools .hide { color: var(--hm-fault-ink); border-color: rgba(220, 43, 43, .3); }
 

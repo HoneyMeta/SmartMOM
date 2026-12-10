@@ -162,7 +162,7 @@ h4 { margin: 0 0 8px; font-size: var(--hm-fs-sm); }
 .pl { width: 100px; color: var(--hm-text-2); } .pl code { margin-left: 4px; font-size: 11px; color: var(--hm-text-3); }
 .runb { margin-top: 10px; display: flex; gap: 8px; }
 .plan { margin: 0; padding-left: 20px; font-size: var(--hm-fs-sm); line-height: 1.9; } .plan .args { color: var(--hm-text-3); font-family: monospace; font-size: 12px; word-break: break-all; }
-.broken { color: var(--hm-fault-ink); background: var(--hm-fault-bg, #fdecec); padding: 6px 10px; border-radius: var(--hm-r-sm); margin-bottom: 8px; display: flex; gap: 6px; align-items: center; }
+.broken { color: var(--hm-fault-ink); background: var(--hm-fault-soft); padding: 6px 10px; border-radius: var(--hm-r-sm); margin-bottom: 8px; display: flex; gap: 6px; align-items: center; }
 .narr { padding: 8px 10px; border-left: 3px solid var(--hm-ai, #6d5ae6); background: var(--hm-surface-2); margin-bottom: 10px; line-height: 1.7; font-size: var(--hm-fs-sm); }
 .q { font-size: var(--hm-fs-sm); margin-bottom: 6px; }
 .steps { margin-top: 10px; font-size: var(--hm-fs-sm); } .st { padding: 4px 0; border-bottom: 1px dashed var(--hm-border); }

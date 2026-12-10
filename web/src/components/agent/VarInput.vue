@@ -63,13 +63,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', outside));
 
 <style scoped>
 .vi { position: relative; width: 100%; }
-.vbtn { cursor: pointer; font-family: Consolas, monospace; font-size: 11px; color: #a8730f; background: #fbf4e6; border-radius: 4px; padding: 0 4px; line-height: 18px; user-select: none; }
+.vbtn { cursor: pointer; font-family: Consolas, monospace; font-size: 11px; color: var(--hm-amber-ink); background: var(--hm-amber-soft); border-radius: 4px; padding: 0 4px; line-height: 18px; user-select: none; }
 .vbtn.abs { position: absolute; right: 6px; top: 4px; z-index: 2; }
 .vi:has(.vbtn.abs) :deep(textarea) { padding-right: 34px; }
 .mono :deep(textarea), .mono :deep(input) { font-family: Consolas, monospace; font-size: 12px; }
-.pick { position: absolute; z-index: 3000; left: 0; right: 0; top: 100%; margin-top: 3px; background: #fff; border: 1px solid #dfe4e8; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); padding: 6px; }
+.pick { position: absolute; z-index: 3000; left: 0; right: 0; top: 100%; margin-top: 3px; background: var(--hm-surface); border: 1px solid var(--hm-border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .14); padding: 6px; }
 .lst { max-height: 260px; overflow: auto; margin-top: 4px; }
-.g { font-size: 11.5px; color: #8a5a07; padding: 4px 4px 2px; font-weight: 600; }
+.g { font-size: 11.5px; color: var(--hm-amber-ink); padding: 4px 4px 2px; font-weight: 600; }
 .it { display: flex; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 5px; cursor: pointer; font-size: 12px; }
-.it:hover { background: #fbf4e6; } .it code { font-size: 11.5px; color: #22578a; } .it span { color: #6b7680; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it:hover { background: var(--hm-amber-soft); } .it code { font-size: 11.5px; color: var(--hm-setup-ink); } .it span { color: var(--hm-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

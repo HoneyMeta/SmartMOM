@@ -92,12 +92,12 @@ a { color: var(--hm-primary); text-decoration: none; } a:hover { text-decoration
 .st-offline { background: var(--hm-offline-soft); color: var(--hm-offline-ink); }
 
 /* ---------------- Data tables (Element Plus tables made "dense and precise") ---------------- */
-.el-table { --el-table-header-bg-color: var(--hm-surface-2); --el-table-row-hover-bg-color: #f2f6fc; --el-table-current-row-bg-color: var(--hm-primary-soft);
-  --el-table-border-color: var(--hm-border); --el-table-header-text-color: var(--hm-text-2); font-size: var(--hm-fs-sm); }
+.el-table { --el-table-bg-color: var(--hm-surface); --el-table-tr-bg-color: var(--hm-surface); --el-table-header-bg-color: var(--hm-surface-2); --el-table-row-hover-bg-color: var(--hm-row-hover); --el-table-current-row-bg-color: var(--hm-primary-soft);
+  --el-table-border-color: var(--hm-border); --el-table-header-text-color: var(--hm-text-2); --el-table-text-color: var(--hm-text); font-size: var(--hm-fs-sm); }
 .el-table .cell { white-space: nowrap; }
 .el-table th.el-table__cell { font-weight: var(--hm-fw-semibold); font-size: var(--hm-fs-xs); letter-spacing: .02em; }
 .el-table .el-table__cell { padding: 6px 0; }
-.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell { background: #fafbfd; }
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell { background: var(--hm-row-stripe); }
 .el-table td .mono, .el-table td.is-num { font-variant-numeric: tabular-nums; }
 
 /* Native data tables (HmDataTable and hand-written tables use .hm-table) */
@@ -105,9 +105,11 @@ a { color: var(--hm-primary); text-decoration: none; } a:hover { text-decoration
 .hm-table thead th { position: sticky; top: 0; z-index: 1; background: var(--hm-surface-2); color: var(--hm-text-2); font-weight: var(--hm-fw-semibold); font-size: var(--hm-fs-xs);
   text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--hm-border); white-space: nowrap; user-select: none; }
 .hm-table thead th.sortable { cursor: pointer; } .hm-table thead th.sortable:hover { color: var(--hm-text); }
-.hm-table td { padding: 6px 10px; border-bottom: 1px solid #edf1f6; white-space: nowrap; color: var(--hm-text); }
+.hm-table td { padding: 6px 10px; border-bottom: 1px solid var(--hm-hairline); white-space: nowrap; color: var(--hm-text); }
+/* Long text (descriptions, lists of names) wraps instead of pushing the page sideways */
+.hm-table td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 8em; }
 .hm-table td.num, .hm-table th.num { text-align: right; font-family: var(--hm-font-num); font-variant-numeric: tabular-nums; }
-.hm-table tbody tr:hover td { background: #f4f8fd; }
+.hm-table tbody tr:hover td { background: var(--hm-row-hover); }
 .hm-table tbody tr.clickable { cursor: pointer; }
 
 /* ---------------- Element Plus tweaks ---------------- */
@@ -147,3 +149,25 @@ body.ai-ctrl [data-ai-key]:hover, body.ai-ctrl [data-ai-rows] .el-table__row:hov
 
 /* Popups must cover the shell and the AI panel */
 .assist-pop { z-index: 3100 !important; }
+
+/* Dark mode: link/text/plain primary buttons keep AA contrast; light poppers and flow controls follow the theme */
+html[data-theme='dark'] .el-button--primary.is-link,
+html[data-theme='dark'] .el-button--primary.is-text,
+html[data-theme='dark'] .el-button--primary.is-plain { --el-button-text-color: var(--hm-primary); --el-button-hover-text-color: var(--hm-primary-press); }
+html.dark .el-popper.is-light { background: var(--hm-surface); border-color: var(--hm-border); color: var(--hm-text); }
+html.dark .el-popper.is-light .el-popper__arrow::before { background: var(--hm-surface); border-color: var(--hm-border); }
+html.dark .vue-flow__controls { background: var(--hm-surface); border: 1px solid var(--hm-border); box-shadow: var(--hm-e2); }
+html.dark .vue-flow__controls-button { background: var(--hm-surface); border-bottom-color: var(--hm-border); fill: var(--hm-text-2); color: var(--hm-text-2); }
+html.dark .vue-flow__controls-button:hover { background: var(--hm-surface-3); fill: var(--hm-text); color: var(--hm-text); }
+html.dark .vue-flow__minimap { background: var(--hm-surface-2); border: 1px solid var(--hm-border); }
+
+/* Dark mode: link/text/plain primary buttons keep AA contrast; light poppers and flow controls follow the theme */
+html[data-theme='dark'] .el-button--primary.is-link,
+html[data-theme='dark'] .el-button--primary.is-text,
+html[data-theme='dark'] .el-button--primary.is-plain { --el-button-text-color: var(--hm-primary); --el-button-hover-text-color: var(--hm-primary-press); }
+html.dark .el-popper.is-light { background: var(--hm-surface); border-color: var(--hm-border); color: var(--hm-text); }
+html.dark .el-popper.is-light .el-popper__arrow::before { background: var(--hm-surface); border-color: var(--hm-border); }
+html.dark .vue-flow__controls { background: var(--hm-surface); border: 1px solid var(--hm-border); box-shadow: var(--hm-e2); }
+html.dark .vue-flow__controls-button { background: var(--hm-surface); border-bottom-color: var(--hm-border); fill: var(--hm-text-2); color: var(--hm-text-2); }
+html.dark .vue-flow__controls-button:hover { background: var(--hm-surface-3); fill: var(--hm-text); color: var(--hm-text); }
+html.dark .vue-flow__minimap { background: var(--hm-surface-2); border: 1px solid var(--hm-border); }

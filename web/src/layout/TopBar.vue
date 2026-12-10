@@ -50,6 +50,13 @@
         </div>
       </el-popover>
       <LangSwitch v-if="!mobile" compact />
+      <el-tooltip :content="$t('theme.darkMode')" placement="bottom">
+        <span class="dm" data-test="dark-mode">
+          <span class="dm-t" @click="toggleDark()">{{ $t('theme.darkMode') }}</span>
+          <el-switch :model-value="themeState.dark" size="small" :active-action-icon="Moon" :inactive-action-icon="Sunny"
+            :aria-label="$t('theme.darkMode')" data-test="dark-mode-switch" @change="(v: any) => toggleDark(Boolean(v))" />
+        </span>
+      </el-tooltip>
       <button class="ai-btn" :class="{ on: aiState.dockOpen, off: !aiOn() }" :aria-pressed="aiState.dockOpen" data-test="ai-toggle"
         :title="aiState.dockOpen ? $t('topBar.collapseAiPanel') : $t('aiDock.openAiPanel')" @click="openAiDock(!aiState.dockOpen)">
         <span>AI</span><em v-if="aiState.items.length" class="hm-num">{{ aiState.items.length }}</em>
@@ -80,7 +87,9 @@ import { useRouter } from 'vue-router';
 import { aiOn, aiState, openAiDock, setHoverBarEnabled, toast } from '../ai';
 import { get, post, session } from '../api';
 import { refreshShell, shell } from './shell';
+import { Moon, Sunny } from '@element-plus/icons-vue';
 import LangSwitch from '../components/LangSwitch.vue';
+import { themeState, toggleDark } from '../design/theme';                // light / dark switch (one dark palette)
 
 defineProps<{ navCollapsed: boolean; mobile: boolean; navDrawer: boolean }>();
 defineEmits<{ palette: []; burger: [] }>();
@@ -124,7 +133,7 @@ async function onCmd(c: string) {
 
 .cmd { flex: 1 1 auto; max-width: 560px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-md);
   background: var(--hm-surface-2); cursor: text; font: inherit; color: var(--hm-text-3); transition: border-color var(--hm-dur-1), box-shadow var(--hm-dur-1), background var(--hm-dur-1); min-width: 0; }
-.cmd:hover { border-color: var(--hm-border-strong); background: #fff; }
+.cmd:hover { border-color: var(--hm-border-strong); background: var(--hm-surface); }
 .cmd:focus-visible { border-color: var(--hm-primary); box-shadow: var(--hm-focus); }
 .ci { font-size: 15px; } .ph { flex: 1; text-align: left; font-size: var(--hm-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); color: var(--hm-text-2); white-space: nowrap; }
@@ -158,8 +167,14 @@ kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); color: var(-
 .uh { display: flex; flex-direction: column; padding: 8px 16px 6px; font-size: 12px; color: var(--hm-text-3); gap: 1px; } .uh b { font-size: 13.5px; color: var(--hm-text); } .uh .co { font-size: 11px; }
 .user-language { padding: 0 12px 6px; }
 .nt { max-height: 420px; overflow: auto; } .nth { display: flex; align-items: center; padding: 0 2px 6px; border-bottom: 1px solid var(--hm-border); }
-.nti { padding: 6px 4px; border-bottom: 1px solid #f2f4f7; font-size: 13px; } .nti.unread b { color: var(--hm-primary-press); } .nti:hover { background: var(--hm-surface-2); }
+.nti { padding: 6px 4px; border-bottom: 1px solid var(--hm-hairline); font-size: 13px; } .nti.unread b { color: var(--hm-primary-press); } .nti:hover { background: var(--hm-surface-2); }
+.dm { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px; font-size: var(--hm-fs-xs); color: var(--hm-text-2); white-space: nowrap; }
+.dm-t { cursor: pointer; user-select: none; }
+.dm-t:hover { color: var(--hm-text); }
 
+/* below 1600px: the switch alone (label in the tooltip), and the clock's date gives back the switch's room, so the search box
+   keeps the width it had before the switch */
+@media (max-width: 1599px) { .dm-t, .clock .d { display: none; } .dm { padding: 0; } }
 @media (max-width: 1279px) { .apl, .un, .cl, .clock .d { display: none; } }
 @media (max-width: 1023px) {
   .cmd .ph, kbd { display: none; }

@@ -5351,5 +5351,8 @@
   "viewData": "看数据",
   "warning": "注意",
   "whenFirstDetected": "首次发现时"
+ },
+ "theme": {
+  "darkMode": "暗色模式"
  }
 }

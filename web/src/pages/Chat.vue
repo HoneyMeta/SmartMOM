@@ -64,10 +64,10 @@ const scroll = () => nextTick(() => box.value && (box.value.scrollTop = box.valu
 
 <style scoped>
 .chat { display: flex; flex-direction: column; height: calc(100vh - 52px); } .msgs { flex: 1; overflow: auto; margin-bottom: 10px; }
-.msg { display: flex; margin: 8px 0; } .msg.user { justify-content: flex-end; } .bubble { max-width: min(760px, 90%); padding: 10px 14px; border-radius: 12px; background: #f3f5f7; }
+.msg { display: flex; margin: 8px 0; } .msg.user { justify-content: flex-end; } .bubble { max-width: min(760px, 90%); padding: 10px 14px; border-radius: 12px; background: var(--hm-surface-2); }
 .msg.user .bubble { background: #d99a16; color: #fff; } .input { display: flex; gap: 8px; } .hints .el-button { margin: 4px; }
-pre { white-space: pre-wrap; background: #fff; padding: 6px; border-radius: 6px; }
+pre { white-space: pre-wrap; background: var(--hm-surface); padding: 6px; border-radius: 6px; }
 .mdx { line-height: 1.7; font-size: 13.5px; } .mdx :deep(p) { margin: 4px 0; } .mdx :deep(ul), .mdx :deep(ol) { margin: 4px 0; padding-left: 20px; }
-.mdx :deep(.mdt) { border-collapse: collapse; margin: 6px 0; background: #fff; } .mdx :deep(.mdt th), .mdx :deep(.mdt td) { border: 1px solid #dde2e6; padding: 3px 8px; font-size: 12.5px; }
-.mdx :deep(.mdt th) { background: #f6f2e6; } .mdx :deep(code) { background: #fff; padding: 0 4px; border-radius: 4px; } .mdx :deep(h3), .mdx :deep(h4) { margin: 8px 0 4px; }
+.mdx :deep(.mdt) { border-collapse: collapse; margin: 6px 0; background: var(--hm-surface); } .mdx :deep(.mdt th), .mdx :deep(.mdt td) { border: 1px solid var(--hm-border); padding: 3px 8px; font-size: 12.5px; }
+.mdx :deep(.mdt th) { background: var(--hm-amber-soft); } .mdx :deep(code) { background: var(--hm-surface); padding: 0 4px; border-radius: 4px; } .mdx :deep(h3), .mdx :deep(h4) { margin: 8px 0 4px; }
 </style>

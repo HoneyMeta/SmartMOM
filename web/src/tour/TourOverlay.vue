@@ -144,7 +144,7 @@ function exit() {
 h4 { margin: var(--hm-sp-2) 0 6px; font-size: var(--hm-fs-lg); font-weight: 600; color: var(--hm-text); }
 .vt-do { line-height: 1.75; color: var(--hm-text-2); margin: 0; }
 .vt-do :deep(b) { color: var(--hm-text); }
-.vt-do :deep(kbd), .vt-why :deep(kbd) { font-family: var(--hm-font-mono); font-size: .86em; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; color: var(--hm-text-2); }
+.vt-do :deep(kbd), .vt-why :deep(kbd) { font-family: var(--hm-font-mono); font-size: .86em; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--hm-surface); color: var(--hm-text-2); }
 .vt-why { margin-top: 8px; background: var(--hm-surface-2); border: 1px solid var(--hm-border); border-radius: var(--hm-r-md); padding: 5px 9px; line-height: 1.7; color: var(--hm-text-2); font-size: var(--hm-fs-xs); }
 .vt-why summary { cursor: pointer; color: var(--hm-primary); }
 .vt-ok { margin-top: 8px; color: var(--hm-run-ink); font-weight: 600; }
@@ -158,7 +158,7 @@ h4 { margin: var(--hm-sp-2) 0 6px; font-size: var(--hm-fs-lg); font-weight: 600;
 .vt-b.pri:hover:not(:disabled) { background: var(--hm-primary-hover); }
 .vt-b.q { border-color: transparent; color: var(--hm-text-3); padding: 0 6px; }
 .vt-pill { position: fixed; left: 16px; bottom: calc(var(--hm-status-h) + 12px); pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; border: 1px solid transparent;
-  background: linear-gradient(#fff, #fff) padding-box, var(--hm-ai-grad) border-box; color: var(--hm-primary-press); border-radius: var(--hm-r-pill); padding: 6px 14px; cursor: pointer;
+  background: linear-gradient(var(--hm-surface), var(--hm-surface)) padding-box, var(--hm-ai-grad) border-box; color: var(--hm-primary-press); border-radius: var(--hm-r-pill); padding: 6px 14px; cursor: pointer;
   box-shadow: var(--hm-e2); font: inherit; font-size: var(--hm-fs-xs); max-width: 60vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vt-pill .sp { width: 8px; height: 8px; border-radius: 2px; transform: rotate(45deg); background: var(--hm-ai-grad); flex: none; }
 .grow { flex: 1; }

@@ -113,14 +113,14 @@ const Field = defineComponent({
 
 <style scoped>
 .nc { font-size: 13px; }
-.row2 { display: flex; gap: 6px; align-items: center; } .nid { font-size: 11.5px; color: #6b7680; background: #f3f5f7; border-radius: 4px; padding: 2px 6px; flex: none; }
-.desc { color: #6b7680; font-size: 12px; margin: 6px 0 10px; line-height: 1.5; }
-.f { margin-bottom: 10px; } .f > label { display: block; font-size: 12.5px; color: #3a434c; margin-bottom: 3px; font-weight: 500; } .req { color: #c83a3a; font-style: normal; margin-left: 2px; }
-.help { font-size: 11.5px; color: #8b959e; margin-top: 2px; }
+.row2 { display: flex; gap: 6px; align-items: center; } .nid { font-size: 11.5px; color: var(--hm-text-3); background: var(--hm-surface-2); border-radius: 4px; padding: 2px 6px; flex: none; }
+.desc { color: var(--hm-text-3); font-size: 12px; margin: 6px 0 10px; line-height: 1.5; }
+.f { margin-bottom: 10px; } .f > label { display: block; font-size: 12.5px; color: var(--hm-text-2); margin-bottom: 3px; font-weight: 500; } .req { color: var(--hm-fault-ink); font-style: normal; margin-left: 2px; }
+.help { font-size: 11.5px; color: var(--hm-text-3); margin-top: 2px; }
 .adv { margin-top: 6px; } .adv :deep(.el-collapse-item__header) { font-size: 12.5px; height: 34px; }
 :deep(.lst) { display: flex; flex-direction: column; gap: 6px; }
 :deep(.kv) { display: flex; gap: 4px; align-items: center; }
-:deep(.fld) { border: 1px dashed #dfe4e8; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+:deep(.fld) { border: 1px dashed var(--hm-border); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
 :deep(.cond) { display: flex; gap: 4px; align-items: center; padding-left: 8px; }
-:deep(.cid) { font-size: 11px; color: #8a5a07; background: #fbf4e6; border-radius: 4px; padding: 1px 4px; flex: none; }
+:deep(.cid) { font-size: 11px; color: var(--hm-amber-ink); background: var(--hm-amber-soft); border-radius: 4px; padding: 1px 4px; flex: none; }
 </style>

@@ -98,7 +98,7 @@ onUnmounted(() => { stopShellPolling(); document.removeEventListener('keydown', 
   grid-template-columns: var(--nav-col) minmax(0, 1fr) var(--dock-col);
   transition: grid-template-columns var(--hm-dur-3) var(--hm-ease); background: var(--hm-canvas); }
 :global(body.hm-resizing) .hm-shell { transition: none; }
-.skip { position: absolute; left: -999px; top: 4px; z-index: 5000; background: #fff; padding: 6px 10px; border-radius: 6px; }
+.skip { position: absolute; left: -999px; top: 4px; z-index: 5000; background: var(--hm-surface); padding: 6px 10px; border-radius: 6px; }
 .skip:focus { left: 8px; }
 .nav-cell { grid-area: nav; min-height: 0; overflow: hidden; position: relative; z-index: calc(var(--hm-z-shell) - 1); }
 .hm-main { grid-area: main; min-width: 0; min-height: 0; overflow: auto; position: relative; outline: none; }
