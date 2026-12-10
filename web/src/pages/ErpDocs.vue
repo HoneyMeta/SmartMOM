@@ -81,7 +81,7 @@
           <el-tab-pane v-for="t in relTabs" :key="t.key" :label="$t('common.n01', [t.label, t.rows.length])" :name="t.key">
             <el-table :data="t.rows" size="small" max-height="260">
               <el-table-column v-for="c in t.cols" :key="c[0]" :label="c[1]" :min-width="c[2] || 110">
-                <template #default="{ row }"><span>{{ typeof row[c[0]] === 'object' && row[c[0]] !== null ? JSON.stringify(row[c[0]]) : (row[c[0]] ?? '—') }}</span></template>
+                <template #default="{ row }"><span>{{ relCell(t.key, c[0], row) }}</span></template>
               </el-table-column>
             </el-table>
           </el-tab-pane>
@@ -281,6 +281,15 @@ const REL: Record<string, [string, string, string[][]]> = {
   reqs: ['reqs', $t('erpDocs.requisition'), [['code', $t('erpDocs.requisitionNo'), '150'], ['qty', $t('common.quantity')], ['need_date', $t('common.requiredDate')], ['status', $t('common.status')]]],
   inspections: ['inspections', $t('erpDocs.incomingInspection'), [['code', $t('erpDocs.inspectionNo'), '150'], ['lot', $t('common.lot'), '140'], ['result', $t('common.conclusion')], ['qty_sample', $t('erpDocs.sample')], ['qty_ng', $t('common.ng')], ['remark', $t('common.description'), '240']]],
 };
+// Related documents: their entity, so status / kind / result codes show their names (a sales order's returns are sales returns, a purchase order's supplier returns)
+const REL_ENT: Record<string, string> = { schedules: 'so_schedule', changes: 'so_change', deliveries: 'delivery_order', work_orders: 'work_order', receipts: 'purchase_receipt',
+  reqs: 'purchase_req', inspections: 'insp_record' };
+const relEnt = (k: string) => (k === 'returns' ? (['purchase_order', 'purchase_receipt'].includes(kind.value) ? 'supplier_return' : 'sales_return') : REL_ENT[k]);
+function relCell(k: string, col: string, r: any) {
+  const v = r[col];
+  if (v !== null && typeof v === 'object') return JSON.stringify(v);
+  return field(relEnt(k), col)?.t === 'enum' ? enumLabel(relEnt(k), col, v) : (v ?? '—');
+}
 const relTabs = computed(() => Object.entries(related.value || {}).filter(([k, v]) => REL[k] && Array.isArray(v)).map(([k, v]) => ({ key: k, label: REL[k][1], cols: REL[k][2], rows: v as any[] })));
 
 watch(kind, () => { q.value = ''; status.value = ''; partner.value = null; drawer.value = false; load(1); });
