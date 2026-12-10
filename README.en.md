@@ -2,70 +2,173 @@
 
 <img src="docs/images/banner-en.gif" alt="SmartMOM: open-source MOM / MES for discrete manufacturing" width="100%" />
 
-<h3>Open-source MOM / MES for discrete manufacturing</h3>
+<h3>Open-source smart MOM / MES for discrete manufacturing</h3>
 
-<p>Python + Vue 3 · SQLite or PostgreSQL · self-hosted · AGPL-3.0</p>
+<p>
+  <a href="https://www.honeymeta.com/smartmom/trial/">Online trial</a> ·
+  <a href="#making-production-more-transparent-and-efficient">Why SmartMOM</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="docs/getting-started.md">Docs</a> ·
+  <a href="https://github.com/HoneyMeta/SimFactory">SimFactory</a>
+</p>
 
-[![Stars](https://img.shields.io/github/stars/HoneyMeta/SmartMOM?style=flat-square&logo=github&color=yellow)](https://github.com/HoneyMeta/SmartMOM/stargazers)
-[![Release](https://img.shields.io/github/v/release/HoneyMeta/SmartMOM?style=flat-square&color=blue)](https://github.com/HoneyMeta/SmartMOM/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/HoneyMeta/SmartMOM/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/HoneyMeta/SmartMOM/actions/workflows/ci.yml)
-[![Docker](https://img.shields.io/badge/image-ghcr.io%2Fhoneymeta%2Fsmartmom-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/HoneyMeta/SmartMOM/pkgs/container/smartmom)
-[![Python](https://img.shields.io/badge/python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](requirements.txt)
-[![Vue](https://img.shields.io/badge/vue-3-42B883?style=flat-square&logo=vuedotjs&logoColor=white)](web/package.json)
-[![License](https://img.shields.io/github/license/HoneyMeta/SmartMOM?style=flat-square)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/HoneyMeta/SmartMOM?style=flat-square)](https://github.com/HoneyMeta/SmartMOM/commits)
+<p>
+  <a href="https://github.com/HoneyMeta/SmartMOM/stargazers"><img src="https://img.shields.io/github/stars/HoneyMeta/SmartMOM?style=flat-square&logo=github&color=yellow" alt="Stars" /></a>
+  <a href="https://github.com/HoneyMeta/SmartMOM/releases"><img src="https://img.shields.io/github/v/release/HoneyMeta/SmartMOM?style=flat-square&color=blue" alt="Release" /></a>
+  <a href="https://github.com/HoneyMeta/SmartMOM/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HoneyMeta/SmartMOM/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+  <a href="https://github.com/HoneyMeta/SmartMOM/pkgs/container/smartmom"><img src="https://img.shields.io/badge/image-ghcr.io%2Fhoneymeta%2Fsmartmom-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/HoneyMeta/SmartMOM?style=flat-square" alt="License" /></a>
+</p>
 
-[简体中文](README.md) · **English**
-
-[Online demo](https://www.honeymeta.com/smartmom/trial/) · [Quick start](#quick-start) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Docs](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory)
+<p>
+  <a href="README.md"><img src="https://img.shields.io/badge/简体中文-d9d9d9?style=flat-square" alt="简体中文" /></a>
+  <a href="README.en.md"><img src="https://img.shields.io/badge/English-155EEF?style=flat-square" alt="English" /></a>
+</p>
 
 <a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/Commercial%20edition-trial%20%C2%B7%20quote%20%C2%B7%20contact-D9822B?style=for-the-badge" alt="Commercial edition: online trial, quote and contact (site in Chinese)" /></a>
 
 </div>
 
-> **Latest release: [v1.2.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.2.0)** (2026-12-08): works with the
-> simulation resets of SimFactory 5.3. When SimFactory goes "Back to now" or is reset, the data clock follows the new
-> simulation time at once, and equipment states and alarms still open from the previous run are closed at its last
-> time. Data replayed from the disk spool after a database outage goes into history only and no longer triggers
-> agents. OEE shows "—" with the reason when the ideal cycle time or the output is missing, instead of a guessed value.
-> The `honeymom` alias package (deprecated since 1.0.0) is gone; use `python -m smartmom`.
-> See [CHANGELOG.md](CHANGELOG.md).
->
-> SmartMOM (Chinese name 蜂元智能 MOM) was formerly HoneyMOM; only the name changed.
+**SmartMOM** (Chinese name 蜂元智能 MOM) is an open-source MOM / MES for discrete manufacturers, covering foundry,
+machining, injection molding, assembly and other shop-floor scenarios. We work on bringing AI into every corner of
+daily production, and give plants one production management platform for going digital.
 
-SmartMOM is an open-source MOM / MES for discrete manufacturing plants, built first for foundries, machine shops and
-plants that do both. The backend is Python (FastAPI, SQLAlchemy) on SQLite or PostgreSQL, the web UI is Vue 3, and it
-runs on the plant's own servers.
+SmartMOM runs on the plant's own servers, so the data stays with you. Whether you want to start with a free
+open-source shop-floor system or are evaluating the commercial edition's industry solutions, a few minutes of reading
+below will show you what it can do for you.
 
 <p align="center">
   <img src="docs/images/architecture-en.webp" alt="SmartMOM architecture" width="100%" />
 </p>
 
-## Highlights
+---
 
-- Covers the four ISA-95 Level 3 areas (production, quality, maintenance and inventory operations) and includes an
-  ERP for sales, purchasing, MRP and costing. A plant that already has an ERP runs SmartMOM in external-ERP mode and
-  connects the two over REST, signed webhooks and a staging database.
-- Collects machine data itself over MQTT (unified namespace), Sparkplug B, OPC UA and Modbus TCP, plus HTTP push and
-  SQL staging tables. OEE is computed from machine states and part events; nobody types it in.
-- Goes into detail where foundries and machine shops need it: heat records, least-cost charge optimization, NC program
-  approval and release, tool life. A defect that only shows up in machining can be traced back to the heat, the ladle
-  and the pouring temperature.
-- Comes with a recorded 24-hour day of a demo foundry. After `docker compose up` the replayer plays it back over MQTT,
-  OPC UA and Modbus, so you can try everything without a plant. Add `--profile factory` to swap the recording for
-  [SimFactory](https://github.com/HoneyMeta/SimFactory), a live simulation where you can change the speed and inject
-  faults.
-- The AI assistant answers from read-only queries within the user's permissions and data scope, and any write is
-  drafted first and executed only after the user confirms. Agent flows can include human approval steps, and external
-  AI tools query plant data through an MCP endpoint. Any OpenAI-compatible model works, self-hosted ones included.
+## Making production more transparent and efficient
+
+Plants that go digital usually worry about two things: a system so heavy that nobody really uses it, or departments
+that each keep their own spreadsheets, so the books never match the shop floor.
+
+**Core + industry packs + AI customization: from shared processes down to each plant's own needs**
+
+The core system covers the processes every discrete manufacturer shares, from orders, planning, scheduling and
+production reporting to quality, equipment, inventory and costing, and works as soon as it is deployed. Industry
+packs sit on top of the core and add the operations, equipment types, defect codes, inspection templates and reports
+of a specific industry: the open-source edition includes four industry templates (foundry, machining, injection
+molding and assembly), and the commercial edition adds industry packs and extension kits such as die casting,
+automotive parts (IATF 16949) and electronics SMT. Needs that neither the core nor the industry packs cover can be
+handed to AI in plain language in the commercial edition: AI builds the customization inside the system, it is tested
+in a sandbox and then released, so even the most specific shop-floor scenarios are covered.
+
+<p align="center">
+  <img src="docs/images/coverage-layers-en.webp" alt="Three layers: core, industry packs, AI customization" width="88%" />
+</p>
+
+**Thousands of pages, without page-by-page training: hand everyday operations to AI**
+
+Systems of this kind typically have thousands of pages and thousands of business scenarios. They are complex to
+operate, and training and implementation often cost as much as the software itself. SmartMOM cuts this cost in two
+ways. First, functions are clearly organized: the menu follows the operations areas (production, quality,
+maintenance, inventory and so on), and each role only sees the functions it has permission for, so people get going
+quickly. Second, everyday operations can be handed to AI: ask for the data you need and AI retrieves it within your
+permissions and explains it; repair orders, nonconformance reports, andon calls and schedule changes are drafted by
+AI and carried out after the responsible person confirms; and a metric you want watched becomes an automatic alert
+with one sentence. Implementation and support teams no longer have to walk users through every page, and training
+and maintenance costs drop sharply.
+
+<p align="center">
+  <img src="docs/images/ai-task-en.gif" alt="Recorded: one sentence to the AI assistant, AI drafts a repair order, a person approves it" width="88%" />
+</p>
+
+SmartMOM connects the core of a plant's daily operations into one line:
+
+* **Orders and schedules based on facts, not guesswork**: from sales orders, purchasing and MRP shortage
+  calculation to finite-capacity scheduling and dispatching. Material shortages, machine downtime, missing molds and
+  operator skill gaps are flagged in advance, so you know where you stand before work starts.
+* **A live view of production progress and equipment efficiency**: data is collected straight from machines and
+  shop-floor equipment. Which machine is running and which one has stopped on an alarm shows at a glance on the
+  2D/3D plant map and the live shop-floor dashboard. OEE is calculated from real machine states and output, not
+  estimated by a clerk or typed into forms.
+* **Disciplined production reporting and end-to-end quality traceability**: workers report from a PC, a workstation
+  screen or by scanning with a phone. The system blocks duplicate reports, over-reporting, skipped operations and work
+  without first-article release, and held lots cannot be reported at all. Incoming, in-process, first-article and
+  final inspections, nonconformance rework and 8D reports are all on record, so when a customer complains you can
+  quickly lock down the affected lots still in stock.
+* **Production, inventory and cost in one system**: receipts and issues, stocktaking, kitting, AGV transport and
+  work orders are linked. Month-end no longer means the whole plant staying late to reconcile: actual work-order
+  cost, standard cost variances and accounting vouchers are calculated and exported automatically.
+
+
+## What we do differently
+
+### 1. A shared core, with industry packs and AI customization added as needed
+Many MES products either stop at generic dispatching and reporting or are built for a single industry, and struggle
+as soon as they meet a different kind of shop floor. SmartMOM is built in layers: the core covers the production
+management every industry shares, industry packs build the key processes of a specific industry into the system, and
+AI customization fills in whatever is left. Foundries, machine shops, injection molding, assembly, die casting,
+automotive parts and electronics plants can all be run on the same system.
+
+Take foundry and machining as an example. On the foundry side, SmartMOM records each heat's chemistry, temperature,
+power use and nodularization, and calculates the least-cost charge by linear programming. On the machining side, it
+handles NC program approval and release and the tool register with tool life, and estimates tool wear from spindle
+load. When a part only shows its defect in machining, SmartMOM traces it through the part's serial number back to the
+heat, ladle, pouring temperature, residual magnesium and sand parameters in the foundry, and uses a chi-square test to
+point out the most suspicious parameters. Cross-department quality problems take far less time to investigate and
+discuss.
+
+Needs that the industry packs don't cover can be handed to AI in the commercial edition: describe the requirement in
+plain language, AI works out a development plan, builds the function and tests it in a sandbox, and it is released
+once it checks out. The "SMT feeder loading error-proofing" kit in the commercial trial is an example built this way.
+
+### 2. A built-in ERP that also works with your existing systems
+Smaller plants without an ERP can use the built-in sales, purchasing, MRP, costing and receivables and payables, and
+run the whole plant on one system. If the plant already runs a mature ERP, switch SmartMOM to external-ERP mode and
+synchronize business data with it through standard interfaces, without disturbing existing finance and business
+processes.
+
+### 3. AI that is useful and stays within limits
+We didn't just put a chat box in a corner of the screen. AI is built into day-to-day management: every page has an
+assistant that knows the business and can query shop-floor data within the user's role permissions; the system writes
+production daily reports with analysis, watches for quality and delivery exceptions around the clock, and lets you
+build industrial agents in a visual flow editor.
+
+The safety rules are strict. AI queries stay within the user's own permissions. Anything that opens a repair order,
+raises a nonconformance, triggers an andon or changes the schedule is only drafted by AI and is carried out after a
+person confirms it, and key flows can add human approval steps. The model can be a cloud service or one hosted in
+your own plant. AI is off by default; turn it on when you want it.
+
+### 4. Try the complete production flow without real equipment
+The hardest part of choosing a system is having only a sales pitch to go on. You can
+[request an online trial](https://www.honeymeta.com/smartmom/trial/) (page in Chinese) of the commercial edition,
+which includes more industry packs such as die casting, automotive parts and SMT. Running the open-source edition on
+your own computer is just as easy: the repository comes with a full 24-hour recording of a demo foundry and can also
+connect to a live plant simulation that injects stops and faults, so you can watch the whole shop-floor flow without
+connecting a single real machine.
+
+---
+
+## Screenshots
+
+The screenshots show the demo plant **Northfield Castings**:
+
+| | |
+|---|---|
+| ![Home: production cockpit with live plant map](docs/images/home.webp) | ![Scheduling and dispatch](docs/images/scheduling.webp) |
+| **Production cockpit**: KPIs for the four operations areas, live plant map, alerts | **Finite-capacity scheduling**: by priority and due date, with constraint conflicts marked |
+| ![Live equipment monitor](docs/images/equipment-monitor.webp) | ![OEE by machine](docs/images/oee.webp) |
+| **Live equipment monitor**: state and live parameters of every machine | **OEE by machine**: calculated from machine states and part events |
+| ![Quality overview](docs/images/quality.webp) | ![Connectivity: delivery package import](docs/images/connectivity.webp) |
+| **Quality overview**: defect Pareto and nonconformance disposition | **Connectivity center**: import a delivery package, check tags one by one |
+
+---
 
 ## Quick start
 
-> Want to look around first? [Request an online trial](https://www.honeymeta.com/smartmom/trial/) (page in Chinese); we open a trial account after review. The online demo runs the commercial edition, which has more industry packs than this repository (die casting, automotive parts, SMT); the plant data is fictional.
+### Docker demo
 
-### Docker (demo)
-
-Requires Docker with Compose v2.
+Requires Docker with Compose v2. The repository includes a 24-hour recording of the demo foundry; these commands run
+everything locally:
 
 ```bash
 git clone https://github.com/HoneyMeta/SmartMOM.git
@@ -73,270 +176,168 @@ cd SmartMOM
 docker compose up
 ```
 
-The first run builds the image, which takes a few minutes. Then open http://localhost:8900 and log in as `admin` with
-password `honey123`. Other demo accounts: `manager`, `planner`, `leader`, `operator`, `qc`, `maint`, `wh`, `engineer`
-(same password). The cockpit, plant map and OEE fill within about a minute as the replayer sends data.
+This starts three containers: `mom` (SmartMOM and the web UI), `db` (PostgreSQL 17) and `replayer` (plays back the
+recording). The first build takes a few minutes; about a minute after start-up the cockpit, plant map and OEE fill
+with data.
 
-`docker compose up` starts three containers: `mom` (SmartMOM and the web UI), `db` (PostgreSQL 17) and `replayer`.
+- **URL**: `http://localhost:8900`
+- **Administrator**: `admin` / `honey123`
+- **Other demo accounts**: `manager`, `planner`, `leader`, `operator`, `qc`, `maint`, `wh`, `engineer` (same password)
+- **Demo data language**: English by default. For Chinese demo data, put `MOM_DEMO_LANG=zh` in `.env` before the
+  first start; the language is fixed when the database is first created (`docker compose down -v` clears it).
 
-### Docker with the live plant simulator (SimFactory)
+### With the live plant simulator (SimFactory)
 
-The replayer plays back a recorded day of the demo plant. [SimFactory](https://github.com/HoneyMeta/SimFactory)
-simulates the same plant live: you can change the speed, inject faults or stop machines and watch SmartMOM react.
-To use it as the data source:
+Requires Docker Compose 2.20 or later. Add `--profile factory` to use [SimFactory](https://github.com/HoneyMeta/SimFactory)
+as the data source, a live simulation of the same plant where you can change the speed, inject faults and stop
+machines:
 
 ```bash
 docker compose --profile factory up
 ```
 
-This adds a `simfactory` container (image `ghcr.io/honeymeta/simfactory:latest`, demo mode) with its web UI on
-http://localhost:8800 (`admin` / `honey123`). The replayer then plays nothing and relays the demo ports (MQTT 1883,
-OPC UA 4840, Modbus TCP 5020, web 8800) to SimFactory, so SmartMOM's demo data sources need no change. Start without
-`--profile factory` to go back to the recording. Requires Docker Compose 2.20 or later.
+The SimFactory console is at `http://localhost:8800` (`admin` / `honey123`). It takes over the demo ports (MQTT
+`1883`, OPC UA `4840`, Modbus TCP `5020`), so SmartMOM's data sources need no change.
 
-To build SimFactory from a checkout next to this one instead of pulling the image:
+<details>
+<summary><b>Production deployment and development setup</b></summary>
 
-```bash
-git clone https://github.com/HoneyMeta/SimFactory.git ../SimFactory
-docker compose -f docker-compose.yml -f docker/compose.factory-build.yml --profile factory up --build
-```
-
-Other plants, and SimFactory on another machine: see
-[docs/getting-started.md](docs/getting-started.md#with-the-live-plant-simulator-simfactory).
-
-For production (no demo data, the first start asks you to create the administrator):
+#### Production (Docker)
+No demo data; the first visit asks you to create the administrator. Backups and upgrades are described in
+[docs/deployment.md](docs/deployment.md):
 
 ```bash
 cp docker/env.example .env        # set POSTGRES_PASSWORD, TZ, ...
 docker compose -f docker-compose.yml -f docker/compose.production.yml up -d
 ```
 
-See [docs/deployment.md](docs/deployment.md) for production, backups and upgrades.
-
-### Manual setup (development)
-
-Requires Python 3.12 and Node.js 20 or later.
+#### Development from source
+Requires Python 3.12 and Node.js 20 or later:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt -r replayer/requirements.txt
 cd web && npm ci && npm run build && cd ..
 
-# terminal 1: plant data
+# terminal 1: plant data (or run SimFactory in demo mode on the same machine)
 python -m replayer
 
-# terminal 2: SmartMOM in demo mode, SQLite database in data/mes.db
-MOM_DEMO=1 python -m smartmom serve  # Windows: set MOM_DEMO=1 && python -m smartmom serve
+# terminal 2: backend in demo mode (SQLite in data/mes.db)
+MOM_DEMO=1 python -m smartmom serve
 ```
 
-Instead of the replayer you can run [SimFactory](https://github.com/HoneyMeta/SimFactory) in demo mode on the same
-machine: it serves the same demo plant on the same ports (MQTT 1883, OPC UA 4840, Modbus TCP 5020).
+For front-end work run `npm run dev` in `web/` (Vite on port `5190`, `/api` is proxied to `8900`). Without
+`MOM_DEMO=1` you get a clean production database; create the administrator in the browser or with
+`python -m smartmom create-admin --username admin`. More in [docs/getting-started.md](docs/getting-started.md).
 
-Open http://localhost:8900. Without `MOM_DEMO=1` you get a production install: no accounts and no demo data; create
-the administrator in the browser or with `python -m smartmom create-admin --username admin`.
+</details>
 
-For front-end work, run `npm run dev` in `web/` (Vite on port 5190, `/api` is proxied to port 8900).
+---
 
-More in [docs/getting-started.md](docs/getting-started.md).
+## Full feature list
 
-## Screenshots
+Grouped by the ISA-95 (IEC 62264) activity areas; the left-hand menu of the web UI uses the same structure.
 
-Demo plant "Northfield Castings" fed by the replayer.
+<details>
+<summary><b>Show the feature matrix for all seven areas</b></summary>
 
-| | |
+| Area | Main functions |
 |---|---|
-| ![Home: production cockpit with live plant map](docs/images/home.webp) | ![Scheduling and dispatch](docs/images/scheduling.webp) |
-| Home: KPIs per operations area, live plant map, alerts | Finite-capacity scheduling with constraint markers |
-| ![Live equipment monitor](docs/images/equipment-monitor.webp) | ![OEE by machine](docs/images/oee.webp) |
-| Live monitor of all machines | OEE by machine |
-| ![Quality overview](docs/images/quality.webp) | ![Connectivity: delivery package import](docs/images/connectivity.webp) |
-| Quality overview: defect Pareto, NCR disposition | Connectivity: import a delivery package, check tags |
+| **Production operations** | • **Master data**: plants, workshops, lines, workstations, materials, BOMs, routings, shifts and teams<br>• **Scheduling and reporting**: finite-capacity scheduling (marks material, downtime, skill, mold and changeover conflicts; what-if analysis), dispatching; reporting from PC, workstation terminal (`/station`) and mobile PWA (`/m`) with gates against duplicate, over-quantity and out-of-sequence reports, missing first-article release and held lots<br>• **Traceability and shop floor**: serialized parts and lots with two-way traceability and reconciliation, andon, clock-in/out and labor hours, team-leader daily reports with approval, cycle-time baselines down to machine actions with drift detection<br>• **Foundry and machining**: heat and nodularization records, least-cost charge optimization, NC program approval and release, tool life and wear estimation from spindle load, casting-to-machining defect trace-back, coordinated scheduling<br>• **Packing and shipping**: ZPL/TSPL/SVG/PDF labels and laser marking, packing and palletizing, shipping notices (JSON, Excel, flat file, EDIFACT), subcontracting |
+| **Quality operations** | • Incoming, in-process, first-article and final inspection templates; nonconformance disposition, rework and re-inspection, 8D reports, SPC and process capability<br>• AIAG-VDA 2019 PFMEA → control plan → inspection templates; gauge calibration (release by electronic signature) and MSA (GR&R, bias, linearity)<br>• Controlled documents, engineering changes (ECN) with impact analysis, customer complaints, containment of affected stock and recall simulation |
+| **Maintenance and inventory** | • Equipment register, live monitor and alarms, inspection and preventive maintenance plans, repair orders, spare parts, hourly energy<br>• Receipts and issues, stocktaking, lot hold and release, material requests and kitting, AGV transport tasks |
+| **Planning and business**<br>*(built-in ERP)* | • Sales (price lists, delivery schedules, credit checks, quotations, returns, statements); purchasing (approved suppliers, requisitions, orders, receiving with inspection, supplier ratings)<br>• Multi-level MRP (rough-cut capacity, one-click release of work orders and purchase orders); costing (moving average, actual, standard cost roll-up, variances, period close), receivables and payables, accounting vouchers<br>• External ERP mode: REST API, signed webhooks with retries, staging database |
+| **Equipment connectivity** | • MQTT (UNS), Sparkplug B, OPC UA (subscribe or poll, address-space browsing), Modbus TCP, HTTP push, staging database<br>• Delivery package import (`points.xlsx` point table, `layout.dxf` floor plan, `*.glb` 3D models): validation preview, tag-by-tag check and acceptance report<br>• Time series for every tag (raw values and 1 min / 1 h rollups, TimescaleDB when available), store-and-forward during database outages, 2D/3D live plant map |
+| **Industrial AI** | • Permission-aware assistant panel, AI commentary on daily reports, AI watch over quality, equipment, schedule and material, one-sentence automations, knowledge-base Q&A, AI-assisted tag setup and PLC program reading<br>• Visual agent builder (chat, schedule, event and webhook triggers, human approval steps, step-by-step debugging, action allow-list), `/mcp` endpoint, daily call and token limits |
+| **Platform** | • Page, button and API permissions with plant, workshop and line data scopes, hash-chained audit log, API keys with expiry and IP allow-list<br>• Versioned migrations, scheduled and manual backups with restore drills; custom fields, forms, approval flows, report designer, Excel import framework, four industry templates (foundry, machining, injection molding, assembly), English and Chinese |
 
-## Features
+</details>
 
-Grouped by the ISA-95 (IEC 62264) activity areas. The left-hand menu of the web UI follows the same grouping.
-
-### Production operations
-
-- Master data: plants, workshops, lines, workstations, materials, BOMs, routings, shifts and teams.
-- Work orders, finite-capacity scheduling by priority and due date with constraint markers (material shortage,
-  equipment downtime, operator skills, molds and fixtures, changeover times), what-if schedule change proposals,
-  dispatching.
-- Production reporting from the desktop, a workstation terminal (`/station`) and a mobile PWA (`/m`, barcode scanning).
-  Reporting gates reject duplicate, over-quantity and out-of-sequence reports, require first-article release, and
-  block reports on held lots.
-- Serialized parts and lots, traceability from part to process data and back, traceability reconciliation.
-- Andon, clock-in/out, labor hours, operator daily reports with approval, production daily report.
-- Cycle-time analysis down to individual machine actions (for example clamp, spindle, door), with baselines and drift.
-- Foundry: heat records (chemistry, temperature, power), nodularization records, least-cost charge optimization
-  (linear programming).
-- Machining: NC program approval and release, tool register and tool life, tool-wear estimation from spindle load.
-- Casting–machining: defects found in machining traced back to heat, ladle, pouring temperature, residual magnesium and
-  sand parameters (chi-square test), coordinated scheduling of both sections.
-- Labels (ZPL, TSPL, SVG, PDF) and laser marking, packing, palletizing, shipping notices (JSON, Excel, flat file,
-  EDIFACT), subcontracting.
-
-### Quality operations
-
-- Inspection templates; incoming, in-process, first-article and final inspection.
-- Nonconformance reports with disposition, rework and re-inspection, 8D reports, SPC and process capability.
-- PFMEA with action priority (AIAG-VDA 2019) → control plan → inspection templates.
-- Gauges and calibration with release by electronic signature; MSA (GR&R by average-and-range and ANOVA, bias,
-  linearity).
-- Controlled documents and engineering change notices (ECN) with impact analysis and electronic signatures.
-- Customer complaints, containment of affected stock, recall simulation.
-
-### Maintenance operations
-
-- Equipment register and live monitor, alarms, OEE (computed from machine states and part events).
-- Inspection and preventive maintenance plans, repair orders, spare parts linked to repairs, energy per hour.
-
-### Inventory operations
-
-- Stock, receipts and issues, stocktaking, lot hold and release, material requests and kitting, AGV transport tasks.
-
-### Planning and business (built-in ERP)
-
-- Sales: price lists, orders with delivery schedules, credit checks, quotations, shipping, returns, statements.
-- Purchasing: approved suppliers, requisitions, purchase orders, receiving with incoming inspection, supplier ratings.
-- MRP: multi-level BOM explosion netted against stock, open orders and WIP, lead-time offsetting, pegging to the
-  demand, rough-cut capacity; suggestions released as work orders or purchase orders.
-- Costing (moving average, actual work-order cost, standard cost roll-up, variances, period close), receivables and
-  payables, accounting vouchers with configurable export formats.
-- External ERP mode: when another ERP is the system of record, SmartMOM exchanges data through a REST API, signed
-  webhooks with retries and a staging database.
-
-### Equipment connectivity
-
-- Data sources: MQTT (unified namespace topics), Sparkplug B, OPC UA (subscribe or poll, address-space browsing),
-  Modbus TCP, HTTP push and SQL staging tables.
-- Onboarding from a delivery package (point table `points.xlsx`, floor plan `layout.dxf`, 3D models `*.glb`):
-  validate, preview, confirm, then check and confirm tag by tag; commissioning acceptance report.
-- Time series for every tag (raw values, 1-minute and 1-hour rollups, retention; TimescaleDB when available),
-  store-and-forward when the database is unavailable, 2D/3D plant map with live states.
-
-### AI
-
-The AI features are off by default. They start working once an administrator has configured a model and turned on
-the master switch; see [AI configuration](#ai-configuration).
-
-- Assistant panel on every page: questions answered from read-only SQL and business queries under the user's
-  permissions; write actions (repair order, NCR, andon, material request, schedule proposal) only after the user
-  confirms a draft.
-- Daily report with AI commentary, AI watch over quality, equipment, schedule and material, one-sentence automations,
-  knowledge-base Q&A, AI-assisted onboarding (column mapping, tag meaning, reading PLC programs).
-- Agents: a visual flow editor with chat, schedule, event and webhook triggers, human approval steps, step-by-step
-  debugging, versions and an action allow-list.
-- MCP endpoint (`/mcp`) so external AI tools can query plant data with an API key.
-- Demo mode replays recorded answers without calling a model.
-
-### Platform
-
-- Roles with page, button and API permissions plus data scopes (plant, workshop, line); audit log with hash chain;
-  API keys with expiry and IP allow-list.
-- Versioned database migrations, daily and manual backups with restore drills.
-- Configuration without code: custom fields, form layouts, approval flows, report designer, industry templates, an
-  Excel import framework and a set-up wizard.
-- Industry templates for foundry, machining, injection molding and assembly.
-- English and Simplified Chinese UI and demo data.
+---
 
 ## Architecture
 
-The diagram at the top of this page shows the layers.
+Business time follows the **data clock** (the timestamps of the collected data), so reports stay correct even when a
+data source or simulator plays back faster than real time:
 
-- `smartmom/schema*.py`: entity definitions. One definition creates the database table, the generic REST API
+* `smartmom/schema*.py`: entity definitions. One definition creates the database table, the generic REST API
   (`/api/e/<entity>`) and the list and form pages in the UI.
-- `smartmom/services/`, `smartmom/erp/`, `smartmom/factory/`, `smartmom/impl/`, `smartmom/agent/`: business
-  services, built-in ERP, factory model and onboarding, configuration tools, agent engine.
-- `smartmom/collector.py`, `smartmom/ingest.py`, `smartmom/ts.py`: protocol connectors, mapping of tag values to
-  business records (machine states, alarms, energy, counters, tool life, part events), time series.
-- `smartmom/migrations/`: versioned migrations, run automatically at start-up.
-- `web/`: Vue 3 single-page app, built into `web/dist` and served by the backend.
-- `replayer/`: plays back recordings over the same interfaces a plant offers; see [replayer/README.md](replayer/README.md).
-- `tests/`: API and in-process checks (`*_check.py`), browser walk-throughs (`*_ui.js`).
+* `smartmom/services/`, `erp/`, `factory/`, `impl/`, `agent/`: business services, built-in ERP, factory model and
+  onboarding, configuration tools and the agent engine.
+* `smartmom/collector.py`, `ingest.py`, `ts.py`: protocol connectors, mapping of tags to business records, and
+  time-series storage for every tag.
+* `smartmom/migrations/`, `web/`, `replayer/`, `tests/`: versioned automatic migrations, the Vue 3 single-page app,
+  the recording replayer and the automated tests.
 
-Business time follows the data clock (timestamps of the collected data), so reports stay correct when a source runs
-faster than real time.
+<details>
+<summary><b>Environment variables and AI configuration</b></summary>
 
-## Configuration
-
-SmartMOM reads environment variables at start-up. The most used ones:
+SmartMOM reads environment variables at start-up (the older `MES_*` / `HM_*` prefixes still work; `MOM_*` wins when
+both are set):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MOM_DEMO` | off | `1`: demo accounts (password `honey123`) and the demo plant. Off: production install. |
-| `MOM_DEMO_LANG` | `en` | Demo dataset language, `en` or `zh`. Used when the database is first seeded. |
-| `MOM_LANG` | demo language, else `en` | Default language for requests without a language and for background texts. |
-| `MOM_DB` | `sqlite:///<data dir>/mes.db` | Database URL, e.g. `postgresql+psycopg://user:password@host:5432/smartmom`. |
-| `MOM_DATA` | `./data` | Data directory: SQLite database, uploaded files, backups. |
-| `MOM_BACKUP_DIR` | `<data dir>/backups` | Where backups are written. |
-| `MOM_LLM_BASE_URL`, `MOM_LLM_API_KEY`, `MOM_LLM_MODEL` | – | OpenAI-compatible model endpoint for the AI features. |
-| `MOM_ADMIN_PASSWORD` | – | Password for `python -m smartmom create-admin` without a prompt. |
-| `MOM_LOGIN_MAX_FAILS`, `MOM_LOGIN_LOCK_MINUTES` | `5`, `15` | Failed sign-ins before a user name is locked, and for how many minutes (`MOM_LOGIN_IP_MAX_FAILS`, default `30`, per client address). `0` turns the lock off. |
+| `MOM_DEMO` | off | `1`: demo accounts (`honey123`) and the demo plant. Off: production install |
+| `MOM_DEMO_LANG` | `en` | Demo data language when the database is first created (`en` or `zh`) |
+| `MOM_LANG` | demo language, else `en` | Default language for requests without a language and for background texts |
+| `MOM_DB` | `sqlite:///<data dir>/mes.db` | Database URL (e.g. `postgresql+psycopg://user:pass@host:5432/smartmom`) |
+| `MOM_DATA` / `MOM_BACKUP_DIR` | `./data` / `<data dir>/backups` | Data directory and backup directory |
+| `MOM_LLM_BASE_URL` / `API_KEY` / `MODEL` | – | OpenAI-compatible model endpoint (or `config/llm.local.json`) |
+| `MOM_ADMIN_PASSWORD` | – | Password for `python -m smartmom create-admin` without a prompt |
+| `MOM_LOGIN_MAX_FAILS` / `LOCK_MINUTES` | `5` / `15` | Sign-in lockout threshold and duration (per client address `MOM_LOGIN_IP_MAX_FAILS`, default `30`; `0` turns it off) |
 
-Variables from earlier versions (`MES_DB`, `HM_DATA`, `MES_LLM_*`, other `MES_*` / `HM_*`) still work; the `MOM_*`
-name wins when both are set.
+Once the model settings are in place, an administrator turns on the master switch under **System → AI features**
+(daily limits on calls and tokens, default 300 / 400,000). Details in [docs/configuration.md](docs/configuration.md)
+and [docs/ai.md](docs/ai.md).
 
-`python -m smartmom serve` also takes `--http <port>` (default 8900), `--host` (default `0.0.0.0`) and `--db <url>`.
-The full list is in [docs/configuration.md](docs/configuration.md). Plant-specific settings (company, shifts,
-backup time, AI switches, MCP limits) are changed in the UI under **System**.
+</details>
 
-## AI configuration
+<details>
+<summary><b>Latest release v1.2.0 (2026-12-08)</b></summary>
 
-The AI features use the OpenAI chat-completions API format (`POST <base_url>/chat/completions`, with tool calling),
-so they work with hosted services and with self-hosted servers such as vLLM, Ollama or LM Studio that offer an
-OpenAI-compatible endpoint.
+- Works with the simulation resets of SimFactory 5.3: after "Back to now" or a reset, the data clock follows the new
+  simulation time at once, and equipment states and alarms still open from the previous run are closed at its last
+  time.
+- Data replayed from the local spool after a database outage goes into history only and no longer triggers agents.
+- When the ideal cycle time or the output is missing, OEE shows `—` with the reason instead of a guessed value.
+- The `honeymom` alias package is gone; use `python -m smartmom`. Full history in [CHANGELOG.md](CHANGELOG.md).
 
-1. Configure the endpoint, either with environment variables
+</details>
 
-   ```bash
-   MOM_LLM_BASE_URL=https://api.example.com/v1
-   MOM_LLM_API_KEY=...
-   MOM_LLM_MODEL=your-model-name
-   ```
+---
 
-   or by copying `config/llm.example.json` to `config/llm.local.json` (git-ignored) and filling it in. Environment
-   variables take precedence over the file; the old names `MES_LLM_*` still work.
-2. Log in as an administrator, open **System → AI features** and turn on the master switch. On-demand features (the
-   model is called only when someone asks) are then available; background / scheduled features stay off until you
-   turn them on one by one. A daily limit on calls and tokens (default 300 / 400,000) stops AI with a message that
-   says so when it is reached; the page shows today's usage.
+## Open-source and commercial editions
 
-SmartMOM ships with no model endpoint, model name or key, and the repository stores no keys. Until all three values
-are configured no model is called: the AI features use their rule-based versions, and demo mode replays recorded
-answers. Once a model is configured, prompts that contain plant data (query results, page context) are sent to that
-endpoint. Details: [docs/ai.md](docs/ai.md).
+| | Open source | Commercial |
+|---|---|---|
+| Version | 1.x, free under AGPL-3.0 | At least 3 versions ahead of the open-source edition |
+| Industry packs | Four built-in industry templates: foundry, machining, injection molding, assembly | Additional exclusive industry packs and extension kits |
+| Mobile app | Not available yet | Included |
+| Services | Community support (GitHub issues) | Technical support, implementation, maintenance, customization and other services (implementation, maintenance and customization priced according to requirements) |
 
-## Roadmap
+## How to use SmartMOM
 
-Possible next steps, not commitments. Discussion is welcome in the issues.
+- **Online trial**: [request a commercial-edition trial account](https://www.honeymeta.com/smartmom/trial/) (page in
+  Chinese); we open it after review. It includes industry packs such as die casting, automotive parts and SMT, with
+  fictional plant data.
+- **Self-host the open-source edition**: deploy this repository as described in [Quick start](#quick-start) and run
+  it on your own server under AGPL-3.0.
+- **Commercial edition and licensing**: to build SmartMOM into a closed-source product, offer it as a hosted service
+  without the AGPL obligations, or get SLA support and industry packs, see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md),
+  the [product page](https://www.honeymeta.com/smartmom/) (in Chinese) or contact `dev@honeymeta.com`.
 
-- more industry templates and device templates
-- more UI and demo-data languages
-- a Helm chart for Kubernetes and an official image with TimescaleDB
-- replaying OPC UA history and alarm events in the replayer
-- running the browser walk-throughs (Playwright) in CI
+## Roadmap and contributing
 
-## Contributing
-
-Bug reports, fixes, translations, device templates and industry templates are welcome. Read
-[CONTRIBUTING.md](CONTRIBUTING.md) first. Contributors sign the [CLA](CLA.md) once; the CLA bot asks on your first pull
-request. Please follow the [code of conduct](CODE_OF_CONDUCT.md) and report security problems privately as described in
-[SECURITY.md](SECURITY.md).
-
-Main repository: https://github.com/HoneyMeta/SmartMOM. Read-only mirror for users in China: https://gitee.com/honeymeta/SmartMOM (synced automatically).
+- **Roadmap**: more industry and device templates, more languages, a Helm chart for Kubernetes and an official
+  TimescaleDB image, OPC UA history and alarm-event replay in `replayer`, and Playwright browser walk-throughs in CI.
+- **Contributing**: before opening an issue or sending a fix, translation or template, read
+  [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Your first pull request asks you
+  to sign the [CLA](CLA.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
 Copyright (C) 2026 蜂元科技（郑州）有限责任公司 (HoneyMeta Technology (Zhengzhou) Co., Ltd.)
 
-SmartMOM is licensed under the **GNU Affero General Public License v3.0 or later** ([LICENSE](LICENSE)). If you run a
-modified version for users over a network, the AGPL requires you to offer them its source code.
-
-A **commercial license** is available for organisations that want to use SmartMOM without the AGPL obligations, for
-example in a proprietary product or a hosted service, and it can include support with an SLA. See
-[COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md) or contact dev@honeymeta.com. The commercial edition's features,
-industry packs, online trial and quotes are on [its product page](https://www.honeymeta.com/smartmom/) (in Chinese).
-
-Third-party components and acknowledgements: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+SmartMOM is licensed under the **GNU Affero General Public License v3.0 or later** ([LICENSE](LICENSE)). Third-party
+components and acknowledgements are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,309 +1,261 @@
 <div align="center">
 
-<img src="docs/images/banner-zh.gif" alt="蜂元智能 MOM（SmartMOM）：开源 MES / MOM 制造运营管理系统" width="100%" />
+<img src="docs/images/banner-zh.gif" alt="蜂元智能 MOM（SmartMOM）：面向离散制造的开源 MOM / MES" width="100%" />
 
-<h3>蜂元智能 MOM：开源的制造运营管理（MOM）/ 制造执行系统（MES），面向离散制造</h3>
+<h3>面向离散制造的开源智能 MOM / MES</h3>
 
-<p>Python + Vue 3 · SQLite / PostgreSQL · 私有化部署 · AGPL-3.0</p>
+<p>
+  <a href="https://www.honeymeta.com/smartmom/trial/">在线体验</a> ·
+  <a href="#让工厂生产管理更透明更高效">核心价值</a> ·
+  <a href="#界面预览">界面预览</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#系统架构">系统架构</a> ·
+  <a href="docs/getting-started.md">文档</a> ·
+  <a href="https://github.com/HoneyMeta/SimFactory">SimFactory</a>
+</p>
 
-[![Stars](https://img.shields.io/github/stars/HoneyMeta/SmartMOM?style=flat-square&logo=github&color=yellow)](https://github.com/HoneyMeta/SmartMOM/stargazers)
-[![Release](https://img.shields.io/github/v/release/HoneyMeta/SmartMOM?style=flat-square&color=blue)](https://github.com/HoneyMeta/SmartMOM/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/HoneyMeta/SmartMOM/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/HoneyMeta/SmartMOM/actions/workflows/ci.yml)
-[![Docker](https://img.shields.io/badge/image-ghcr.io%2Fhoneymeta%2Fsmartmom-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/HoneyMeta/SmartMOM/pkgs/container/smartmom)
-[![Python](https://img.shields.io/badge/python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)](requirements.txt)
-[![Vue](https://img.shields.io/badge/vue-3-42B883?style=flat-square&logo=vuedotjs&logoColor=white)](web/package.json)
-[![License](https://img.shields.io/github/license/HoneyMeta/SmartMOM?style=flat-square)](LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/HoneyMeta/SmartMOM?style=flat-square)](https://github.com/HoneyMeta/SmartMOM/commits)
+<p>
+  <a href="https://github.com/HoneyMeta/SmartMOM/stargazers"><img src="https://img.shields.io/github/stars/HoneyMeta/SmartMOM?style=flat-square&logo=github&color=yellow" alt="Stars" /></a>
+  <a href="https://github.com/HoneyMeta/SmartMOM/releases"><img src="https://img.shields.io/github/v/release/HoneyMeta/SmartMOM?style=flat-square&color=blue" alt="Release" /></a>
+  <a href="https://github.com/HoneyMeta/SmartMOM/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HoneyMeta/SmartMOM/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+  <a href="https://github.com/HoneyMeta/SmartMOM/pkgs/container/smartmom"><img src="https://img.shields.io/badge/image-ghcr.io%2Fhoneymeta%2Fsmartmom-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/HoneyMeta/SmartMOM?style=flat-square" alt="License" /></a>
+</p>
 
-**简体中文** · [English](README.en.md)
-
-[在线体验](https://www.honeymeta.com/smartmom/trial/) · [快速开始](#快速开始) · [截图](#截图) · [功能](#功能) · [架构](#架构) · [文档](docs/getting-started.md) · [SimFactory](https://github.com/HoneyMeta/SimFactory) · [Gitee 镜像](https://gitee.com/honeymeta/SmartMOM)
+<p>
+  <a href="README.md"><img src="https://img.shields.io/badge/简体中文-155EEF?style=flat-square" alt="简体中文" /></a>
+  <a href="README.en.md"><img src="https://img.shields.io/badge/English-d9d9d9?style=flat-square" alt="English" /></a>
+</p>
 
 <a href="https://www.honeymeta.com/smartmom/"><img src="https://img.shields.io/badge/%E8%8E%B7%E5%8F%96%E5%95%86%E4%B8%9A%E7%89%88-%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C%20%C2%B7%20%E6%8A%A5%E4%BB%B7%20%C2%B7%20%E8%81%94%E7%B3%BB%E6%88%91%E4%BB%AC-D9822B?style=for-the-badge" alt="获取商业版：在线体验 · 报价 · 联系我们" /></a>
 
 </div>
 
-> **最新版本 [v1.2.0](https://github.com/HoneyMeta/SmartMOM/releases/tag/v1.2.0)**（2026-12-08）：配合 SimFactory 5.3 的仿真重置。
-> SimFactory 点“回到现在”或重置后，数据时钟马上跟到新的仿真时间，上一轮没结束的设备状态和报警按上一轮的最后时间关闭。
-> 断库期间缓存在本地、恢复后补传的数据只记历史，不再触发智能体。缺理想节拍或没有产出时，OEE 显示“—”和原因，
-> 不再估一个值。1.0.0 起标为弃用的 `honeymom` 别名包已删除，请用 `python -m smartmom`。
-> 详见 [CHANGELOG.md](CHANGELOG.md)。
->
-> 英文名 SmartMOM 原来叫 HoneyMOM，只改了名字。
+**蜂元智能 MOM（SmartMOM）** 是一套面向离散制造企业的开源 MOM / MES 系统，覆盖铸造、机加工、注塑、装配等多种车间场景。我们深度探索 AI 与工业制造的结合，把 AI 应用到生产的每一根毛细血管，为工厂数字化与智能化升级提供统一的生产管理平台。
 
-蜂元智能 MOM（SmartMOM）是给离散制造工厂用的开源 MOM / MES，最先为铸造厂、机加工厂和铸造 + 机加一体化工厂设计。
-后端是 Python（FastAPI、SQLAlchemy），数据库用 SQLite 或 PostgreSQL，前端是 Vue 3，装在工厂自己的服务器上。
+系统直接装在工厂自己的服务器上，数据留在自己手里。不管你是想先跑通一套免费的开源车间系统，还是准备评估商业版行业方案，往下看两分钟就能摸清它能帮你做什么。
 
 <p align="center">
-  <img src="docs/images/architecture-zh.webp" alt="SmartMOM 架构" width="100%" />
+  <img src="docs/images/architecture-zh.webp" alt="蜂元智能 MOM 全景架构" width="100%" />
 </p>
 
-## 亮点
+---
 
-- 覆盖 ISA-95 第 3 层的生产、质量、维护、库存四块运营，并且自带 ERP（销售、采购、MRP、成本）。
-  工厂已经有 ERP 的，改用外部 ERP 模式，通过 REST、带签名的 webhook 和中间库对接。
-- 直接连设备采数：MQTT（统一命名空间）、Sparkplug B、OPC UA、Modbus TCP，另外支持 HTTP 推送和中间库。
-  OEE 由设备状态和零件事件算出来，不靠人填。
-- 铸造和机加工做得细：熔炼炉次记录、最低成本配料、NC 程序审批下发、刀具寿命。
-  机加工之后才暴露的缺陷，可以追回到炉次、浇包和浇注温度。
-- 仓库里带着一座示范铸造厂录好的 24 小时数据。`docker compose up` 之后，回放器通过 MQTT、OPC UA、Modbus 把它播出来，
-  没有真实工厂也能把功能都跑一遍；加 `--profile factory` 换成 [SimFactory](https://github.com/HoneyMeta/SimFactory)
-  实时仿真，可以调速度、注入故障。
-- AI 助手只在当前用户的权限和数据范围内做只读查询，要写数据时先出草稿，用户确认后才执行。
-  智能体流程里可以加人工审批节点，外部 AI 工具通过 MCP 接口查工厂数据。大模型接任何 OpenAI 兼容的服务，自建的也行。
+## 让工厂生产管理更透明、更高效
+
+很多离散工厂上数字化最怕两件事：系统买回来太重用不起来，或者各部门各用各的表，账和现场对不上。
+
+**本体 + 行业包 + AI 二开，从通用流程一直覆盖到每家工厂的个性需求**
+
+系统本体覆盖离散制造的通用业务，接单、计划、排产、报工、质量、设备、库存到成本，部署后即可使用。行业包叠加在本体之上，补齐特定行业的工序、设备类型、缺陷代码、检验模板和报表：开源版内置铸造、机加工、注塑、装配四个行业模板，商业版另有压铸、汽车零部件（IATF 16949）、电子 SMT 等行业包及扩展套件。本体和行业包之外的个性化需求，在商业版里可以直接用自然语言交给 AI，由 AI 在系统内完成二次开发，经沙箱测试后发布上线，再偏、再细的现场场景也能补上。
+
+<p align="center">
+  <img src="docs/images/coverage-layers-zh.webp" alt="本体、行业包、AI 二开三层覆盖示意图" width="88%" />
+</p>
+
+**几千个页面不必逐一培训，日常操作可以交给 AI**
+
+MOM 这类系统通常有几千个页面、几千个业务场景，操作复杂，培训和实施的投入往往不亚于软件本身。蜂元智能 MOM 从两方面降低这部分成本。一是功能分类清晰：菜单按生产、质量、维护、库存等运营域组织，各岗位登录后只看到自己权限内的功能，上手快。二是日常操作交给 AI：要查的数据直接问，AI 按提问人的权限从系统里查出来并给出分析；开维修工单、提不合格品、发安灯、调整排程这类操作由 AI 起草，相关人员确认后执行；需要长期盯着的指标，一句话就能设成自动预警。实施和运维人员不用再逐页讲解，培训与维护成本大幅降低。
+
+<p align="center">
+  <img src="docs/images/ai-task-zh.gif" alt="AI 执行任务实录：一句话交代任务，AI 起草，人确认后执行" width="88%" />
+</p>
+
+蜂元智能 MOM 把工厂日常运转最核心的环节串成一条线：
+* **订单和排产不再靠拍脑袋**：从销售接单、采购备料、MRP 算缺口，到车间有限产能排产和派工，缺料、停机、缺模具、操作工技能不匹配都会提前标出来，心里有数再开工。
+* **实时掌握生产进度与设备效率**：直接连机床和现场设备采数，哪台设备在干活、哪台报警停机，在 2D/3D 工厂地图和实时大屏上一眼看清。设备综合效率（OEE）按真实状态和产出自动算出来，不靠统计员估，也不用人工填表。
+* **规范生产报工，实现全流程质量追溯**：电脑、工位屏、手机扫码都能报工，系统自动拦住重复报工、超报、跳工序和没过首检的活，被冻结的批次直接报不了工。来料、过程、首件、出货检验到不合格品返修和 8D 报告全程留档，客户投诉时能快速锁定在库受影响批次。
+* **打通生产、库存与成本管理**：出入库、盘点、领料齐套、AGV 搬运和生产工单联动，月底不用全厂熬夜对账，工单实际成本、标准成本差异和财务凭证都能自动核算导出。
+
+
+## 我们在哪些地方做得不一样？
+
+### 1. 通用本体打底，行业包和 AI 二开按需叠加
+市面上很多 MES 要么只管到通用的“派单—报工”，要么只针对单一行业，换一类车间就水土不服。蜂元智能 MOM 采用分层设计：本体覆盖各行业通用的生产管理，行业包把特定行业的关键工艺直接做进系统，两者之外的个性化需求由 AI 二开补齐。铸造、机加工、注塑、装配、压铸、汽车零部件、电子等不同类型的工厂，都可以在同一套系统上管起来。
+
+以铸造和机加工为例：铸造端管熔炼炉次成分、温度、电耗、球化记录，还能按线性规划算最低成本配料；机加端管 NC 程序审批下发、刀具台账寿命，并按主轴负载估算刀具磨损。零件在机加工环节才暴露出缺陷时，系统能顺着一件一码一路倒查回铸造车间的具体炉次、浇包、浇注温度、残镁和型砂参数，并用卡方检验找出最可疑的参数，减少跨车间质量问题的排查与沟通成本。
+
+行业包也覆盖不到的需求，在商业版中可以直接交给 AI：用自然语言描述需求，AI 整理出开发方案，生成功能并在沙箱中测试，确认无误后发布上线。商业版试用环境中的“SMT 上料防错”套件，就是由 AI 二开生成的示例。
+
+### 2. 内置 ERP，兼容企业现有系统
+中小工厂还没有 ERP 时，可以直接用系统自带的销售、采购、MRP、成本核算与应收应付，一套软件管全厂。如果厂里已经跑着成熟的 ERP，也能切成外部 ERP 模式，通过标准接口与现有 ERP 同步业务数据，不折腾现有财务和业务流程。
+
+### 3. AI 干活有边界，好用又不添乱
+我们不是在界面角落塞一个聊天框了事，而是把 AI 放进了日常管理的各个环节：每个页面旁边都有懂业务的 AI 助手，能按岗位权限直接查现场数据；系统还能自动生成带分析的生产日报、全天盯防质量和交期异常，甚至按可视化流程编排工业智能体。
+
+同时把安全红线划得很死：AI 查数严格遵守员工自己的权限范围；只要涉及开维修单、提不合格品、发安灯或改排程，AI 只能先写草稿，必须由人点确认才会真正执行，关键流程还能加人工审批节点。大模型既能接云端服务，也能用工厂自己部署的本地模型，默认关闭，想开再开。
+
+### 4. 无需接入真实设备，即可体验完整生产流程
+选系统最怕光听销售讲、没法真上手看看。你可以直接[申请在线试用](https://www.honeymeta.com/smartmom/trial/)，体验包含压铸、汽车零部件、SMT 等更多行业包的商业版。想在自己电脑上跑开源版也一样方便，仓库里已经自带了一座示范铸造厂 24 小时的完整运行数据，还能联动实时仿真工厂模拟停机和故障，不用接一台真实机床，就能把整套车间流程跑起来看明白。
+
+---
+
+## 界面预览
+
+以下截图取自示范工厂 **Northfield Castings**：
+
+| | |
+|---|---|
+| ![工作台：生产驾驶舱和实时工厂地图](docs/images/home.webp) | ![排产与派工](docs/images/scheduling.webp) |
+| **生产驾驶舱**：四大运营域 KPI、实时工厂地图与预警 | **有限产能排产**：按优先级与交期排程，标出约束冲突 |
+| ![设备实时监控](docs/images/equipment-monitor.webp) | ![各设备 OEE](docs/images/oee.webp) |
+| **设备实时监控**：全厂机台运行状态与实时参数 | **设备 OEE**：基于状态与零件事件自动计算 |
+| ![质量总览](docs/images/quality.webp) | ![接入中心：导入交付包](docs/images/connectivity.webp) |
+| **质量总览**：缺陷帕累托分析与不合格品处置 | **接入中心**：导入交付包、逐点核对联调 |
+
+---
 
 ## 快速开始
 
-> 不想先装，可以[申请在线体验](https://www.honeymeta.com/smartmom/trial/)，审核后开通试用账号。在线体验跑的是商业版，比本仓库多压铸、汽车零部件、SMT 等行业包，工厂数据是虚构的。
->
-> 国内访问 GitHub 慢，可以从 Gitee 镜像克隆，内容与 GitHub 自动同步：`git clone https://gitee.com/honeymeta/SmartMOM.git`
+### Docker 一键演示
 
-### Docker（演示）
-
-需要 Docker 和 Compose v2。
+需安装 Docker 与 Compose v2。仓库内置示范铸造厂 24 小时录播数据，执行以下命令即可在本地跑通完整功能：
 
 ```bash
 git clone https://github.com/HoneyMeta/SmartMOM.git
 cd SmartMOM
+echo "MOM_DEMO_LANG=zh" >> .env   # 使用中文演示数据，需在首次启动前设置
 docker compose up
 ```
 
-第一次运行要构建镜像，需要几分钟。然后打开 http://localhost:8900，用 `admin` / `honey123` 登录。其他演示账号：
-`manager`、`planner`、`leader`、`operator`、`qc`、`maint`、`wh`、`engineer`（密码相同）。回放器开始发数据后，
-驾驶舱、工厂地图和 OEE 大约一分钟内就有数。
+> 国内访问 GitHub 较慢可使用自动同步的 Gitee 镜像：`git clone https://gitee.com/honeymeta/SmartMOM.git`
+>
+> Windows PowerShell 中请把第三行换成 `Set-Content .env MOM_DEMO_LANG=zh`，否则生成的 `.env` 文件编码 Docker 无法读取。
 
-`docker compose up` 会启动三个容器：`mom`（SmartMOM 和网页）、`db`（PostgreSQL 17）、`replayer`（回放器）。
+命令会启动三个容器：`mom`（SmartMOM 与前端）、`db`（PostgreSQL 17）和 `replayer`（数据回放器）。首次构建镜像需几分钟，启动约 1 分钟后驾驶舱、工厂地图与 OEE 即可出数。
 
-### Docker + 实时仿真工厂（SimFactory）
+- **访问地址**：`http://localhost:8900`
+- **管理员账号**：`admin` / `honey123`
+- **其他角色账号**：`manager`、`planner`、`leader`、`operator`、`qc`、`maint`、`wh`、`engineer`（密码同为 `honey123`）
+- **演示数据语言**：上面第三行设置了中文演示数据，去掉这一行则为英文。语言在首次建库时确定，之后要更换需先执行 `docker compose down -v` 清空数据再重新启动
 
-回放器播放的是示范工厂录下来的一天。[SimFactory（智能仿真工厂）](https://github.com/HoneyMeta/SimFactory)
-实时仿真同一个工厂：可以调速度、注入故障、停机，看蜂元智能 MOM 怎么反应。用它做数据源：
+### 联动实时仿真工厂（SimFactory）
+
+需 Docker Compose 2.20 及以上版本。加上 `--profile factory` 可将数据源切换为 [SimFactory](https://github.com/HoneyMeta/SimFactory) 实时仿真，支持随时调速、注入故障与停机：
 
 ```bash
 docker compose --profile factory up
 ```
 
-会多一个 `simfactory` 容器（镜像 `ghcr.io/honeymeta/simfactory:latest`，演示模式），网页在
-http://localhost:8800（`admin` / `honey123`）。这时回放器不播放录制，而是把演示端口（MQTT 1883、OPC UA 4840、
-Modbus TCP 5020、网页 8800）转发给 SimFactory，蜂元智能 MOM 的演示数据源不用改。不带 `--profile factory` 启动就回到录制数据。
-需要 Docker Compose 2.20 以上。
+SimFactory 控制台位于 `http://localhost:8800`（`admin` / `honey123`），启动后自动接管演示端口（MQTT `1883`、OPC UA `4840`、Modbus TCP `5020`），无需修改 SmartMOM 数据源配置。
 
-不拉镜像、用旁边的源码目录构建 SimFactory：
+<details>
+<summary><b>展开查看：生产环境部署与本地源码开发</b></summary>
 
-```bash
-git clone https://github.com/HoneyMeta/SimFactory.git ../SimFactory
-docker compose -f docker-compose.yml -f docker/compose.factory-build.yml --profile factory up --build
-```
-
-接其他工厂、或者 SimFactory 在另一台机器上：见
-[docs/getting-started.md](docs/getting-started.md#with-the-live-plant-simulator-simfactory)（英文）。
-
-演示数据默认是英文；要中文演示数据，在 `.env` 里写 `MOM_DEMO_LANG=zh`（只在第一次建库时生效）。
-
-正式部署（没有演示数据，第一次启动时创建管理员）：
+#### 生产部署（Docker）
+无演示数据，首次访问时引导创建管理员账号。备份与升级方案见 [docs/deployment.md](docs/deployment.md)：
 
 ```bash
-cp docker/env.example .env        # 填 POSTGRES_PASSWORD、TZ 等
+cp docker/env.example .env        # 填写 POSTGRES_PASSWORD、TZ 等配置
 docker compose -f docker-compose.yml -f docker/compose.production.yml up -d
 ```
 
-正式部署、备份和升级见 [docs/deployment.md](docs/deployment.md)（英文）。
-
-### 手动安装（开发）
-
-需要 Python 3.12 和 Node.js 20 以上。
+#### 本地源码开发
+需 Python 3.12 与 Node.js 20 及以上版本：
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate            # Windows：.venv\Scripts\activate
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt -r replayer/requirements.txt
 cd web && npm ci && npm run build && cd ..
 
-# 终端 1：工厂数据
+# 终端 1：启动数据回放（也可在同机以演示模式运行 SimFactory）
 python -m replayer
 
-# 终端 2：演示模式启动 SmartMOM，SQLite 数据库在 data/mes.db
-MOM_DEMO=1 python -m smartmom serve  # Windows：set MOM_DEMO=1 后再运行 python -m smartmom serve
+# 终端 2：演示模式启动后端（默认使用 SQLite：data/mes.db）
+MOM_DEMO=1 python -m smartmom serve
 ```
 
-也可以不用回放器，在同一台机器上以演示模式运行 [SimFactory（智能仿真工厂）](https://github.com/HoneyMeta/SimFactory)：
-它在同样的端口（MQTT 1883、OPC UA 4840、Modbus TCP 5020）提供同一个示范工厂。
+前端开发热更新可在 `web/` 目录下执行 `npm run dev`（Vite 端口 `5190`，`/api` 代理至 `8900`）。不设置 `MOM_DEMO=1` 即为纯净生产库，可在浏览器或通过 `python -m smartmom create-admin --username admin` 创建管理员。更多细节见 [docs/getting-started.md](docs/getting-started.md)。
 
-打开 http://localhost:8900。不设 `MOM_DEMO=1` 就是正式安装：没有账号、没有演示数据；在浏览器里创建管理员，
-或者运行 `python -m smartmom create-admin --username admin`。
+</details>
 
-改前端时在 `web/` 里运行 `npm run dev`（Vite，端口 5190，`/api` 转发到 8900）。
+---
 
-更多见 [docs/getting-started.md](docs/getting-started.md)。
+## 完整功能清单
 
-## 截图
+按 ISA-95（IEC 62264）活动领域分组，网页左侧菜单采用相同结构。
 
-示范工厂 "Northfield Castings"，数据来自回放器。
+<details>
+<summary><b>展开查看全部七大模块功能矩阵</b></summary>
 
-| | |
+| 运营域 | 核心功能模块 |
 |---|---|
-| ![工作台：生产驾驶舱和实时工厂地图](docs/images/home.webp) | ![排产与派工](docs/images/scheduling.webp) |
-| 工作台：各运营领域指标、实时工厂地图、提醒 | 有限产能排产，标出约束冲突 |
-| ![设备实时监控](docs/images/equipment-monitor.webp) | ![各设备 OEE](docs/images/oee.webp) |
-| 全部设备实时监控 | 各设备 OEE |
-| ![质量总览](docs/images/quality.webp) | ![接入中心：导入交付包](docs/images/connectivity.webp) |
-| 质量总览：缺陷帕累托、不合格品处置 | 接入中心：导入交付包、核对点位 |
+| **生产运营** | • **基础建模**：工厂、车间、产线、工位、物料、BOM、工艺路线、班次班组<br>• **排产与报工**：有限产能排产（标出缺料/停机/技能/模具/换型冲突与假设分析）、派工；PC / 工位终端（`/station`）/ 手机扫码 PWA（`/m`）报工及防重/防超/防跳序/首检/冻结拦截闸门<br>• **追溯与现场**：一件一码与批次双向追溯及对账、安灯、考勤工时、班组长日报审批、设备动作级节拍基线与漂移检测<br>• **铸造与机加**：熔炼炉次与球化记录、线性规划最低成本配料、NC 程序审批下发、刀具寿命与主轴负载磨损估算、铸造—机加缺陷回溯与协同排产<br>• **包装发运**：ZPL/TSPL/SVG/PDF 标签与激光打码、装箱组托、JSON/Excel/平面文件/EDIFACT 发运通知、委外加工 |
+| **质量运营** | • 来料、过程、首件、出货检验模板；不合格品处置、返修复检、8D 报告、SPC 与过程能力<br>• AIAG-VDA 2019 PFMEA → 控制计划 → 检验模板；量检具校准（电子签名放行）与 MSA（GR&R、偏倚、线性）<br>• 受控文件、工程变更（ECN）影响分析、客诉处理、在库影响品冻结与召回模拟 |
+| **维护与库存** | • 设备台账、实时监控与报警、点检保养计划、维修工单、备件领用、小时能耗<br>• 出入库、盘点、批次冻结/解冻、物料申请与齐套、AGV 搬运任务 |
+| **计划与经营**<br>*(内置 ERP)* | • 销售（价格表、交货计划、信用检查、报价、退货、对账单）；采购（合格供方、请购、订单、收货质检、供应商绩效）<br>• 多层 BOM 净算 MRP（粗能力核算、一键下达工单/采购单）；成本核算（移动平均/实际/标准卷积/差异/结账）、应收应付、记账凭证<br>• 外部 ERP 模式：REST API、带签名与重试的 Webhook、中间库同步 |
+| **设备接入** | • MQTT（UNS）、Sparkplug B、OPC UA（订阅/轮询与地址空间浏览）、Modbus TCP、HTTP 推送、中间库<br>• 交付包导入（`points.xlsx` 点表、`layout.dxf` 平面图、`*.glb` 三维模型）：校验预览、逐点核对与验收报告<br>• 全点位时序（原始值与 1m/1h 汇总，自动启用 TimescaleDB）、断库本地缓存续传、2D/3D 实时工厂地图 |
+| **工业 AI** | • 侧边栏权限受控助手、AI 日报点评、质量/设备/排程/物料异常值守、一句话自动化、知识库问答、AI 辅助建点与读 PLC<br>• 可视化智能体编排（聊天/定时/事件/Webhook 触发、人工审批节点、逐节点调试、动作白名单）、`/mcp` 接口、每日调用/Token 上限控制 |
+| **平台底座** | • 页面/按钮/API 细粒度权限与工厂/车间/产线数据范围、哈希链审计日志、带到期与 IP 白名单的 API 密钥<br>• 版本化迁移、定时/手动备份与恢复演练；自定义字段、表单、审批流、报表设计器、Excel 导入框架、四大行业模板（铸造/机加/注塑/装配）、中英双语 |
 
-## 功能
+</details>
 
-按 ISA-95（IEC 62264）的活动领域分组，网页左侧菜单也是这样分的。
+---
 
-### 生产运营
+## 系统架构
 
-- 主数据：工厂、车间、产线、工位，物料、BOM、工艺路线，班次班组。
-- 生产工单；按优先级和交期做有限产能排产，标出约束冲突（缺料、设备停机、操作工技能、模具夹具、换型时间）；
-  排程调整的假设分析；派工。
-- 报工：电脑、工位终端（`/station`）、手机 PWA（`/m`，扫码）。报工闸门拦下重复报工、超报、跳序，要求首检放行，冻结批次不能报工。
-- 一件一码和批次，从零件追到过程数据、再反查回来，追溯对账。
-- 安灯、上下工、工时、工人日报（班组长审核）、生产日报。
-- 节拍分析细到设备动作（夹紧、主轴、开关门等），有基线和漂移。
-- 铸造：炉次记录（成分、温度、电耗）、球化记录、最低成本配料（线性规划）。
-- 机加：NC 程序审批下发、刀具台账和寿命、根据主轴负载估计刀具磨损。
-- 铸造—机加：机加后暴露的缺陷回溯到炉次、浇包、浇注温度、残镁、型砂参数（卡方检验），两段协同排产。
-- 标签（ZPL、TSPL、SVG、PDF）和激光打码，装箱、组托、发运通知（JSON、Excel、平面文件、EDIFACT），委外加工。
+业务时间以**数据时钟**（采集时间戳）为准，即使数据源或仿真器以高于真实时间的倍率回放，各项统计报表依然保持准确：
 
-### 质量运营
+* `smartmom/schema*.py`：核心实体定义，一份定义同时生成数据库表、通用 REST 接口（`/api/e/<实体>`）及前端列表与表单页面。
+* `smartmom/services/`、`erp/`、`factory/`、`impl/`、`agent/`：业务服务、内置 ERP、工厂模型与接入、配置工具及智能体引擎。
+* `smartmom/collector.py`、`ingest.py`、`ts.py`：协议连接器、点位到业务记录的映射及全点位时序存储。
+* `smartmom/migrations/`、`web/`、`replayer/`、`tests/`：版本化自动迁移、Vue 3 单页前端、录播回放器及自动化测试集。
 
-- 检验模板；来料、过程、首件、出货检验。
-- 不合格品处置、返修和复检，8D 报告，SPC 和过程能力。
-- PFMEA（AIAG-VDA 2019 的 AP 措施优先级）→ 控制计划 → 检验模板。
-- 量检具和校准（电子签名放行）；MSA（均值极差法和方差分析的 GR&R、偏倚、线性）。
-- 受控文件和工程变更（ECN），带影响分析和电子签名。
-- 客诉、在库影响品冻结、召回模拟。
+<details>
+<summary><b>展开查看：环境变量与 AI 配置说明</b></summary>
 
-### 维护运营
+启动时读取环境变量（兼容旧版 `MES_*` / `HM_*` 前缀，同时存在时以 `MOM_*` 为准）：
 
-- 设备台账和实时监控、报警，OEE（由设备状态和零件事件算出）。
-- 点检保养计划、维修工单、备件（领用到维修单）、小时能耗。
-
-### 库存运营
-
-- 库存、出入库、盘点、批次冻结与解冻、物料申请和齐套、AGV 搬运任务。
-
-### 计划与经营（内置 ERP）
-
-- 销售：价格表、订单和交货计划、信用检查、报价、发货、退货、对账单。
-- 采购：合格供方、请购、采购订单、收货转来料检验、供应商绩效。
-- MRP：多层 BOM 展开，按库存、在途订单和在制工单净算，按提前期倒排，追溯到需求来源，粗能力；建议可直接下达成工单或采购订单。
-- 成本（移动平均、工单实际成本、标准成本卷积、差异、月末结账），应收应付，记账凭证（导出格式可配置）。
-- 外部 ERP 模式：另有 ERP 做主系统时，通过 REST 接口、带签名和重试的 Webhook、中间库交换数据。
-
-### 设备接入
-
-- 数据源：MQTT（统一命名空间主题）、Sparkplug B、OPC UA（订阅或轮询，浏览地址空间）、Modbus TCP、HTTP 推送、中间库表。
-- 按交付包接入（点表 `points.xlsx`、平面图 `layout.dxf`、三维模型 `*.glb`）：校验、预览、确认导入，再逐点核对确认，生成联调验收报告。
-- 每个点位都有时序（原始值、1 分钟和 1 小时汇总、保留策略；装了 TimescaleDB 就用它），数据库暂时不可用时断网续传，
-  2D/3D 工厂地图显示实时状态。
-
-### AI
-
-AI 功能默认关闭，管理员配好大模型、打开总开关后才生效，步骤见 [AI 配置](#ai-配置)。
-
-- 每个页面右侧的 AI 助手：按用户的权限和数据范围执行只读 SQL 和业务查询来回答；写操作（维修单、不合格品、安灯、物料申请、排程建议）
-  先给草稿，用户确认后才执行。
-- 带 AI 分析的生产日报、AI 值守（质量、设备、排程、物料）、一句话自动化、知识库问答、接入辅助（对列、补全点位含义、读 PLC 程序）。
-- 智能体：可视化编排，聊天 / 定时 / 事件 / Webhook 触发，人工审批节点，逐节点调试，版本发布，允许动作白名单。
-- MCP 接口（`/mcp`）：外部 AI 工具用 API 密钥查询工厂数据。
-- 演示模式回放录制好的回答，不调用大模型。
-
-### 平台
-
-- 角色：页面 / 按钮 / 接口权限点和数据范围（工厂、车间、产线）；审计日志带哈希链；API 密钥可设到期和 IP 白名单。
-- 版本化数据库迁移；每日定时和手动备份，带恢复演练。
-- 不写代码的配置：自定义字段、表单布局、审批流程、报表设计器、行业模板、Excel 导入框架、开局向导。
-- 行业模板：铸造、机加、注塑、装配。
-- 界面和演示数据有英文和简体中文。
-
-## 架构
-
-结构图见页首。
-
-- `smartmom/schema*.py`：实体定义。一份定义同时生成数据库表、通用接口（`/api/e/<实体>`）和前端的列表、表单页面。
-- `smartmom/services/`、`smartmom/erp/`、`smartmom/factory/`、`smartmom/impl/`、`smartmom/agent/`：业务服务、内置 ERP、
-  工厂模型与接入、实施配置工具、智能体引擎。
-- `smartmom/collector.py`、`smartmom/ingest.py`、`smartmom/ts.py`：协议连接器，点位值到业务记录的映射（设备状态、报警、电能、
-  计数、刀具寿命、零件事件），时序。
-- `smartmom/migrations/`：版本化迁移，启动时自动执行。
-- `web/`：Vue 3 单页应用，构建到 `web/dist`，由后端直接提供。
-- `replayer/`：按工厂提供的同样接口回放录制数据，见 [replayer/README.md](replayer/README.md)。
-- `tests/`：接口和进程内检查（`*_check.py`）、浏览器走查（`*_ui.js`）。
-
-业务时间以“数据时钟”（采集到的数据的时间）为准，所以数据源比真实时间跑得快时，报表依然正确。
-
-## 配置
-
-启动时读环境变量，常用的：
-
-| 变量 | 默认 | 含义 |
+| 变量名 | 默认值 | 说明 |
 |---|---|---|
-| `MOM_DEMO` | 关 | `1`：演示账号（密码 `honey123`）和示范工厂数据。不设：正式安装。 |
-| `MOM_DEMO_LANG` | `en` | 演示数据语言，`en` 或 `zh`，第一次建库时生效。 |
-| `MOM_LANG` | 演示语言，否则 `en` | 请求没带语言时和后台生成的文字用的默认语言。 |
-| `MOM_DB` | `sqlite:///<数据目录>/mes.db` | 数据库地址，如 `postgresql+psycopg://用户:密码@主机:5432/smartmom`。 |
-| `MOM_DATA` | `./data` | 数据目录：SQLite 库、上传的文件、备份。 |
-| `MOM_BACKUP_DIR` | `<数据目录>/backups` | 备份存放位置。 |
-| `MOM_LLM_BASE_URL`、`MOM_LLM_API_KEY`、`MOM_LLM_MODEL` | – | AI 功能用的 OpenAI 兼容接口。 |
-| `MOM_ADMIN_PASSWORD` | – | `python -m smartmom create-admin` 不提示输入时用的密码。 |
-| `MOM_LOGIN_MAX_FAILS`、`MOM_LOGIN_LOCK_MINUTES` | `5`、`15` | 同一账号登录失败几次后锁定、锁几分钟（按客户端地址另有 `MOM_LOGIN_IP_MAX_FAILS`，默认 `30`）。设成 `0` 不锁。 |
+| `MOM_DEMO` | 关 | `1` 启用演示账号（`honey123`）与示范工厂数据；不设为正式安装 |
+| `MOM_DEMO_LANG` | `en` | 首次建库时的演示数据语言（`en` 或 `zh`） |
+| `MOM_LANG` | 同演示语言，否则 `en` | 请求未指定语言及后台生成文本的默认语言 |
+| `MOM_DB` | `sqlite:///<数据目录>/mes.db` | 数据库地址（如 `postgresql+psycopg://user:pass@host:5432/smartmom`） |
+| `MOM_DATA` / `MOM_BACKUP_DIR` | `./data` / `<数据目录>/backups` | 数据目录与备份目录 |
+| `MOM_LLM_BASE_URL` / `API_KEY` / `MODEL` | – | OpenAI 兼容大模型接口参数（亦可写入 `config/llm.local.json`） |
+| `MOM_ADMIN_PASSWORD` | – | `python -m smartmom create-admin` 非交互模式密码 |
+| `MOM_LOGIN_MAX_FAILS` / `LOCK_MINUTES` | `5` / `15` | 账号登录失败锁定阈值与时长（IP 限制 `MOM_LOGIN_IP_MAX_FAILS` 默认 `30`，设 `0` 不锁） |
 
-旧版本的变量名（`MES_DB`、`HM_DATA`、`MES_LLM_*` 和其他 `MES_*` / `HM_*`）仍然有效；新旧都设置时以 `MOM_*` 为准。
+配置上述 LLM 参数后，由管理员在 **系统 → AI 功能** 打开总开关即可启用（支持每日调用次数与 Token 上限控制，默认 300 次 / 40 万）。完整配置见 [docs/configuration.md](docs/configuration.md) 与 [docs/ai.md](docs/ai.md)。
 
-`python -m smartmom serve` 另有 `--http <端口>`（默认 8900）、`--host`（默认 `0.0.0.0`）、`--db <地址>`。
-完整列表见 [docs/configuration.md](docs/configuration.md)。公司信息、班次、备份时间、AI 开关、MCP 限流等在网页的
-**系统**菜单里改。
+</details>
 
-## AI 配置
+<details>
+<summary><b>最新版本 v1.2.0（2026-12-08）更新摘要</b></summary>
 
-AI 功能用 OpenAI 的 chat completions 接口格式（`POST <base_url>/chat/completions`，带工具调用），
-所以云端服务和自建的 vLLM、Ollama、LM Studio 等提供 OpenAI 兼容接口的服务都能用。
+- 适配 SimFactory 5.3 仿真重置：点击“回到现在”或重置后，数据时钟立即对齐新仿真时间，上一轮未关闭的设备状态和报警按上一轮最后时间关闭。
+- 断库期间本地缓存、恢复后补传的数据仅写入历史，不再触发智能体。
+- 缺理想节拍或无产出时，OEE 直接显示 `—` 并给出原因，不再估算数值。
+- 移除 `honeymom` 别名包，请使用 `python -m smartmom`。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-1. 配置接口，用环境变量
+</details>
 
-   ```bash
-   MOM_LLM_BASE_URL=https://api.example.com/v1
-   MOM_LLM_API_KEY=...
-   MOM_LLM_MODEL=模型名
-   ```
+---
 
-   或者把 `config/llm.example.json` 复制成 `config/llm.local.json`（不进仓库）再填写。环境变量优先于文件；旧变量名 `MES_LLM_*` 仍然有效。
-2. 用管理员登录，打开 **系统 → AI 功能**，打开总开关。之后“按需”功能（有人用时才调用大模型）就能用；
-   “后台定时”功能默认关闭，需要时再逐个打开。每天的调用次数和 token 有上限（默认 300 次 / 40 万），
-   到了就停止并说明原因；页面上能看到当天的用量。
+## 开源版与商业版
 
-代码和仓库里不带大模型地址、模型名和密钥。这三项配齐之前系统不调用大模型：AI 功能走规则版，演示模式回放录制好的回答。
-配置了大模型后，带工厂数据的提示词（查询结果、页面上下文）会发到这个接口。详见 [docs/ai.md](docs/ai.md)。
+| 对比项 | 开源版 | 商业版 |
+|---|---|---|
+| 版本 | 1.x，基于 AGPL-3.0 免费使用 | 领先开源版至少 3 个版本 |
+| 行业包 | 内置铸造、机加工、注塑、装配四个行业模板 | 另含独有的行业包及扩展套件 |
+| 移动端 App | 暂未开放 | 提供 |
+| 服务 | 社区支持（GitHub Issue） | 技术支持、实施、维护、定制等服务（实施、维护、定制依需求定价） |
 
-## 路线图
+## 使用方式
 
-下面是可能的方向，不是承诺，欢迎在 issue 里讨论：
+- **在线体验**：[申请商业版在线试用账号](https://www.honeymeta.com/smartmom/trial/)，审核通过后开通（含压铸、汽车零部件、SMT 等行业扩展包，内置虚构工厂数据）。
+- **开源自托管**：按上方 [快速开始](#快速开始) 部署本仓库代码，基于 AGPL-3.0 协议在本地服务器运行。
+- **商业版与授权**：如需集成至闭源产品、提供托管服务以豁免 AGPL 义务，或需要 SLA 技术支持与行业扩展包，请查看 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)、[官网介绍页](https://www.honeymeta.com/smartmom/) 或联系 `dev@honeymeta.com`。
 
-- 更多的行业模板和设备模板
-- 更多界面和演示数据语言
-- Kubernetes 的 Helm chart，带 TimescaleDB 的官方镜像
-- 回放器回放 OPC UA 历史和报警事件
-- 在 CI 里跑浏览器走查（Playwright）
+## 路线图与贡献
 
-## 参与贡献
-
-欢迎提交问题报告、修复、翻译、设备模板和行业模板。请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。
-贡献者需要签一次 [CLA](CLA.md)，第一次提交 pull request 时 CLA 机器人会提示。请遵守[行为准则](CODE_OF_CONDUCT.md)，
-安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
-
-主仓库：https://github.com/HoneyMeta/SmartMOM 。国内镜像：https://gitee.com/honeymeta/SmartMOM （只读，自动同步；问题和 pull request 请提到 GitHub）。
+- **路线图**：持续扩展行业模板与设备模板、增加多语言支持、提供 Kubernetes Helm Chart 与官方 TimescaleDB 镜像、在 `replayer` 中支持 OPC UA 历史与报警事件回放、在 CI 中运行 Playwright 浏览器走查。
+- **参与贡献**：提交 Issue、修复、翻译或模板前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与[行为准则](CODE_OF_CONDUCT.md)；首次提交 PR 需签署 [CLA](CLA.md)；安全漏洞请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ## 许可证
 
 Copyright (C) 2026 蜂元科技（郑州）有限责任公司（HoneyMeta Technology (Zhengzhou) Co., Ltd.）
 
-SmartMOM 采用 **GNU Affero 通用公共许可证 v3.0 或更高版本**（[LICENSE](LICENSE)）。如果你修改后通过网络给用户使用，
-AGPL 要求你向这些用户提供修改后的源代码。
-
-需要不承担 AGPL 义务的使用方式（比如放进闭源产品、做成托管服务），可以购买**商业许可证**，也可以包含带 SLA 的技术支持。
-商业版的功能、行业包、在线体验和报价见[官网介绍页](https://www.honeymeta.com/smartmom/)，许可条款见 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)，也可以联系 dev@honeymeta.com。
-
-第三方组件和致谢见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+SmartMOM 采用 **GNU Affero 通用公共许可证 v3.0 或更高版本**（[LICENSE](LICENSE)）。第三方组件与致谢见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
