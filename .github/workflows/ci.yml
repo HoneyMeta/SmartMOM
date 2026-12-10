@@ -66,6 +66,9 @@ jobs:
       - name: Document numbering
         run: python tests/code_check.py
 
+      - name: Stock transactions post once; posted rows and balances can't be edited one-sidedly
+        run: python tests/stock_ledger_check.py
+
       - name: Data foundation (migrations, permissions, audit, API keys, time series, backup/restore)
         run: python tests/foundation_check.py
 

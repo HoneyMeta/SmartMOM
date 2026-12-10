@@ -1,11 +1,14 @@
 """仓储：出入库过账、库存、盘点、零件流转带来的库存变化、AGV 任务。"""
+from functools import lru_cache
+
+from .. import i18n as _i18n
 from ..i18n import _tr
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from .. import db
 from ..auth import current_user, require_write
-from ..crud import HOOKS, attach_labels, out
+from ..crud import GUARDS, SAVE_HOOKS, attach_labels, out
 from ..db import clock
 from ..schema import TABLES
 
@@ -39,23 +42,85 @@ def move(c, ttype, material, qty, wh, to_wh=None, lot=None, ref='', who='系统'
                                    'employee': who, 'time': clock.now(), 'reason': reason, 'location': loc}, raw=True)
 
 
-# 同一个钩子位上可能已经挂了别的（services/gates.py 的冻结批次闸门）：串起来，不管哪个模块先导入都两个都执行
-_prev_txn_hook = HOOKS.get(('stock_txn', 'after_save'))
+# 手工新增的出入库记录（通用接口、审批通过后新建）：新建时过账一次，之后修改不再过账。
+# 以前挂在 after_save 上，靠原因里的“[已过账]”前缀判断过没过账：英文界面写进去的是译文前缀（[Posted]），系统生成的流水根本没有前缀，
+# 改一次原因就重复过账一次。现在挂在 SAVE_HOOKS 上只认“新建”；前缀照旧写，只用于显示。
+# 冻结批次闸门（services/gates.py）还在 after_save 上，先于这里执行。
+_POSTED = '[已过账]'
 
 
-def _after_txn(c, rid, user):
-    """手工新增的出入库单过账（只在新建时过账一次）。"""
-    if _prev_txn_hook:
-        _prev_txn_hook(c, rid, user)
-    t = db.get(c, 'stock_txn', rid)
-    if t.get('reason') and t['reason'].startswith('[已过账]'):
+@lru_cache(maxsize=1)
+def posted_marks() -> tuple:
+    """“已过账”标记在各界面语言下的写法（不带结尾空格）。"""
+    marks = {_POSTED}
+    try:
+        v = _i18n._lookup(_POSTED + ' ', 'en')
+    except Exception:
+        v = None
+    if v and v.strip():
+        marks.add(v.strip())
+    return tuple(marks)
+
+
+def strip_posted(reason) -> str:
+    """去掉原因前面的“已过账”标记（不管是哪种界面语言写的）。"""
+    s = reason or ''
+    for m in posted_marks():
+        if s.startswith(m):
+            return s[len(m):].lstrip(' ')
+    return s
+
+
+def _post_new_txn(c, entity, rid, user, op):
+    if entity != 'stock_txn' or op != 'create':
         return
+    t = db.get(c, 'stock_txn', rid)
     move(c, t['ttype'], t['material'], t['qty'] or 0, t['warehouse'], t['to_warehouse'], t['lot'], txn=False, loc=t['location'])
-    db.update(c, 'stock_txn', rid, {'reason': _tr('[已过账] ') + (t['reason'] or ''), 'employee': t['employee'] or user['name'] or user['username'],
+    u = user or {}
+    db.update(c, 'stock_txn', rid, {'reason': _tr('[已过账] ') + strip_posted(t['reason']), 'employee': t['employee'] or u.get('name') or u.get('username') or _tr('系统'),
                                     'time': t['time'] or clock.now()}, raw=True)
 
 
-HOOKS[('stock_txn', 'after_save')] = _after_txn
+if _post_new_txn not in SAVE_HOOKS:
+    SAVE_HOOKS.insert(0, _post_new_txn)
+
+
+# 库存余额和出入库流水只能一起变：通用接口不能单改一边，否则余额和流水对不上。
+_TXN_FIXED = ('ttype', 'material', 'qty', 'warehouse', 'to_warehouse', 'lot', 'location')
+_STOCK_FIXED = ('material', 'warehouse', 'location', 'lot', 'qty')
+
+
+def _same(a, b) -> bool:
+    if a in (None, '') and b in (None, ''):
+        return True
+    try:
+        return abs(float(a) - float(b)) < 1e-9
+    except (TypeError, ValueError):
+        return str(a) == str(b)
+
+
+def _changes(body, row, fields) -> bool:
+    return any(k in (body or {}) and not _same(body[k], row.get(k)) for k in fields)
+
+
+def _ledger_guard(entity, op, body, user, row=None):
+    if row is None:
+        return None
+    if entity == 'stock_txn':
+        if op == 'delete':
+            raise HTTPException(409, _tr('出入库记录已过账，不能删除。记错了请再记一笔反向的出入库，或做库存调整'))
+        if op == 'update' and _changes(body, row, _TXN_FIXED):
+            raise HTTPException(409, _tr('出入库记录已过账，类型、物料、数量、仓库、库位和批次不能再改。记错了请再记一笔反向的出入库，或做库存调整'))
+    elif entity == 'stock':
+        if op == 'update' and _changes(body, row, _STOCK_FIXED):
+            raise HTTPException(409, _tr('库存数量只能通过出入库、库存调整或盘点改变，不能直接修改'))
+        if op == 'delete' and abs(float(row.get('qty') or 0)) > 1e-9:
+            raise HTTPException(409, _tr('库存不为零，不能删除。请先通过出入库、库存调整或盘点把它调到零'))
+    return None
+
+
+if _ledger_guard not in GUARDS:
+    GUARDS.append(_ledger_guard)
 
 
 def _wh(c, wtype):

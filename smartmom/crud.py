@@ -18,6 +18,7 @@ from .schema import BY_NAME, TABLES
 router = APIRouter()
 ACTIONS: dict = {}          # (实体, 动作) -> fn(conn, row, body, user) -> dict|None
 HOOKS: dict = {}            # (实体, 'after_save') -> fn(conn, id, user)
+SAVE_HOOKS: list = []       # fn(conn, 实体, id, 用户, 'create'|'update')：通用接口新增 / 修改之后（在 HOOKS 的 after_save 之后，同一事务）
 # M3 可配置（smartmom/impl，见 docs/dev/config.md）：自定义字段的筛选 / 排序 / 搜索 / 导出列 / 引用标签；写入前的守卫（必填、审批流程）
 EXT_FILTER = None           # fn(实体, 表, 字段, 'eq'|'ge'|'lt', 值) -> 条件 | None
 EXT_SORT = None             # fn(实体, 表, 字段) -> 排序表达式 | None
@@ -239,6 +240,8 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal)):
         h = HOOKS.get((entity, 'after_save'))
         if h:
             h(c, rid, user)
+        for h in SAVE_HOOKS:
+            h(c, entity, rid, user, 'create')
     return {'ok': True, 'id': rid}
 
 
@@ -269,6 +272,8 @@ def update_(entity: str, rid: int, body: dict = Body(...), user=Depends(principa
         h = HOOKS.get((entity, 'after_save'))
         if h:
             h(c, rid, user)
+        for h in SAVE_HOOKS:
+            h(c, entity, rid, user, 'update')
     return {'ok': True}
 
 

@@ -62,7 +62,8 @@ def _std(c, material) -> float | None:
 
 
 def _ref_price(c, t) -> tuple[float | None, str]:
-    reason = (t.get('reason') or '').replace('[已过账] ', '')
+    from ..services.warehouse import strip_posted
+    reason = strip_posted(t.get('reason'))
     ref = t.get('ref_doc') or ''
     if _i18n.matches(reason, '采购入库') and ref:
         rc = db.get(c, 'purchase_receipt', code=ref)
