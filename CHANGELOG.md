@@ -1,5 +1,65 @@
 # Changelog
 
+## 1.3.0 (2026-12-10)
+
+Dark mode, a stock posting fix, tidier generic pages, and API docs that work offline. No migration.
+
+### Stock transactions
+
+- A stock transaction was posted again each time its row was saved after it was created (from the generic page or
+  `PUT /api/e/stock_txn/<id>`) when the interface language was English (the default) or when the system had
+  generated the transaction. The "already posted" check only knew the Chinese marker, so editing a transaction's
+  reason five times added its quantity five more times. Transactions now post once, when they are created.
+- Generic API: a posted transaction can no longer change its type, material, quantity, warehouse, location or lot,
+  and can't be deleted. A stock row can't change its material, warehouse, location, lot or quantity directly, and can
+  only be deleted at zero. Both answer 409. Correct stock with a reverse transaction, an adjustment or a cycle count
+  (Stock page). If your own scripts edit `stock` or `stock_txn` rows, change them before upgrading.
+- If transactions were edited after they were created on an English instance, balances may be wrong; a cycle count
+  puts them right.
+- Test: `tests/stock_ledger_check.py` (in CI).
+
+### Dark mode
+
+- A switch in the top bar, next to the language menu, turns the whole interface dark and back. The choice is kept in
+  the browser; light is the default. Tables, cards, drawers, charts, the AI dock, the command palette and the side
+  menu follow it; printouts and label previews stay white. Below 1600 px the switch shows only its icon.
+
+### Generic pages and forms
+
+- Fields hidden for a role in the form configuration were hidden only in the edit form. They are now also left out
+  of the list columns, the filters, the detail panel and its child tables, and the CSV export for that role. The
+  JSON API still returns them: hiding a field is not a permission.
+- Clearing a dropdown, date or reference field and saving kept the old value; the field is now emptied. Emptying a
+  required field, including a required custom field, is refused on edit as it already was on create.
+- JSON fields (a route step's process parameters, for example) read as `name: value` lines in the detail panel and
+  are edited the same way; the form showed `[object Object]` before. Nested data is still edited as JSON.
+- Reference pickers show the dropdown arrow like the other selects.
+- Sales and purchase order panel: the related-document tabs show status names instead of codes (`draft`).
+
+### Data sources
+
+- A failed connection (data sources, OPC UA browsing) showed the raw exception, e.g. `[WinError 1225] ...`. It now
+  says what probably went wrong (refused, timed out, unknown host, query failed) and what to check; the raw error is
+  under "Details".
+
+### AI toolbar
+
+- The toolbar over a hovered table row sat at the row's right end and covered the last columns. It now sits above
+  the row (below it near the top bar), next to the pointer. It has a close button, and the user menu switches it off
+  and on.
+
+### Works offline
+
+- `/api/docs` loaded Swagger UI from a public CDN, so the page was blank without internet. Swagger UI 5.17.14
+  (Apache-2.0) is now bundled and served by the app, and the page no longer sends the API description to
+  validator.swagger.io. New check `tests/offline_assets_check.py` (in CI): no scripts, style sheets or fonts from a
+  public CDN in the shipped code.
+
+### Smaller fixes
+
+- On-screen hints no longer point to `docs/dev/...` files that are not in this repository (ERP connector note,
+  voucher export, label-template import).
+
 ## 1.2.0 (2026-12-08)
 
 Works with the runs and resets of SimFactory 5.3, two calculation fixes, and the `honeymom` alias is gone. No migration.
