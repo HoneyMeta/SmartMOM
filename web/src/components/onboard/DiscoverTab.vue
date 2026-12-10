@@ -8,6 +8,10 @@
           </el-select>
           <span class="muted small">{{ $t('discoverTab.expandNodesToSeeChildren') }}</span>
         </div>
+        <div v-if="browseErr" class="berr" data-test="opc-error">
+          <span>{{ browseErr.msg }}</span>
+          <details v-if="browseErr.raw"><summary>{{ $t('common.details2') }}</summary><span class="hm-mono">{{ browseErr.raw }}</span></details>
+        </div>
         <div class="split">
           <div class="tree">
             <el-tree v-if="opc && treeKey" :key="treeKey" lazy :load="loadNode" :props="{ label: 'label', isLeaf: 'leaf' }" node-key="nodeid" show-checkbox check-strictly
@@ -70,14 +74,17 @@ const S_COLS = [{ key: 'address', label: $t('discoverTab.topicAddress') }, { key
 const fmtV = (v: any) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? v.join(' ~ ') : typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(3) : String(v));
 let timer: any = null;
 
-function reloadTree() { treeKey.value++; cur.value = null; checked.value = []; }
+// Browse failure: the server's explanation inline (server unreachable…), the raw error under "Details"
+const browseErr = ref<{ msg: string; raw: string } | null>(null);
+function reloadTree() { treeKey.value++; cur.value = null; checked.value = []; browseErr.value = null; }
 async function loadNode(node: any, resolve: (d: any[]) => void) {
   if (!opc.value) return resolve([]);
   try {
-    const r = await get(`/api/onboard/opcua/browse?datasource=${opc.value}` + (node.level > 0 ? '&node=' + encodeURIComponent(node.data.nodeid) : ''));
+    const r = await get(`/api/onboard/opcua/browse?datasource=${opc.value}` + (node.level > 0 ? '&node=' + encodeURIComponent(node.data.nodeid) : ''), true);
+    browseErr.value = null;
     const parent = node.level > 0 ? node.data.path || [] : [];
     resolve(r.children.map((c: any) => ({ ...c, label: c.display_name || c.browse_name || c.nodeid, leaf: c.node_class === 'Variable' && !c.has_children, path: [...parent, c.display_name] })));
-  } catch { resolve([]); }
+  } catch (e: any) { browseErr.value = { msg: e.message, raw: e.detail?.error || '' }; resolve([]); }
 }
 function onCheck(_d: any, st: any) { checked.value = st.checkedNodes.filter((n: any) => n.node_class === 'Variable'); }
 async function addNodes() {
@@ -121,4 +128,6 @@ onUnmounted(() => clearInterval(timer));
 .ar { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px; padding: 3px 0; border-bottom: 1px dashed var(--hm-hairline); }
 .ak { color: var(--hm-text-3); } .av { word-break: break-all; }
 .small { font-size: var(--hm-fs-xs); } .muted { color: var(--hm-text-3); } .pad { padding: 10px; }
+.berr { margin-bottom: 8px; padding: 8px 10px; border-radius: 6px; background: var(--hm-fault-soft); color: var(--hm-fault-ink); font-size: var(--hm-fs-sm); }
+.berr details { margin-top: 4px; color: var(--hm-text-3); font-size: var(--hm-fs-xs); } .berr summary { cursor: pointer; } .berr .hm-mono { word-break: break-all; }
 </style>

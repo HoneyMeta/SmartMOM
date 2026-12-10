@@ -481,8 +481,9 @@ async def ob_browse(datasource: int, node: str = '', user=Depends(require(P_DISC
         raise HTTPException(400, _tr('只有 OPC UA 数据源能浏览'))
     try:
         return await opcua_browse.browse(ds, node or None)
-    except Exception as ex:
-        raise HTTPException(400, _tr('浏览失败：{ex}', ex=ex))
+    except Exception as ex:          # 给用户看说明，原始错误放 error（界面上的“详情”）
+        from ..collector import conn_hint
+        raise HTTPException(400, {'msg': _tr('浏览失败：{hint}', hint=_tr(conn_hint(ex))), 'error': str(ex)[:300]})
 
 
 @router.post('/api/onboard/opcua/add')
@@ -495,7 +496,8 @@ async def ob_browse_add(body: dict = Body(...), user=Depends(require(P_CONFIRM))
     try:
         attrs = await opcua_browse.attributes(ds, body.get('nodes') or [])
     except Exception as ex:
-        raise HTTPException(400, _tr('读节点属性失败：{ex}', ex=ex))
+        from ..collector import conn_hint
+        raise HTTPException(400, {'msg': _tr('读节点属性失败：{hint}', hint=_tr(conn_hint(ex))), 'error': str(ex)[:300]})
     with db.engine.begin() as c:
         dev = db.get(c, 'equipment', code=body['device']) if body.get('device') else None
         n = 0

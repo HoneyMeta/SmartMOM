@@ -27,7 +27,7 @@ export async function call(method: string, path: string, body?: any, quiet = fal
   if (!r.ok) {
     const msg = typeof j.detail === 'string' ? j.detail : (j.detail?.msg || r.statusText);
     if (!quiet) ElMessage.error(msg);
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { detail: j?.detail });          // detail: the server's structured detail (e.g. {msg, error} — the raw error for a "Details" view)
   }
   return j;
 }

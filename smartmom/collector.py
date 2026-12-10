@@ -98,6 +98,26 @@ def transform(m: dict, v):
     return v
 
 
+# 连接 / 读取失败时给用户看的说明（消息 id，显示时按语言翻译）；原始错误（如 [WinError 1225] …）不直接显示，放在“详情”里
+CONN_REFUSED = '连接被拒绝：检查地址、端口和设备是否在线'
+CONN_TIMEOUT = '连接超时：检查网络、防火墙和设备是否在线'
+CONN_NO_HOST = '找不到这个地址：检查主机名或 IP 是否写对'
+CONN_FAILED = '连接失败：检查地址、端口、协议设置和设备是否在线'
+QUERY_FAILED = '查询失败：检查连接串、表名和字段设置'
+
+
+def conn_hint(ex, fallback=CONN_FAILED) -> str:
+    """连接异常 → 上面的一条说明（消息 id）。"""
+    low = str(ex).lower()
+    if isinstance(ex, ConnectionRefusedError) or any(x in low for x in ('refused', '[winerror 1225]', '[winerror 10061]', '[errno 111]')):
+        return CONN_REFUSED
+    if isinstance(ex, (TimeoutError, asyncio.TimeoutError)) or any(x in low for x in ('timed out', 'timeout', '[winerror 10060]')):
+        return CONN_TIMEOUT
+    if any(x in low for x in ('getaddrinfo', 'name or service not known', 'nodename nor servname', '[winerror 11001]', '[errno 11001]')):
+        return CONN_NO_HOST
+    return fallback
+
+
 class StatusMap(dict):
     """Data-source status: stored as (message id, code, kwargs); reading renders the text in the current request language."""
     def put(self, k, msg, code='', **kw):
@@ -109,6 +129,11 @@ class StatusMap(dict):
     def code(self, k):
         v = dict.get(self, k)
         return v[1] if v else ''
+
+    def detail(self, k):
+        """原始错误（连接失败时给“详情”看；状态文字本身是给用户看的说明，见 conn_hint）。"""
+        v = dict.get(self, k)
+        return (v[2].get('detail') or '') if v else ''
 
     def codes(self):
         return {k: v[1] for k, v in dict.items(self)}
@@ -432,7 +457,7 @@ class Collector:
                     pass
                 raise
             except Exception as ex:
-                self.set_status(ds, '连接失败：{ex}', 'error', ex=str(ex)[:140])
+                self.set_status(ds, conn_hint(ex), 'error', detail=str(ex)[:300])
                 log.warning('mqtt %s: %s', url, ex)
                 try:
                     await cli.disconnect()
@@ -559,7 +584,7 @@ class Collector:
             except asyncio.CancelledError:
                 raise
             except Exception as ex:
-                self.set_status(ds, '连接失败：{ex}', 'error', ex=str(ex)[:140])
+                self.set_status(ds, conn_hint(ex), 'error', detail=str(ex)[:300])
                 await asyncio.sleep(5)
 
     # ---------- Modbus ----------
@@ -612,7 +637,7 @@ class Collector:
                 cli.close()
                 raise
             except Exception as ex:
-                self.set_status(ds, '连接失败：{ex}', 'error', ex=str(ex)[:140])
+                self.set_status(ds, conn_hint(ex), 'error', detail=str(ex)[:300])
                 cli.close()
                 await asyncio.sleep(5)
 
@@ -638,7 +663,7 @@ class Collector:
             except asyncio.CancelledError:
                 raise
             except Exception as ex:
-                self.set_status(ds, '查询失败：{ex}', 'error', ex=str(ex)[:140])
+                self.set_status(ds, conn_hint(ex, QUERY_FAILED), 'error', detail=str(ex)[:300])
                 await asyncio.sleep(max(iv, 5))
 
     def _sql_poll(self, ds):

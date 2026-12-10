@@ -32,7 +32,9 @@
       <HmDataTable :columns="SRC_COLS" :rows="s?.sources || []" row-key="id" :ai="false" :loading="!s" :empty-text="$t('overviewTab.noDataSourcesYet')">
         <template #cell-protocol="{ row }">{{ PROTO_CN[row.protocol] || row.protocol }}</template>
         <template #cell-endpoint="{ row }"><span class="hm-mono small">{{ row.endpoint || '—' }}</span><span v-if="row.prefix" class="hm-mono small muted"> · {{ row.prefix }}</span></template>
-        <template #cell-status="{ row }"><HmTag :tone="/connected|push|\u5df2\u8fde\u63a5|\u63a8\u9001/i.test(row.status || '') ? 'ok' : row.enabled ? 'bad' : 'neutral'">{{ row.enabled ? (row.status || $t('common.notConnected')) : $t('overviewTab.disabled') }}</HmTag></template>
+        <template #cell-status="{ row }"><HmTag :tone="/connected|push|\u5df2\u8fde\u63a5|\u63a8\u9001/i.test(row.status || '') ? 'ok' : row.enabled ? 'bad' : 'neutral'">{{ row.enabled ? (row.status || $t('common.notConnected')) : $t('overviewTab.disabled') }}</HmTag>
+          <el-popover v-if="row.enabled && row.detail" trigger="click" width="360" placement="bottom-start"><template #reference><el-button link size="small" class="det" data-test="ds-error-detail">{{ $t('common.details2') }}</el-button></template>
+            <span class="hm-mono small">{{ row.detail }}</span></el-popover></template>
         <template #cell-values="{ row }"><span class="hm-num">{{ row.values }}</span><span v-if="row.last_seen_s !== null" class="muted small"> {{ $t('overviewTab.n0SAgo', [row.last_seen_s]) }}</span></template>
         <template #cell-op="{ row }">
           <el-button v-if="['mqtt', 'sparkplug', 'sql', 'http'].includes(row.protocol)" v-perm="'onboard.discover.run'" link size="small" type="primary" @click="discover(row)">
@@ -161,7 +163,7 @@ onUnmounted(() => clearInterval(timer));
 .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1279px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.url { width: 300px; } .tok { width: 130px; }
+.url { width: 300px; } .tok { width: 130px; } .det { margin-left: 6px; }
 .note { margin: 0 0 10px; color: var(--hm-text-2); font-size: var(--hm-fs-sm); line-height: 1.6; }
 .small { font-size: var(--hm-fs-xs); } .muted { color: var(--hm-text-3); } .warnc { color: var(--hm-idle-ink); margin: 6px 0; }
 .reps { margin: 10px 0 0; padding-left: 18px; color: var(--hm-text-2); font-size: var(--hm-fs-sm); }
