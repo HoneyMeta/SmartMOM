@@ -49,6 +49,9 @@ jobs:
       - name: Licenses of the Python dependencies (no GPL / AGPL, LGPL only where allowed)
         run: python tests/license_check.py
 
+      - name: Works offline (no scripts, styles or fonts from a public CDN; bundled Swagger UI served by the app)
+        run: python tests/offline_assets_check.py
+
       - name: i18n (backend and web sources)
         env:
           MOM_DEMO_LANG: en

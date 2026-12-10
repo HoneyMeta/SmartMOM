@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from .. import audit, compat, context, db, perms
 from ..crud import attach_labels, out
@@ -936,10 +936,14 @@ def v1_get(kind: str, code: str = '', updated_since: str = '', limit: int = 500,
     return {'items': out(rows)}
 
 
+# Swagger UI 5.17.14（swagger-ui-dist，Apache-2.0）随包带在 smartmom/static/ 下，从本服务加载，不走公网 CDN（没有外网也能看接口说明）；
+# validatorUrl: null —— 不把接口说明发到 validator.swagger.io 校验。
+SWAGGER_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'swagger-ui-dist-5.17.14')
+SWAGGER_FILES = {'swagger-ui.css': 'text/css; charset=utf-8', 'swagger-ui-bundle.js': 'application/javascript; charset=utf-8'}
 SWAGGER = """<!doctype html><html><head><meta charset="utf-8"><title>智能 MOM 接口</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css"></head>
-<body><div id="ui"></div><script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
-<script>window.ui = SwaggerUIBundle({url: '/api/openapi.json', dom_id: '#ui', persistAuthorization: true});</script>
+<link rel="stylesheet" href="/api/docs/static/swagger-ui.css"></head>
+<body><div id="ui"></div><script src="/api/docs/static/swagger-ui-bundle.js"></script>
+<script>window.ui = SwaggerUIBundle({url: '/api/openapi.json', dom_id: '#ui', persistAuthorization: true, validatorUrl: null});</script>
 <noscript>接口说明（OpenAPI JSON）：<a href="/api/openapi.json">/api/openapi.json</a></noscript></body></html>"""
 
 
@@ -964,3 +968,9 @@ def install_docs(app):
     @app.get('/api/docs', include_in_schema=False)
     def docs_page():
         return HTMLResponse(SWAGGER)
+
+    @app.get('/api/docs/static/{name}', include_in_schema=False)
+    def docs_static(name: str):
+        if name not in SWAGGER_FILES:
+            raise HTTPException(404, _tr('没有这个文件'))
+        return FileResponse(os.path.join(SWAGGER_DIR, name), media_type=SWAGGER_FILES[name], headers={'Cache-Control': 'public, max-age=86400'})

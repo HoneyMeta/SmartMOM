@@ -82,6 +82,13 @@ From `web/package.json`; bundled into `web/dist` by the build.
 
 Build tools (not part of the shipped UI): Vite (MIT), @vitejs/plugin-vue (MIT), TypeScript (Apache-2.0).
 
+Served by the Python package: Swagger UI 5.17.14 (`swagger-ui-dist`, `smartmom/static/swagger-ui-dist-5.17.14/`, Apache-2.0, with its
+LICENSE and NOTICE) for the API documentation page `/api/docs`.
+
+All of these are shipped with SmartMOM and loaded from the SmartMOM server itself: the system loads no scripts, styles or
+fonts from a public CDN at run time (`python tests/offline_assets_check.py`). The vendored files keep their licence texts
+next to them (`*-LICENSE.txt`, `LICENSE`, `NOTICE`).
+
 ## Docker images
 
 | Image | Used for | License |
