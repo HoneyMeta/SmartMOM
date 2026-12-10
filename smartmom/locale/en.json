@@ -433,7 +433,7 @@
 "valve|cmd|extend|retract|clamp|push|fwd|阀|伸出|缩回|夹紧|松开|推|正转|动作": "valve|cmd|extend|retract|clamp|push|fwd|Valve|Extend|Retract|Clamp|Release|Push|Forward Rotation|Action",
 "x坐标": "X Coordinate",
 "y坐标": "Y Coordinate",
-"{\"elements\": [...]}，见 docs/dev/exec.md": "{\"elements\": [...]}, see docs/dev/exec.md",
+"{\"elements\": [...]}，即标签设计器保存的版面格式": "{\"elements\": [...]}, the layout format the label designer saves",
 "{begin@code}（{begin@defect_name}）：起草 8D": "{begin@code} ({begin@defect_name}): Draft 8D",
 "{begin@defect_name} 判定 标准 处置": "{begin@defect_name} acceptance criteria and disposition",
 "{begin@equipment_code} 停机：建维修工单": "{begin@equipment_code} downtime: Create repair work order",

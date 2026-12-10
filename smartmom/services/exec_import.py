@@ -52,7 +52,7 @@ def register_all():
 
     def _tpl_cols():
         return [Col('code', _tr('编码'), req=True), Col('name', _tr('名称'), req=True), Col('usage', _tr('用途'), 'enum', enum=LABEL_USE), Col('width_mm', _tr('宽 mm'), 'float', req=True),
-                Col('height_mm', _tr('高 mm'), 'float', req=True), Col('customer', _tr('客户')), Col('layout', _tr('版面 JSON'), 'json', req=True, hint=_tr('{"elements": [...]}，见 docs/dev/exec.md')),
+                Col('height_mm', _tr('高 mm'), 'float', req=True), Col('customer', _tr('客户')), Col('layout', _tr('版面 JSON'), 'json', req=True, hint=_tr('{"elements": [...]}，即标签设计器保存的版面格式')),
                 Col('sample', _tr('样例数据 JSON'), 'json')]
 
     def _tpl_write(ctx, v, existing):
