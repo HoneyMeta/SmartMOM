@@ -294,14 +294,16 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v1.2.0 (2026-12-08)</b></summary>
+<summary><b>Latest release v1.3.0 (2026-12-10)</b></summary>
 
-- Works with the simulation resets of SimFactory 5.3: after "Back to now" or a reset, the data clock follows the new
-  simulation time at once, and equipment states and alarms still open from the previous run are closed at its last
-  time.
-- Data replayed from the local spool after a database outage goes into history only and no longer triggers agents.
-- When the ideal cycle time or the output is missing, OEE shows `—` with the reason instead of a guessed value.
-- The `honeymom` alias package is gone; use `python -m smartmom`. Full history in [CHANGELOG.md](CHANGELOG.md).
+- Dark mode: a light / dark switch next to the language menu in the top bar. The whole interface follows it, and the
+  choice is kept in the browser.
+- Stock transactions post once, on create. On English instances every later save used to post them again. Posted
+  transactions and stock balances can no longer be changed on their own (409).
+- Generic pages: fields hidden for a role in the form configuration also stay out of lists, filters, details and CSV
+  export; cleared fields are saved; JSON fields read and edit as `name: value` lines.
+- Data source and OPC UA connection failures say what probably went wrong and what to check, and `/api/docs` works
+  offline. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
