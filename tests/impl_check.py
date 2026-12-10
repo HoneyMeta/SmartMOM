@@ -414,6 +414,32 @@ crud.update_('material', fm, {'price': 99, 'name': 'y'}, user=planner)
 with db.engine.connect() as c:
     fr = db.get(c, 'material', fm)
 ok('表单配置：计划员只读的单价改动被忽略', fr['price'] == 5 and fr['name'] == 'y', (fr['price'], fr['name']))
+# 修改时清空字段（前端传 null）：非必填的清空，必填的拒绝（系统必填、按角色必填、自定义字段必填）
+crud.update_('material', fm, {'spec': None}, user=admin)
+with db.engine.connect() as c:
+    fr = db.get(c, 'material', fm)
+ok('修改时传 null 清空非必填字段', fr['spec'] is None, fr['spec'])
+ok2, why = raises(lambda: crud.update_('material', fm, {'name': None}, user=admin), 400)
+ok('修改时不能清空系统必填字段（名称）', ok2 and '名称' in str(why), why)
+crud.update_('material', fm, {'spec': 's'}, user=admin)
+ok2, why = raises(lambda: crud.update_('material', fm, {'spec': ''}, user=planner), 400)
+ok('修改时不能清空按角色必填的字段', ok2 and '规格' in str(why), why)
+iapi.cf_create({'entity': 'material', 'key': 'grade', 'label': '牌号', 'ftype': 'text', 'required': True}, user=admin)
+cf.invalidate()
+ok2, why = raises(lambda: crud.update_('material', fm, {'x_grade': None}, user=admin), 400)
+ok('修改时不能清空必填的自定义字段', ok2 and '牌号' in str(why), why)
+crud.update_('material', fm, {'name': 'z'}, user=admin)
+ok('没传的必填自定义字段不检查（只改传进来的键）', crud.get_('material', fm, user=admin)['item']['name'] == 'z')
+iapi.cf_delete(next(d_['id'] for d_ in cf.fields('material') if d_['key'] == 'x_grade'), user=admin)
+cf.invalidate()
+# 表单配置：按角色隐藏的字段导出 CSV 时也不出（列表、详情由前端按同一规则隐藏）
+forms.save('material', {'required': {'spec': ['planner']}, 'hidden': {'price': ['planner']}}, admin)
+ok('表单配置：hidden_for 给出对这个角色隐藏的字段', forms.hidden_for('material', planner) == {'price'} and not forms.hidden_for('material', admin),
+   (forms.hidden_for('material', planner), forms.hidden_for('material', admin)))
+h_pl = crud.export('material', req(''), user=planner).body.decode('utf-8-sig').splitlines()[0]
+h_ad = crud.export('material', req(''), user=admin).body.decode('utf-8-sig').splitlines()[0]
+ok('表单配置：导出 CSV 不出对计划员隐藏的单价列，管理员照常有', '单价' not in h_pl and '单价' in h_ad and '规格' in h_pl, (h_pl, h_ad))
+ok('表单配置：隐藏不是权限，接口照常返回', 'price' in crud.get_('material', fm, user=planner)['item'])
 forms.reset('material', admin)
 
 # ───────────────────────── E 审批流程 ─────────────────────────

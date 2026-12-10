@@ -1,6 +1,8 @@
 <template>
-  <el-select :model-value="modelValue" filterable remote clearable :remote-method="search" :loading="loading" :placeholder="$t('refSelect.typeToSearch')" style="width:100%"
-    @update:model-value="(v: any) => emit('update:modelValue', v)" @visible-change="(v: boolean) => v && !opts.length && search('')">
+  <!-- remote-show-suffix: keep the dropdown arrow, so it reads as a pick list like the other selects.
+       Clearing emits null, not undefined: JSON drops undefined, so an emptied reference would not be saved. -->
+  <el-select :model-value="modelValue" filterable remote remote-show-suffix clearable :remote-method="search" :loading="loading" :placeholder="$t('refSelect.typeToSearch')" style="width:100%"
+    @update:model-value="(v: any) => emit('update:modelValue', v === undefined ? null : v)" @visible-change="(v: boolean) => v && !opts.length && search('')">
     <el-option v-for="o in opts" :key="o.id" :label="o.label" :value="o.id" />
   </el-select>
 </template>

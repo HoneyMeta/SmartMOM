@@ -2,10 +2,12 @@
 
     {"groups": [{"title": "基本信息", "fields": ["code", "name", "x_color"]}, {"title": "计划", "fields": ["qty", "due"]}],
      "required": {"customer": ["*"], "remark": ["planner"]},      # 字段 → 哪些角色必填（* = 所有人）
-     "hidden":   {"price": ["operator", "qc"]},                   # 字段 → 哪些角色看不到（表单 / 详情里不显示）
+     "hidden":   {"price": ["operator", "qc"]},                   # 字段 → 哪些角色看不到（表单、列表、详情、导出、默认打印都不出）
      "readonly": {"priority": ["operator"]}}                      # 字段 → 哪些角色只读
-- 前端：/api/meta 的实体说明里带 form（EntityPage 的新增 / 编辑表单按它分组、排序、必填、隐藏、只读）。
-- 后端：新增 / 修改时检查"按角色必填"（和自定义字段的必填），只读字段对这些角色忽略改动；隐藏只影响界面（接口照常返回，权限请用角色权限点和数据范围）。
+- 前端：/api/meta 的实体说明里带 form（EntityPage 的新增 / 编辑表单按它分组、排序、必填、隐藏、只读；
+  隐藏的字段在列表列、筛选、批量修改、详情抽屉和子表里也不显示）。
+- 后端：新增 / 修改时检查"按角色必填"（和自定义字段的必填），只读字段对这些角色忽略改动；
+  导出 CSV 和默认打印页不出隐藏字段（crud.HIDDEN / hidden_for）。隐藏不是权限：JSON 接口照常返回，真正不让看请用角色权限点和数据范围。
 """
 from ..i18n import _tr
 import threading
@@ -122,10 +124,11 @@ def guard(entity, op, body, user, row):
             miss.append(f)
         elif op == 'update' and f in (body or {}) and body.get(f) in (None, ''):
             miss.append(f)
-    if op == 'create':
-        for d in cf.fields(entity):
-            if d.get('required') and (body or {}).get(d['key']) in (None, '') and d['key'] not in miss:
-                miss.append(d['key'])
+    for d in cf.fields(entity):          # 自定义字段的必填：新增时要填，修改时不能清空（没传的不动）
+        if not d.get('required') or d['key'] in miss:
+            continue
+        if (op == 'create' or d['key'] in (body or {})) and (body or {}).get(d['key']) in (None, ''):
+            miss.append(d['key'])
     if miss:
         labels = field_names(entity)
         raise HTTPException(400, _tr('请填写') + _tr('、').join(labels.get(f, f) for f in miss))
@@ -134,6 +137,13 @@ def guard(entity, op, body, user, row):
             if _hit(rs, user) and f in body and row is not None and str(body.get(f) or '') != str(row.get(f) or ''):
                 body.pop(f, None)          # 这个角色只读：忽略改动
     return None
+
+
+def hidden_for(entity, user) -> set:
+    """表单配置里对这个用户的角色隐藏的字段名（导出 CSV、默认打印页用；界面上同样的规则在 web/src/impl/forms.ts hiddenFor）。"""
+    if user is None:
+        return set()
+    return {f for f, rs in ((get(entity) or {}).get('hidden') or {}).items() if _hit(rs, user)}
 
 
 def _spec(out):
@@ -148,5 +158,6 @@ def install():
     from .. import schema as sch
     if guard not in crud.GUARDS:
         crud.GUARDS.insert(0, guard)
+    crud.HIDDEN = hidden_for
     if _spec not in sch.SPEC_HOOKS:
         sch.SPEC_HOOKS.append(_spec)

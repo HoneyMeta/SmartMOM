@@ -1,4 +1,5 @@
 // Form config (docs/dev/config.md "Form Config"): groups and orders fields by the entity's form (from /api/meta), marks required / hidden / read-only by the current user's role.
+// Hidden fields are also left out of the list and the detail drawer (hiddenFor).
 import { $t } from '../i18n';
 import { roleList } from './state';
 
@@ -17,6 +18,13 @@ export function layoutGroups(entity: any, fields: any[]) {
   const rest = shown.filter((f) => !used.has(f.name));
   if (rest.length) groups.push({ title: $t('common.other'), fields: rest.map(mark) });
   return groups;
+}
+
+/** Names of the fields the form config hides from the current user's roles. EntityPage leaves them out everywhere:
+ *  the form, the list columns, the filters, batch edit and the detail drawer (also its child tables). */
+export function hiddenFor(entity: any): Set<string> {
+  const h = entity?.form?.hidden || {};
+  return new Set(Object.keys(h).filter((n) => hit(h[n])));
 }
 
 /** Before create / save: role-required fields left empty → returns the list of missing field names */

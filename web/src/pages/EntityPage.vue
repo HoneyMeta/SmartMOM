@@ -46,7 +46,7 @@
           </el-popconfirm>
         </div>
         <el-descriptions :column="descCols" border size="small">
-          <el-descriptions-item v-for="f in E.fields.filter((x: any) => x.name !== 'password_hash')" :key="f.name" :label="f.label" :span="f.t === 'text' || f.t === 'json' ? descCols : 1">
+          <el-descriptions-item v-for="f in detailFields" :key="f.name" :label="f.label" :span="f.t === 'text' || f.t === 'json' ? descCols : 1">
             <Cell :f="f" :row="detail.item" full />
           </el-descriptions-item>
         </el-descriptions>
@@ -129,7 +129,7 @@ import { askAssistant, canWrite, del, ent, get, post, put, setAssistantRecord, t
 import { can, entPerm } from '../perm';
 import RefSelect from '../components/RefSelect.vue';
 import CfFile from '../impl/CfFile.vue';                    // M3: file type for custom fields
-import { layoutGroups, missingRequired } from '../impl/forms';    // M3: form config (groups, role-based required / hidden / read-only)
+import { hiddenFor, layoutGroups, missingRequired } from '../impl/forms';    // M3: form config (groups, role-based required / hidden / read-only)
 import InspGaugeSelect from '../components/exec/InspGaugeSelect.vue';
 import './aiActions';
 
@@ -161,20 +161,24 @@ const aiRows = computed(() => ({
     data: { ...Object.fromEntries(cols.value.map((f: any) => [f.label, f.t === 'ref' ? r[f.name + '__label'] : f.t === 'enum' ? (f.enum?.[r[f.name]] ?? r[f.name]) : r[f.name]])),
       id: r.id, ...(props.entity === 'equipment' ? { equipment_id: r.id } : r.equipment ? { equipment_id: r.equipment } : {}), ...(r.part ? { part: r.part } : {}) } }),
 }));
+// Fields the form config hides from this user's roles: left out of the form, the list columns, the filters, batch edit and the detail drawer
+const hid = computed(() => hiddenFor(E.value));
+const shownFields = computed(() => (E.value?.fields || []).filter((f: any) => !hid.value.has(f.name)));
 const cols = computed(() => {        // At most 12 system field columns + 6 custom field columns (those shown in the list)
-  const fs = E.value?.fields || [], ok = (f: any) => f.list !== false && !['text', 'json', 'file'].includes(f.t);
+  const fs = shownFields.value, ok = (f: any) => f.list !== false && !['text', 'json', 'file'].includes(f.t);
   return [...fs.filter((f: any) => !f.cf && ok(f)).slice(0, 12), ...fs.filter((f: any) => f.cf && ok(f)).slice(0, 6)];
 });
-const enumFilters = computed(() => [...(E.value?.fields || []).filter((f: any) => f.t === 'enum' && !f.cf).sort((a: any, b: any) => +STATUS_NAMES.includes(b.name) - +STATUS_NAMES.includes(a.name)).slice(0, 3),
-  ...(E.value?.fields || []).filter((f: any) => f.cf && f.filter && f.t === 'enum')]);
+const enumFilters = computed(() => [...shownFields.value.filter((f: any) => f.t === 'enum' && !f.cf).sort((a: any, b: any) => +STATUS_NAMES.includes(b.name) - +STATUS_NAMES.includes(a.name)).slice(0, 3),
+  ...shownFields.value.filter((f: any) => f.cf && f.filter && f.t === 'enum')]);
+const detailFields = computed(() => shownFields.value.filter((f: any) => f.name !== 'password_hash'));
 const formFields = computed(() => (ent(formEntity.value)?.fields || []).filter((f: any) => !f.ro));
 const formGroups = computed(() => layoutGroups(ent(formEntity.value), formFields.value));
 const detailTitle = computed(() => detail.value?.item ? $t('common.n012', [E.value?.label || '', labelOf(detail.value.item)]) : '');
 const labelOf = (r: any) => !r ? '' : r.code ? `${r.code}${r.name ? ' ' + r.name : ''}` : r.sn || r.name || r.title || r.username || '#' + r.id;
 const colWidth = (f: any) => (f.t === 'datetime' ? 150 : f.t === 'ref' ? 140 : f.name === 'code' || f.name === 'sn' ? 130 : f.t === 'enum' || f.t === 'bool' ? 90 : 110);
 const childCols = (c: string) => {
-  const fk = (E.value?.children || []).find((x: any) => x[0] === c)?.[1];
-  return (ent(c)?.fields || []).filter((f: any) => f.list !== false && !['text', 'json'].includes(f.t) && f.name !== fk).slice(0, 10);
+  const fk = (E.value?.children || []).find((x: any) => x[0] === c)?.[1], h = hiddenFor(ent(c));
+  return (ent(c)?.fields || []).filter((f: any) => f.list !== false && !['text', 'json'].includes(f.t) && f.name !== fk && !h.has(f.name)).slice(0, 10);
 };
 
 const Cell = defineComponent({
@@ -227,7 +231,12 @@ async function save() {
   const e = formEntity.value;
   const miss = missingRequired(formGroups.value, form);          // Required by role in the form config
   if (miss.length) { ElMessage.warning($t('common.required') + miss.join($t('common.k42'))); return; }
-  const r = form.id ? await put(`/api/e/${e}/${form.id}`, form) : await post(`/api/e/${e}`, form);
+  const body = { ...form };
+  // A cleared dropdown / date picker sets its field to undefined, which JSON.stringify drops, so the old value stayed.
+  // On edit, send null for those fields. Only fields the form actually holds are sent, so untouched fields keep their values;
+  // on create an emptied field is left out as before, so the field's default still applies.
+  if (form.id) for (const k of Object.keys(body)) if (body[k] === undefined) body[k] = null;
+  const r = form.id ? await put(`/api/e/${e}/${form.id}`, body) : await post(`/api/e/${e}`, body);
   if (r?.pending_approval) ElMessage.warning(r.msg); else ElMessage.success($t('common.saved'));          // Approval workflow: submitted for approval, takes effect only once approved
   formOpen.value = false; load();
   if (drawer.value && detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);

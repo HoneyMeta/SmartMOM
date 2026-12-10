@@ -23,6 +23,7 @@ EXT_FILTER = None           # fn(实体, 表, 字段, 'eq'|'ge'|'lt', 值) -> �
 EXT_SORT = None             # fn(实体, 表, 字段) -> 排序表达式 | None
 EXT_SEARCH = None           # fn(实体, 表, 关键词) -> [条件]
 EXT_COLS = None             # fn(实体) -> [(键, 中文名, 取值函数(行))]
+HIDDEN = None               # fn(实体, 用户) -> {字段名}：表单配置里对这个用户的角色隐藏的字段，导出 CSV 时不出这些列（impl/forms.py 挂上）
 HASH_FIELDS = frozenset(('password_hash', 'key_hash', 'token_hash', 'pin_hash', 'secret_hash'))   # 不出通用接口的哈希字段
 LABEL_HOOKS: list = []      # fn(conn, 实体, 行列表)：补 <字段>__label
 GUARDS: list = []           # fn(实体, 操作, 请求体, 用户, 当前行|None) -> None 继续 | dict 直接作为响应返回（如"已提交审批"）；可抛 HTTPException
@@ -183,11 +184,13 @@ def export(entity: str, request: Request, user=Depends(principal)):
         items = attach_labels(c, entity, [dict(r) for r in c.execute(q.limit(50000)).mappings()])
     buf = io.StringIO()
     w = csv.writer(buf)
-    xcols = EXT_COLS(entity) if EXT_COLS else []          # 自定义字段
-    w.writerow([_tr(f.label) for f in e.fields] + [_tr(x[1]) for x in xcols])     # column headers in the UI language
+    hide = HIDDEN(entity, user) if HIDDEN else set()      # 表单配置里对这个角色隐藏的字段：列表、详情里看不到，导出也不出
+    fields = [f for f in e.fields if f.name not in hide]
+    xcols = [x for x in (EXT_COLS(entity) if EXT_COLS else []) if x[0] not in hide]          # 自定义字段
+    w.writerow([_tr(f.label) for f in fields] + [_tr(x[1]) for x in xcols])     # column headers in the UI language
     for r in items:
         w.writerow([r.get(f.name + '__label', db.jsonable(r.get(f.name))) if f.t == 'ref' else _tr((f.enum or {}).get(r.get(f.name), db.jsonable(r.get(f.name)))) if f.enum and r.get(f.name) in f.enum else db.jsonable(r.get(f.name))
-                    for f in e.fields] + [db.jsonable(x[2](r)) for x in xcols])
+                    for f in fields] + [db.jsonable(x[2](r)) for x in xcols])
     return PlainTextResponse('﻿' + buf.getvalue(), media_type='text/csv; charset=utf-8',
                              headers={'Content-Disposition': f'attachment; filename={entity}.csv'})
 
@@ -245,6 +248,9 @@ def update_(entity: str, rid: int, body: dict = Body(...), user=Depends(principa
     _need(user, entity, 'update')
     ro = {f.name for f in e.fields if f.ro}
     data = {k: v for k, v in body.items() if k not in ro and k not in ('id', 'created_at', 'updated_at') and not k.endswith('__label')}
+    for f in e.fields:          # 清空字段要传 null；必填字段不能清空（没传的字段不动）
+        if f.req and not f.auto and f.name in data and data[f.name] in (None, ''):
+            raise HTTPException(400, _tr('请填写{label}', label=f.label))
     with db.engine.begin() as c:
         cur = db.get(c, entity, rid)
         if not cur:
