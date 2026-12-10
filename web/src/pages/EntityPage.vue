@@ -193,6 +193,9 @@ const Cell = defineComponent({
       if (f.t === 'float') return h('span', { class: 'mono' }, Math.abs(v) >= 100 ? (+v).toFixed(1) : (+v).toFixed(Math.abs(v) < 1 ? 4 : 2).replace(/0+$/, '').replace(/\.$/, ''));
       if (f.t === 'datetime') return h('span', { class: 'mono' }, p.full ? v : String(v).slice(5, 16));
       if (f.t === 'file') return v?.token ? h('a', { href: `/api/impl/files/${v.token}?token=${tok()}`, target: '_blank', class: 'lnk', onClick: (ev: Event) => ev.stopPropagation() }, v.name) : h('span', { class: 'muted' }, '—');
+      // A flat object (process parameters…) reads as "name: value" lines; anything else stays JSON
+      if (f.t === 'json' && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length && Object.values(v).every((x) => x === null || typeof x !== 'object'))
+        return h('div', Object.entries(v).map(([k, x]) => h('div', $t('common.n012', [k, x ?? '—']))));
       if (f.t === 'json') return h('pre', { style: 'margin:0;white-space:pre-wrap;font-size:12px' }, JSON.stringify(v, null, 1));
       if (f.t === 'text') return h('div', { class: 'md' }, String(v));
       return h('span', String(v));
@@ -219,7 +222,25 @@ function openForm(row?: any, entity?: string) {
   const fe = ent(formEntity.value);
   if (row) Object.assign(form, row);
   else for (const f of fe.fields) if (f.default !== undefined) form[f.name] = f.default;
+  for (const k of Object.keys(jsonOrig)) delete jsonOrig[k];
+  for (const f of fe.fields) if (f.t === 'json' && !f.ro && form[f.name] != null) { jsonOrig[f.name] = form[f.name]; form[f.name] = jsonToText(form[f.name]); }
   formOpen.value = true;
+}
+// JSON fields in the form: a flat object (process parameters…) is edited as "name: value" lines, anything else as JSON text
+// (before, the form showed "[object Object]"). jsonOrig: the values as loaded, so a value that was text stays text when saved
+const jsonOrig: Record<string, any> = {};
+const flatObj = (v: any) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length
+  && Object.values(v).every((x) => x === null || (typeof x !== 'object' && !String(x).includes('\n')));
+const jsonToText = (v: any) => (typeof v === 'string' ? v : flatObj(v) ? Object.entries(v).map(([k, x]) => `${k}: ${x ?? ''}`).join('\n') : JSON.stringify(v, null, 1));
+function textToJson(s: any, orig?: any) {
+  if (typeof s !== 'string' || !s.trim() || /^\s*[[{"]/.test(s)) return s;          // empty or JSON text: the server parses and checks it
+  const lines = s.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!lines.every((l) => /[:\uFF1A]/.test(l))) return s;          // ":" or the full-width colon
+  const o = orig && typeof orig === 'object' ? orig : {};
+  return Object.fromEntries(lines.map((l) => {
+    const i = l.search(/[:\uFF1A]/), k = l.slice(0, i).trim(), x = l.slice(i + 1).trim();
+    return [k, x === '' ? null : typeof o[k] === 'string' ? x : /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x === 'true' ? true : x === 'false' ? false : x];
+  }));
 }
 function addChild(child: string) {
   const ch = E.value.children.find((c: any) => c[0] === child);
@@ -236,6 +257,7 @@ async function save() {
   // On edit, send null for those fields. Only fields the form actually holds are sent, so untouched fields keep their values;
   // on create an emptied field is left out as before, so the field's default still applies.
   if (form.id) for (const k of Object.keys(body)) if (body[k] === undefined) body[k] = null;
+  for (const f of ent(e)?.fields || []) if (f.t === 'json' && !f.ro) body[f.name] = textToJson(body[f.name], jsonOrig[f.name]);
   const r = form.id ? await put(`/api/e/${e}/${form.id}`, body) : await post(`/api/e/${e}`, body);
   if (r?.pending_approval) ElMessage.warning(r.msg); else ElMessage.success($t('common.saved'));          // Approval workflow: submitted for approval, takes effect only once approved
   formOpen.value = false; load();
