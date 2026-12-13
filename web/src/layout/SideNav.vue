@@ -10,7 +10,8 @@
     <el-scrollbar class="scroll">
       <!-- Search results -->
       <div v-if="!collapsed && q" class="results" data-test="nav-results">
-        <a v-for="it in hits" :key="it.path" class="item" :href="it.path" :class="{ active: isActive(it.path), off: off(it) }" @click.prevent="go(it)">
+        <!-- The full menu name always shows (wraps if long); beside it only the menu group, the whole path on hover -->
+        <a v-for="it in hits" :key="it.path" class="item" :href="it.path" :class="{ active: isActive(it.path), off: off(it) }" :title="it.group ? `${it.group} › ${it.label}` : it.label" @click.prevent="go(it)">
           <span class="lbl" v-html="hl(it.label)" /><span class="grp">{{ it.group }}</span>
         </a>
         <div v-if="!hits.length" class="none">{{ $t('sideNav.noMatchingMenuItemsPress') }} <kbd>Ctrl</kbd>+<kbd>K</kbd> {{ $t('sideNav.toSearchRecordsOrAsk') }}</div>
@@ -137,7 +138,9 @@ kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(-
 .item.active::before { content: ''; position: absolute; left: -2px; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--hm-primary); }
 .item.off { color: var(--hm-text-3); } .item .lbl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lock { font-size: 12px; color: var(--hm-text-3); }
-.results .item { padding-left: 10px; } .results .grp { font-size: var(--hm-fs-2xs); color: var(--hm-text-3); }
+.results .item { padding-left: 10px; flex-wrap: wrap; row-gap: 0; }
+.results .item .lbl { flex: 1 1 auto; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.results .grp { margin-left: auto; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--hm-fs-2xs); color: var(--hm-text-3); }
 .results :deep(mark) { background: rgba(217, 130, 43, .2); color: inherit; border-radius: 2px; padding: 0 1px; }
 .none { font-size: var(--hm-fs-xs); color: var(--hm-text-3); padding: 10px 8px; line-height: 1.8; }
 
