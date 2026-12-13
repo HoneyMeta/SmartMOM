@@ -19,7 +19,7 @@
     <div class="grid two">
       <HmCard :title="$t('implPacks.enabledKpis')" :sub="$t('implPacks.n0ItemsFromAppliedIndustry', [d.kpis?.length || 0])">
         <table class="hm-table dense"><thead><tr><th>{{ $t('common.kpi') }}</th><th>{{ $t('coplan.target') }}</th><th>{{ $t('common.description') }}</th></tr></thead>
-          <tbody><tr v-for="k in d.kpis" :key="k.pack + k.key"><td>{{ k.label }}</td><td class="hm-num">{{ k.dir === 'down' ? '≤' : '≥' }} {{ k.target }} {{ k.unit }}</td><td class="small muted">{{ k.desc }}</td></tr></tbody></table>
+          <tbody><tr v-for="k in d.kpis" :key="k.pack + k.key"><td>{{ k.label }}</td><td class="hm-num">{{ k.dir === 'down' ? '≤' : '≥' }} {{ k.target }} {{ k.unit }}</td><td class="small muted wrap">{{ k.desc }}</td></tr></tbody></table>
       </HmCard>
       <HmCard :title="$t('implPacks.applicationHistory')" flush>
         <HmDataTable :columns="HCOLS" :rows="d.history || []" row-key="id" :ai="false" data-test="pack-history">
@@ -94,6 +94,7 @@ onMounted(load);
 .ph { display: flex; align-items: center; gap: 8px; } .ph b { font-size: var(--hm-fs-lg); }
 .ind { color: var(--hm-text-2); } .dsc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; } .pa { display: flex; justify-content: flex-end; gap: 6px; }
-.two { grid-template-columns: 1fr 1fr; } @media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }
+/* minmax(0, 1fr): a wide table scrolls inside its card instead of widening the column and pushing the page sideways */
+.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } @media (max-width: 1100px) { .two { grid-template-columns: minmax(0, 1fr); } }
 h4 { margin: 14px 0 6px; }
 </style>
