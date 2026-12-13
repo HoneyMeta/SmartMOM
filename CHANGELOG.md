@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.4.0 (2026-12-13)
+
+Outsourcing columns in the route import, menu entries for units of measure, and two layout fixes. No migration.
+
+### Data import
+
+- Route import reads three more columns per step: outsourced (yes / no), outsourcing supplier and outsourcing lead
+  time in days. Outsourced steps no longer have to be edited one by one after the import; releasing a work order on
+  such a route creates the draft subcontracting order, as for steps marked by hand. The import template has the new
+  columns, and the Chinese headers 是否委外 and 委外周期 are recognised as well. The columns are optional, so older
+  route files import as before.
+- Test: two new checks in `tests/impl_check.py` (in CI).
+
+### Menus and navigation
+
+- Units of measure (`/e/uom`) and unit conversions (`/e/uom_conv`) have menu entries, in the Factory Model &
+  Connectivity group after Material. The pages existed but could only be opened by typing their address.
+- Menu search results show the full menu name; long names wrap instead of being cut off. The group name beside it is
+  shortened when space is tight, and hovering a result shows the whole path.
+
+### Industry templates page
+
+- The KPI and application history tables no longer push the page sideways: long KPI descriptions wrap, and a table
+  that is still too wide scrolls inside its card.
+
 ## 1.3.0 (2026-12-10)
 
 Dark mode, a stock posting fix, tidier generic pages, and API docs that work offline. No migration.

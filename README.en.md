@@ -294,16 +294,15 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v1.3.0 (2026-12-10)</b></summary>
+<summary><b>Latest release v1.4.0 (2026-12-13)</b></summary>
 
-- Dark mode: a light / dark switch next to the language menu in the top bar. The whole interface follows it, and the
-  choice is kept in the browser.
-- Stock transactions post once, on create. On English instances every later save used to post them again. Posted
-  transactions and stock balances can no longer be changed on their own (409).
-- Generic pages: fields hidden for a role in the form configuration also stay out of lists, filters, details and CSV
-  export; cleared fields are saved; JSON fields read and edit as `name: value` lines.
-- Data source and OPC UA connection failures say what probably went wrong and what to check, and `/api/docs` works
-  offline. Full history in [CHANGELOG.md](CHANGELOG.md).
+- Route import reads three more columns per step: outsourced, outsourcing supplier and outsourcing lead time in days,
+  so outsourced steps no longer have to be edited one by one after the import.
+- Units of measure (`/e/uom`) and unit conversions (`/e/uom_conv`) have menu entries, in the Factory Model &
+  Connectivity group after Material.
+- Menu search shows the full menu name (long names wrap), the group beside it and the whole path on hover.
+- Industry templates page: the KPI and history tables no longer push the page sideways. Full history in
+  [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
