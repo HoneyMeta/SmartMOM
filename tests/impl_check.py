@@ -211,6 +211,14 @@ with db.engine.connect() as c:
     mp = db.get(c, 'maint_plan', code='TMP1')
 ok('数字去千分位、选项按中文名', m['price'] == 1280.5 and m['mtype'] == 'fg')
 ok('工艺路线 + 工序一张表导入：2 道工序、参数"名=值"', len(st) == 2 and st[0]['params'] == {'转速': '2000', '进给': '0.1'} and st[1]['fai'] is True)
+r = imp.run('route', [{'route_code': 'TR-OS', 'route_name': '测试委外路线', 'product': 'TM-FG', 'seq': 10, 'process': 'TOP10'},
+                      {'route_code': 'TR-OS', 'seq': 20, 'process': 'TOP20', 'outsourced': '是', 'supplier': '测试供应商', 'os_lead_days': '5'}], user=admin)
+with db.engine.connect() as c:
+    st_os = {s['seq']: s for s in db.rows(c, 'route_step', route=db.get(c, 'route', code='TR-OS')['id'])}
+ok('工艺路线导入委外列：委外、委外供应商、委外周期 天', r['ok'] and st_os[20]['outsourced'] is True and st_os[20]['supplier'] == '测试供应商'
+   and st_os[20]['os_lead_days'] == 5 and not st_os[10]['outsourced'], {k: (s['outsourced'], s['supplier'], s['os_lead_days']) for k, s in st_os.items()})
+_mp = imp.auto_map(imp.get('route'), ['工艺路线编码', '顺序', '工序', '是否委外', '委外供应商', '委外周期'])
+ok('委外列的表头别名（是否委外 / 委外周期）能对上', [_mp.get(str(i)) for i in (3, 4, 5)] == ['outsourced', 'supplier', 'os_lead_days'], _mp)
 ok('期初库存：3 箱 → 72 件', stock and stock['qty'] == 72, stock and stock['qty'])
 ok('保养计划：下次到期 = 上次完成 + 周期', str(mp['next_due']) == '2026-10-31', mp['next_due'])
 r = imp.run('material', [{'code': 'TM-FG', 'name': '测试成品（改名）'}], user=admin)

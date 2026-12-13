@@ -5185,5 +5185,8 @@
 "OEE 说明": "OEE note",
 "；{n} 台缺数据算不出 OEE：{v}": "; {n} machines lack data for OEE: {v}",
 "（{d}）": " ({d})",
-"没有这个文件": "No such file"
+"没有这个文件": "No such file",
+"是否委外": "Outsourced?",
+"是：工单下达时自动建委外单草稿": "Yes: releasing the work order creates a draft subcontracting order",
+"委外周期": "Subcontracting lead time"
 }

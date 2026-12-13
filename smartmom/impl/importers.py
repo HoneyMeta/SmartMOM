@@ -220,7 +220,9 @@ def _route_cols():
             Col('station_group', _tr('工位组/工位'), aliases=(_tr('工位组'), _tr('工位'), _tr('设备组'))), Col('std_cycle_s', _tr('标准节拍 s'), 'float', aliases=(_tr('节拍'), _tr('标准工时'), _tr('节拍s'))),
             Col('inspection', _tr('检验点'), 'bool'), Col('report_mode', _tr('报工方式'), 'enum', enum=rm), Col('fai', _tr('首检放行'), 'bool', aliases=(_tr('首检'),)),
             Col('instruction', _tr('作业指示'), 'text', aliases=(_tr('作业指导'), _tr('操作要点'))),
-            Col('params', _tr('工艺参数'), 'json', hint=_tr('名=值；名=值，如 主轴转速 rpm=2800；进给 mm/r=0.15'), aliases=(_tr('参数'),))]
+            Col('params', _tr('工艺参数'), 'json', hint=_tr('名=值；名=值，如 主轴转速 rpm=2800；进给 mm/r=0.15'), aliases=(_tr('参数'),)),
+            Col('outsourced', _tr('委外'), 'bool', aliases=(_tr('是否委外'),), hint=_tr('是：工单下达时自动建委外单草稿')),
+            Col('supplier', _tr('委外供应商'), 'str'), Col('os_lead_days', _tr('委外周期 天'), 'float', aliases=(_tr('委外周期'),))]
 
 
 def _route_find(ctx, v):
@@ -280,7 +282,8 @@ def _route_write(ctx, v, existing):
         ch = {k: x for k, x in head.items() if x is not None and k != 'code' and cur.get(k) != x}
         if ch:
             db.update(ctx.conn, 'route', rid, ch)
-    step = {k: v.get(k) for k in ('seq', 'process', 'station_group', 'std_cycle_s', 'inspection', 'report_mode', 'fai', 'instruction', 'params')}
+    step = {k: v.get(k) for k in ('seq', 'process', 'station_group', 'std_cycle_s', 'inspection', 'report_mode', 'fai', 'instruction', 'params',
+                                  'outsourced', 'supplier', 'os_lead_days')}
     if existing:
         ch = {k: x for k, x in step.items() if x is not None and I._differs(existing, k, x)}
         if not ch:
