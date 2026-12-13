@@ -125,6 +125,8 @@ export const NAV: NavGroup[] = [
     { path: '/e/route', label: $t('nav.routings'), kw: 'gylx route' },
     { path: '/e/process', label: $t('common.operation'), kw: 'gx process' },
     { path: '/e/material', label: $t('common.material'), kw: $t('nav.materialItemMasterData') },
+    { path: '/e/uom', label: $t('nav.uom'), kw: $t('nav.uomKw') },
+    { path: '/e/uom_conv', label: $t('nav.uomConv'), kw: $t('nav.uomConvKw') },
     { path: '/e/bom', label: 'BOM', kw: $t('nav.bomBillOfMaterials') },
     { path: '/e/changeover', label: $t('nav.changeoverTimes'), kw: $t('nav.changeoverSetup') },
     { path: '/e/employee', label: $t('common.employees'), kw: $t('nav.employeePeopleStaff') },
