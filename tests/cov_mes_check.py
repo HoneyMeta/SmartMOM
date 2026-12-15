@@ -10,7 +10,9 @@ I 换班交接：预填、交班签名、确认接班、遗留事项、转 QMS�
 K 编号规则              L 料箱 / 主数据同步 / 层级            M 作业指导推送 / 阅读 / 禁岗；工艺参数包生效 / 新版本 / 下发 / 越限报警
 N 终端：激活、心跳、远程命令、工牌 / PIN（锁定）/ 账号 / 人脸登录、登录策略版本   O 环境监测：推送、预警 / 超限、自动安灯
 P 报表看板、现场调度、协同日志（瓶颈）、计件绩效（分摊）、我的绩效、工时规则
+Q 不合格品关闭时按处置结果回写工序合格 / 不良和工单报废（返修复检合格、判报废；不重复回写、历史单子不动）
 """
+import json
 import os
 import sys
 import tempfile
@@ -569,6 +571,108 @@ ok('P9 我的绩效 + 排名', PE.my_perf(employee=e7['id'], user=ADMIN)['rankin
 PE.rule_put({'std_hours': 7.5, 'only_approved': True}, ADMIN)
 ok('P10 工时规则保存 / 恢复默认', PE.rule_get(ADMIN)['rule']['std_hours'] == 7.5 and PE.rule_reset(ADMIN)['rule']['std_hours'] == 8.0)
 ok('P11 SPC 判异处置开 NCR', BD.spc_dispose({'char': 'BORE_DIA', 'station': 'WS-CNC1', 'action': 'ncr'}, ADMIN)['ok'])
+
+# ───────────────────────── Q ─────────────────────────
+section('Q 不合格品处置回写工序 / 工单数量')
+from smartmom.schema import audit_t  # noqa: E402
+from smartmom.services import gates as GT  # noqa: E402
+NCR_LINK = 'report' in TABLES['ncr'].c        # 修复前 ncr 没有"报工记录"这一列
+
+
+def wo_new(qty=10):
+    rt_ = get('route', code='RT-SGH450')
+    wid = crud.create('work_order', {'product': rt_['product'], 'qty': qty, 'route': rt_['id']}, ADMIN)['id']
+    act('work_order', wid, 'release')
+    return wid, rows('wo_op', order=TABLES['wo_op'].c.seq, work_order=wid)
+
+
+def rep(op_id, g, n=0):
+    with db.engine.begin() as c:
+        return GT.submit_report(c, {'wo_op': op_id, 'qty_good': g, 'qty_ng': n, 'source': 'manual'}, ADMIN)
+
+
+def ncr_last(wid):
+    return rows('ncr', order=TABLES['ncr'].c.id.desc(), work_order=wid)[0]
+
+
+def op_(oid):
+    return get('wo_op', id=oid)
+
+
+QW, QO = wo_new(10)
+r1 = rep(QO[0]['id'], 8, 2)
+n1 = ncr_last(QW)
+ok('Q1 报工的不良登记成不合格品，并记下是哪条报工', n1['qty'] == 2 and n1.get('report') == r1['id'], (n1['qty'], n1.get('report'), r1['id']))
+act('ncr', n1['id'], 'rework')
+rw1 = rows('rework', ncr=n1['id'])[0]
+act('rework', rw1['id'], 'finish', {'method': '补焊打磨'})
+act('rework', rw1['id'], 'recheck', {'result': 'OK'}, QC)
+o1 = op_(QO[0]['id'])
+ok('Q2 返修复检合格：2 件回到本道合格（8 → 10）、不良 2 → 0，本道完成', get('ncr', id=n1['id'])['status'] == 'closed' and o1['qty_good'] == 10
+   and o1['qty_ng'] == 0 and o1['status'] == 'done', (o1['qty_good'], o1['qty_ng'], o1['status']))
+try:
+    rep(QO[1]['id'], 9, 1)
+    okk, det = True, ''
+except HTTPException as ex:
+    okk, det = False, ex.detail
+ok('Q3 返修回来的件下道能接着报（上道合格 10 → 下道报合格 9 + 不良 1）', okk, det)
+n2 = ncr_last(QW)
+act('ncr', n2['id'], 'scrap', {'remark': '判废'})
+w_, o2 = get('work_order', id=QW), op_(QO[1]['id'])
+ok('Q4 判报废：工单报废 0 → 1，本道合格 9 / 不良 1 不变', w_['qty_scrap'] == 1 and o2['qty_good'] == 9 and o2['qty_ng'] == 1, (w_['qty_scrap'], o2['qty_good'], o2['qty_ng']))
+act('ncr', n2['id'], 'close')
+crud.update_('ncr', n2['id'], {'status': 'open'}, ADMIN)
+act('ncr', n2['id'], 'close')
+crud.update_('ncr', n1['id'], {'status': 'open'}, ADMIN)
+act('ncr', n1['id'], 'close')
+o1 = op_(QO[0]['id'])
+ok('Q5 重复关闭、重开再关闭都不重复回写', get('work_order', id=QW)['qty_scrap'] == 1 and o1['qty_good'] == 10 and o1['qty_ng'] == 0,
+   (get('work_order', id=QW)['qty_scrap'], o1['qty_good'], o1['qty_ng']))
+with db.engine.connect() as c:
+    au = [dict(x) for x in c.execute(sa.select(audit_t).where(audit_t.c.entity.in_(('wo_op', 'work_order')))).mappings()]
+au_op = [a for a in au if a['entity'] == 'wo_op' and a['entity_id'] == QO[0]['id'] and (a['diff'] or {}).get('qty_good') == [8, 10]]
+au_wo = [a for a in au if a['entity'] == 'work_order' and a['entity_id'] == QW and (a['diff'] or {}).get('qty_scrap') == [0, 1]]
+ok('Q6 回写留审计：改前 → 改后（工序合格 / 不良、工单报废），写明是哪张不合格品单', len(au_op) == 1 and (au_op[0]['diff'] or {}).get('qty_ng') == [2, 0]
+   and n1['code'] in json.dumps(au_op[0]['detail'], ensure_ascii=False) and len(au_wo) == 1 and n2['code'] in json.dumps(au_wo[0]['detail'], ensure_ascii=False),
+   (au_op, au_wo))
+nx = crud.create('ncr', {'work_order': QW, 'qty': 3, 'station': 'T', 'source': 'manual'}, ADMIN)['id']
+act('ncr', nx, 'scrap')
+ok('Q7 不是报工登记的不合格品（检验、设备采集、手工登记）不回写：那些件的数量不在报工累计里', get('work_order', id=QW)['qty_scrap'] == 1,
+   get('work_order', id=QW)['qty_scrap'])
+try:
+    rep(QO[2]['id'], 8, 1)
+    n3 = ncr_last(QW)
+    if NCR_LINK:
+        with db.engine.begin() as c:
+            db.update(c, 'ncr', n3['id'], {'report': None}, raw=True)       # 修复前登记的单子没有"报工记录"
+    act('ncr', n3['id'], 'scrap')
+    det = get('work_order', id=QW)['qty_scrap']
+except HTTPException as ex:
+    det = ex.detail
+ok('Q8 修复前登记、修复后才关闭的单子：按“同一工单、发现时间 = 报工时间、数量 = 报工不良”找回那条报工，照样回写', det == 2, det)
+try:
+    rep(QO[3]['id'], 7, 1)
+    n4 = ncr_last(QW)
+    with db.engine.begin() as c:            # 修复前就判废关闭了的单子（当时没有回写）
+        db.update(c, 'ncr', n4['id'], {'disposition': 'scrap', 'status': 'closed', 'closed_at': NOW}, raw=True)
+    crud.update_('ncr', n4['id'], {'root_cause': '补填原因'}, ADMIN)
+    act('ncr', n4['id'], 'close')
+    det = (get('work_order', id=QW)['qty_scrap'], op_(QO[3]['id'])['qty_ng'])
+except HTTPException as ex:
+    det = ex.detail
+ok('Q9 修复前已经关闭的单子（历史数据）不动：补填原因、再点关闭都不回写', det == (2, 1), det)
+try:
+    rep(QO[4]['id'], 6, 1)
+    r_ = act('ncr', ncr_last(QW)['id'], 'concession', {'remark': '外观轻微，让步接收'})
+    if r_.get('concession'):            # 演示数据里让步要会签：会签批完（这里直接置为已批准）→ 接收，NCR 按让步关闭
+        with db.engine.begin() as c:
+            db.update(c, 'concession_req', r_['concession'], {'status': 'approved'}, raw=True)
+        act('concession_req', r_['concession'], 'receive')
+    o5 = op_(QO[4]['id'])
+    det = (o5['qty_good'], o5['qty_ng'], get('work_order', id=QW)['qty_scrap'])
+except HTTPException as ex:
+    det = ex.detail
+ok('Q10 让步接收：这件回到本道合格（6 → 7）、不良 1 → 0，工单报废不变', det == (7, 0, 2), det)
 
 print()
 passed = sum(1 for _, x in results if x)

@@ -223,6 +223,8 @@ def x_update(c, p, who, source):
     g = crud.guard(ent, 'update', dict(data), user, cur)
     if g is not None:
         return {'entity': ent, 'id': cur['id'], 'code': cur.get('code') or '', 'link': ops._link(ent, cur['id']), 'text': str(g.get('msg') or _tr('已提交审批流程'))}
+    for h in crud.BEFORE_UPDATE:         # 和通用接口一样：如不合格品改成关闭时回写数量
+        h(c, ent, cur, data, user)
     try:
         db.update(c, ent, cur['id'], data)
     except sa.exc.IntegrityError as ex:

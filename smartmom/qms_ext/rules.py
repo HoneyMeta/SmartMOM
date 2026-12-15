@@ -394,6 +394,8 @@ def _con_receive(c, r, body, user):
         if n and n['status'] != 'closed':
             db.update(c, 'ncr', n['id'], {'disposition': 'concession', 'status': 'closed', 'closed_at': clock.now(), 'concession': r['id'],
                                           'action': _tr('让步接收 {code}：{v}', code=r['code'], v=r.get('conditions') or r.get('deviation') or '')[:2000]}, raw=True)
+            from ..services.quality import post_ncr_qty
+            post_ncr_qty(c, n, user)            # 报工登记的不良：让步接收的件回到那道工序的合格数
     return {'msg': _tr('已接收') + (_tr('，NCR 已按让步接收关闭') if r.get('ncr') else '')}
 
 

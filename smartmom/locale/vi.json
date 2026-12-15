@@ -18309,5 +18309,9 @@
 "不能入库：工单 {w} 完工 {c:g} 件，其中 {d:g} 件已由立库入库事件直接入了库（库存已加），生产入库最多 {r:g} 件；已确认入库 {a:g} 件，这一单 {b:g} 件，超出 {x:g} 件。立库已入库的件不用再做生产入库": "Không thể nhập kho: lệnh sản xuất {w} hoàn thành {c:g}, trong đó {d:g} đã được kho tự động (AS/RS) ghi nhập kho trực tiếp, nên phiếu nhập kho thành phẩm tối đa {r:g}; đã xác nhận nhập {a:g}, phiếu này {b:g}, vượt {x:g}. Sản phẩm kho tự động đã nhập không cần làm phiếu nhập kho thành phẩm nữa",
 "还没有完工数：最后一道工序还没有合格品": "Chưa có số lượng hoàn thành: công đoạn cuối chưa có sản phẩm đạt",
 "完工 {c:g} 件都已入库：其中 {d:g} 件由立库入库事件直接入了库，其余在生产入库单上": "Đã nhập kho đủ {c:g} sản phẩm hoàn thành: {d:g} sản phẩm được kho tự động (AS/RS) ghi nhập kho trực tiếp, phần còn lại nằm trên phiếu nhập kho thành phẩm",
-"超收：末道工序合格 {g}，其中立库已直接入库 {d}，已申请入库 {a}，本次最多 {m}（超收容差 {o}%）": "Nhận vượt: công đoạn cuối đạt {g}, trong đó kho tự động đã nhập trực tiếp {d}, đã yêu cầu nhập {a}, lần này tối đa {m} (dung sai {o}%)"
+"超收：末道工序合格 {g}，其中立库已直接入库 {d}，已申请入库 {a}，本次最多 {m}（超收容差 {o}%）": "Nhận vượt: công đoạn cuối đạt {g}, trong đó kho tự động đã nhập trực tiếp {d}, đã yêu cầu nhập {a}, lần này tối đa {m} (dung sai {o}%)",
+"来源报工": "Báo cáo sản xuất nguồn",
+"已回写合格数": "Đã ghi lại là đạt",
+"已回写报废数": "Đã ghi lại là phế phẩm",
+"不合格品处置回写": "Ghi lại kết quả xử lý NCR"
 }

@@ -5,7 +5,7 @@
 3. 跳序：上道工序没报工不能报本道；本道累计（合格+不良）不能超过上道转来的合格数。
 4. 首检：工艺步骤勾了"首检放行"的工序，没有已放行的首检单就不能量产报工。
 5. 批次冻结：冻结中的批次/炉次，零件不能报工、不能出库（出入库单的出库/移库会被拦下）。
-6. 返修复检：返修完成 → 复检（生成检验单），复检合格才能关 NCR（quality._ncr_close 检查）。
+6. 返修复检：返修完成 → 复检（生成检验单），复检合格才能关 NCR（quality._ncr_close 检查）；报工登记的不良关闭时按处置结果回写工序 / 工单数量（quality.ncr_post）。
 """
 from ..i18n import _tr
 import threading
@@ -327,6 +327,8 @@ def _rw_recheck(c, r, body, user):
     if ncr:
         if res == 'OK':
             db.update(c, 'ncr', ncr['id'], {'status': 'closed', 'closed_at': now, 'action': (ncr['action'] or '') + _tr(' 返修后复检合格')}, raw=True)
+            from .quality import post_ncr_qty
+            post_ncr_qty(c, ncr, user)             # 报工登记的不良：返修合格的件回到那道工序的合格数
         else:
             db.update(c, 'ncr', ncr['id'], {'status': 'open', 'disposition': 'pending', 'action': (ncr['action'] or '') + _tr(' 返修后复检仍不合格，重新处置')}, raw=True)
     if r['sn']:
@@ -425,7 +427,7 @@ def submit_report(c, body, user):
     if n:
         db.insert(c, 'ncr', {'sn': body.get('sn'), 'work_order': wo['id'], 'material': wo['product'], 'qty': n, 'defect': body.get('defect') or None,
                              'station': body.get('station'), 'found_at': now, 'found_by': user['name'] or user['username'], 'source': 'manual',
-                             'disposition': 'pending', 'status': 'open'}, raw=True)
+                             'disposition': 'pending', 'status': 'open', 'report': rid}, raw=True)      # 关闭时按处置结果回写这条报工的工序（quality.ncr_post）
     r = db.get(c, 'report', rid)
     return {'id': rid, 'code': r['code'], 'duplicate': False, 'msg': _tr('已报工 {code}：{code2} {pname} 合格 {g}', code=r['code'], code2=wo['code'], pname=pname, g=g) + (_tr('，不良 {n}', n=n) if n else '')}
 

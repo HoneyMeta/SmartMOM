@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, HTTPException
 
-from .. import db
+from .. import audit, crud, db
 from ..auth import current_user
 from ..crud import HOOKS, action, view
 from ..db import clock
@@ -199,12 +199,14 @@ def _ncr_scrap(c, r, body, user):
     if r['sn']:
         pt = TABLES['part']
         c.execute(pt.update().where(pt.c.sn == r['sn']).values(status='scrap', scrap_cause=_tr('NCR 判废')))
+    post_ncr_qty(c, r, user)
 
 
 @action('ncr', 'concession')
 def _ncr_con(c, r, body, user):
     db.update(c, 'ncr', r['id'], {'disposition': 'concession', 'status': 'closed', 'closed_at': clock.now(),
                                   'action': body.get('remark') or _tr('让步接收（{v}）', v=user['name'] or user['username'])}, raw=True)
+    post_ncr_qty(c, r, user)
 
 
 @action('ncr', 'close')
@@ -218,6 +220,114 @@ def _ncr_close(c, r, body, user):
         if last['recheck_result'] != 'OK':
             raise HTTPException(409, _tr('返修单 {code} 还没有复检合格（{v}），不能关闭；请先在返修记录里点"返修完成"再"复检"', code=last['code'], v=_tr('复检不合格') if last['recheck_result'] == 'NG' else _tr('待复检')))
     db.update(c, 'ncr', r['id'], {'status': 'closed', 'closed_at': clock.now()}, raw=True)
+    post_ncr_qty(c, r, user)
+
+
+# ---------------- 不合格品关闭：按处置结果回写工序 / 工单数量 ----------------
+# 只回写报工时登记的不良（ncr.report → 那条报工的工序，这些件在报工时记进了那道工序的“不良”）：
+#   返修复检合格 / 让步接收 → 回到那道工序的合格（不良相应减少；够计划数本道完成、下道可开工）；判报废 → 工单报废数。
+# ncr.post_good / post_scrap 记已经回写了多少：重复关闭、重开后再关闭只补差额，不会重复回写；每次回写记审计（工序 / 工单，改前 → 改后）。
+# 不回写：设备采集登记的不合格品（那条线的数量按零件事件累计：复检合格再过一次检测站、报废事件加工单报废，回写会重复计数）、
+# 检验 / 来料 / 委外 / 手工登记的（这些件不在报工累计里）；2.0.1 之前就关闭的单子是历史数据，不补回写。
+# 降级使用、挑选等扩展处置不知道最终合格多少，不回写。
+NCR_GOOD_DISP = ('rework', 'concession')
+
+
+def _qty(v):
+    try:
+        return int(float(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def ncr_report(c, n):
+    """不合格品对应的报工记录：报工时登记的直接记在 ncr.report；2.0.1 之前登记的按“同一工单、发现时间 = 报工时间、数量 = 报工不良数”
+    找回（报工和它登记的不合格品是同一时刻写进去的）。"""
+    if n.get('report'):
+        return db.get(c, 'report', n['report'])
+    if n.get('source') != 'manual' or not n.get('work_order') or not n.get('found_at'):
+        return None
+    rt = TABLES['report']
+    r = c.execute(sa.select(rt).where((rt.c.work_order == n['work_order']) & (rt.c.start == n['found_at']) & (rt.c.qty_ng == _qty(n.get('qty')))
+                                      & (rt.c.source != 'auto')).order_by(rt.c.id).limit(1)).mappings().first()
+    return dict(r) if r else None
+
+
+def ncr_target(c, n):
+    """关闭的不合格品应回写的 (合格, 报废) 件数；没关闭返回 None。"""
+    if n.get('status') != 'closed':
+        return None
+    q = _qty(n.get('qty'))
+    d = n.get('disposition')
+    if d == 'rework':          # 返修：最后一次复检合格才算回到合格
+        last = db.rows(c, 'rework', order=TABLES['rework'].c.id.desc(), limit=1, ncr=n['id'])
+        return (q, 0) if last and last[0]['recheck_result'] == 'OK' else (0, 0)
+    if d in NCR_GOOD_DISP:
+        return (q, 0)
+    if d == 'scrap':
+        return (0, q)
+    return (0, 0)
+
+
+def ncr_post(c, before, after, user=None):
+    """按改后的样子（after）回写数量，before 是改前的行。返回要一起存进 ncr 的 {report, post_good, post_scrap}；不回写的返回 None。"""
+    tgt = ncr_target(c, after)
+    if tgt is None:
+        return None
+    if before.get('status') == 'closed' and before.get('post_good') is None and before.get('post_scrap') is None:
+        return None            # 2.0.1 之前就关闭了的（历史数据）：当时没回写，现在补填原因、再点关闭都不动
+    rp = ncr_report(c, before)
+    op = db.get(c, 'wo_op', rp['wo_op']) if rp and rp.get('wo_op') else None
+    if not op or op['work_order'] != before.get('work_order'):
+        return None
+    dg, ds = tgt[0] - _qty(before.get('post_good')), tgt[1] - _qty(before.get('post_scrap'))
+    now = clock.now()
+    detail = {'action': _tr('不合格品处置回写'), 'ncr': before.get('code'), 'disposition': after.get('disposition'), 'qty': _qty(after.get('qty')),
+              'report': rp.get('code')}
+    if dg:
+        opt = TABLES['wo_op']
+        g0, n0 = _qty(op['qty_good']), _qty(op['qty_ng'])
+        g1, n1 = g0 + dg, max(0, n0 - dg)
+        vals = {'qty_good': g1, 'qty_ng': n1, 'updated_at': now}
+        diff = {'qty_good': [g0, g1], 'qty_ng': [n0, n1]}
+        if dg > 0 and op['status'] != 'done' and g1 >= (op['qty_plan'] or 0):          # 和报工一样：合格够计划数本道完成，下道可开工
+            vals.update(status='done', act_end=now)
+            diff['status'] = [op['status'], 'done']
+        c.execute(opt.update().where(opt.c.id == op['id']).values(**vals))
+        if vals.get('status') == 'done':
+            nxt = db.rows(c, 'wo_op', opt.c.seq > op['seq'], order=opt.c.seq, limit=1, work_order=op['work_order'])
+            if nxt and nxt[0]['status'] == 'waiting':
+                db.update(c, 'wo_op', nxt[0]['id'], {'status': 'ready'}, raw=True)
+        audit.audit(c, 'ncr_post', 'wo_op', op['id'], diff=diff, detail=detail, user=user)
+    if ds:
+        wot = TABLES['work_order']
+        wo = db.get(c, 'work_order', op['work_order'])
+        s0 = _qty(wo['qty_scrap'])
+        s1 = max(0, s0 + ds)
+        c.execute(wot.update().where(wot.c.id == wo['id']).values(qty_scrap=s1, updated_at=now))
+        audit.audit(c, 'ncr_post', 'work_order', wo['id'], diff={'qty_scrap': [s0, s1]}, detail=detail, user=user)
+    return {'report': rp['id'], 'post_good': tgt[0], 'post_scrap': tgt[1]}
+
+
+def post_ncr_qty(c, before, user=None):
+    """处置动作把不合格品关闭之后调用（before 是动作执行前的行）。"""
+    after = db.get(c, 'ncr', before['id'])
+    vals = ncr_post(c, before, after, user) if after else None
+    if vals:
+        db.update(c, 'ncr', before['id'], vals, raw=True)
+    return vals
+
+
+def _ncr_before_update(c, entity, row, data, user):
+    """通用表单改不合格品（直接把状态改成已关闭、关闭后改数量 / 处置）：同一事务里按改后的样子回写，回写数随这次修改一起存。"""
+    if entity == 'ncr':
+        vals = ncr_post(c, row, {**row, **data}, user)
+        if vals:
+            data.update(vals)
+
+
+if _ncr_before_update not in crud.BEFORE_UPDATE:
+    crud.BEFORE_UPDATE.append(_ncr_before_update)
 
 
 @action('ncr', 'to8d')

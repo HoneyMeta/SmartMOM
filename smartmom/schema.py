@@ -174,7 +174,10 @@ ENTITIES: list[E] = [
         EN('source', '来源', {'auto': '设备自动', 'manual': '人工'}, default='manual'),
         EN('disposition', '处置', {'pending': '待处置', 'rework': '返修', 'scrap': '报废', 'concession': '让步接收', 'return': '退供应商'}, default='pending'),
         EN('status', '状态', {'open': '待处理', 'reviewing': '评审中', 'closed': '已关闭'}, default='open'), T('root_cause', '原因分析'), T('action', '纠正措施'),
-        DT('closed_at', '关闭时间', list=False)],
+        DT('closed_at', '关闭时间', list=False),
+        # 迁移 v0885：报工时登记的不良记下是哪条报工；关闭时按处置结果回写那道工序 / 工单的数量，回写了多少记在这里（再次关闭只补差额）
+        R('report', '来源报工', 'report', ro=True, list=False), I('post_good', '已回写合格数', ro=True, list=False),
+        I('post_scrap', '已回写报废数', ro=True, list=False)],
       children=[('rework', 'ncr')], actions={'rework': '返修', 'scrap': '报废', 'concession': '让步接收', 'close': '关闭', 'to8d': '发起 8D'}),
     E('rework', '返修记录', '质量管理', [CODE('单号', auto='FX{d}{n:03}'), R('ncr', 'NCR', 'ncr'), S('sn', '零件码', search=True), S('station', '返修工位'),
                                      R('employee', '返修人', 'employee'), EN('result', '结果', {'ok': '合格', 'fail': '仍不合格', 'doing': '进行中'}), DT('time', '时间'),

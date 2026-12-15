@@ -30,6 +30,8 @@ HIDDEN = None               # fn(实体, 用户) -> {字段名}：表单配置�
 LABEL_HOOKS: list = []      # fn(conn, 实体, 行列表)：补 <字段>__label
 GUARDS: list = []           # fn(实体, 操作, 请求体, 用户, 当前行|None) -> None 继续 | dict 直接作为响应返回（如"已提交审批"）；可抛 HTTPException
 SAVE_HOOKS: list = []       # fn(conn, 实体, id, 用户, 'create'|'update')：通用接口新增 / 修改之后（在 HOOKS 的 after_save 之后，同一事务）
+BEFORE_UPDATE: list = []    # fn(conn, 实体, 改前的行, 要写的字段, 用户)：通用接口修改写库之前（同一事务；可抛 HTTPException 拦下，也可往字段里补值一起写），
+#                             如不合格品改成关闭时回写数量
 DELETE_HOOKS: list = []     # fn(conn, 实体, 当前行)：通用接口删除之前（同一事务；可抛 HTTPException 拦下）
 ACTION_HOOKS: list = []     # fn(conn, 实体, 行, 动作, 请求体, 用户, 动作结果)：实体动作执行之后（同一事务；如单据转换的反写、自动生单）
 # 命名视图：(实体, 视图名) -> (中文名, fn(table) -> SQL 条件)。列表接口 ?view=<名> 使用；首页计数等也调同一个函数，口径一致
@@ -451,6 +453,8 @@ def update_(entity: str, rid: int, body: dict = Body(...), user=Depends(principa
         g = guard(entity, 'update', data, user, cur)
         if g is not None:
             return g
+        for h in BEFORE_UPDATE:
+            h(c, entity, cur, data, user)
         try:
             db.update(c, entity, rid, data)
         except sa.exc.IntegrityError as ex:
