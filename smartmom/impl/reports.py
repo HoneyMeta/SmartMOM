@@ -45,10 +45,11 @@ class Dataset:
     pack_module: str | None = None          # 只有启用了这个可选模块（行业模板）才显示
 
     def fields(self) -> list[dict]:
+        from .. import secretfields
         e = BY_NAME[self.entity]
-        out = []
+        out, secret = [], secretfields.every(self.entity)
         for f in e.fields:
-            if f.t in ('json', 'text') or f.name in ('password_hash',) + tuple(self.exclude):
+            if f.t in ('json', 'text') or f.name in secret or f.name in self.exclude:
                 continue
             t = 'num' if f.t in ('int', 'float') else f.t
             if f.t == 'ref':

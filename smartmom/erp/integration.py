@@ -25,7 +25,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
-from .. import audit, compat, context, db, perms
+from .. import audit, compat, context, db, perms, secretfields
 from ..crud import attach_labels, out
 from ..db import clock
 from ..perms import require
@@ -645,8 +645,13 @@ def mode_put(body: dict = Body(...), user=Depends(require(P_MODE))):
         for k in ('erp_staging_in', 'erp_staging_out'):
             if k in body:
                 db.set_setting(c, k, '1' if body[k] else '0', _tr('中间库：') + (_tr('读 ERP 写入的数据') if k.endswith('in') else _tr('把事件写给 ERP')))
-        if 'staging_url' in body:
-            db.set_setting(c, 'erp_staging_url', body['staging_url'] or '', _tr('中间库连接（空 = MES 库里的 erp_stg_in / erp_stg_out）'))
+        su = body.get('staging_url')
+        try:
+            same = secretfields.keep('setting', 'value', su, db.setting(c, 'erp_staging_url') or '')          # 页面上密码是遮住的，没改就原样带回来
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+        if 'staging_url' in body and not same:
+            db.set_setting(c, 'erp_staging_url', su or '', _tr('中间库连接（空 = MES 库里的 erp_stg_in / erp_stg_out）'))
         core.invalidate_mode()
         after = core.mode_cfg(c)
         audit.audit(c, 'erp_mode', 'setting', None, diff={'mode': [before['mode'], after['mode']]}, detail={'owner': after['owner'], 'postback': after['postback']},
@@ -658,7 +663,7 @@ def mode_put(body: dict = Body(...), user=Depends(require(P_MODE))):
 @router.get('/api/erp/settings')
 def settings_get(user=Depends(require(P_MON))):
     with db.engine.connect() as c:
-        return {k: db.setting(c, k, d) for k, d in (('erp_staging_in', '0'), ('erp_staging_out', '0'), ('erp_staging_url', ''), ('erp_asl_strict', '1'),
+        return {k: secretfields.setting_value(k, db.setting(c, k, d)) for k, d in (('erp_staging_in', '0'), ('erp_staging_out', '0'), ('erp_staging_url', ''), ('erp_asl_strict', '1'),
                                                      ('erp_cost_method', 'moving_avg'), ('erp_over_ship_pct', '0'), ('erp_over_receive_pct', '5'))}
 
 

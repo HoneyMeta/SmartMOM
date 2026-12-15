@@ -195,7 +195,7 @@ def chat_once(prompt, system=None):
 # ---------------- 只读查询工具 ----------------
 # 5.0：按提问人的权限和数据范围执行（auth / perms），两种方言都能跑（compat：PostgreSQL 上有 SQLite 风格函数，SQLite 上有 PostgreSQL 风格函数）。
 HIDDEN = {'sys_user', 'setting', 'ai_log', 'assistant_thread', 'assistant_message', 'audit_log', 'sys_role', 'api_key', 'backup_log', 'ingest_seen',
-          'schema_migration', 'ts_dirty', 'agent_action_log'}
+          'schema_migration', 'ts_dirty', 'agent_action_log', 'erp_connector', 'erp_webhook'}
 # 不是通用实体的表 → 需要的权限点
 TABLE_PERMS = {'tag_latest': 'equipment.ts.read', 'tag_sample': 'equipment.ts.read', 'ts_point': 'equipment.ts.read', 'ts_raw': 'equipment.ts.read',
                'ts_segment': 'equipment.ts.read', 'ts_1m': 'equipment.ts.read', 'ts_1h': 'equipment.ts.read',
@@ -307,7 +307,7 @@ def run_sql(sql: str, limit=200, user=None):
         if is_pg:
             c.execute(sa.text('SET TRANSACTION READ ONLY'))
             c.execute(sa.text("SET LOCAL statement_timeout = '20s'"))
-        ctes = _scope_ctes(c, user, s, known) if user is not None else []
+        ctes = _scope_ctes(c, user, s, known)
         if ctes:
             if low.startswith('with recursive'):
                 s = 'WITH RECURSIVE ' + ', '.join(ctes) + ', ' + s[len('with recursive'):].lstrip()
@@ -335,21 +335,28 @@ def _escape_colons(s: str) -> str:
 
 
 def _scope_ctes(c, user, sql, known):
-    """数据范围受限时：SQL 里出现的、有归属规则的表 → CTE（同名，指向带 schema 前缀的真表 + 范围条件）。"""
-    from .. import perms
-    if perms.user_scope(user) is None:
-        return []
+    """SQL 里出现的表，数据范围受限或者有密钥类字段时 → CTE（同名，指向带 schema 前缀的真表）：加范围条件；
+    密钥类字段（secretfields.every）换成 ******，谁问都遮——结果要发给模型。"""
+    from .. import perms, secretfields
+    scoped = user is not None and perms.user_scope(user) is not None
     low = sql.lower()
-    schema = c.execute(sa.text('SELECT current_schema()')).scalar() if c.dialect.name == 'postgresql' else 'main'
+    schema = None
     out = []
     for name in sorted(known):
         if name not in BY_NAME or not re.search(rf'\b{name}\b', low):
             continue
-        base = TABLES[name].to_metadata(sa.MetaData(), schema=schema)
-        cond = perms.scope_cond(user, name, base)
-        if cond is None:
+        hide = secretfields.every(name) & set(TABLES[name].c.keys())
+        if not scoped and not hide:
             continue
-        q = sa.select(*base.c).where(cond)
+        if schema is None:
+            schema = c.execute(sa.text('SELECT current_schema()')).scalar() if c.dialect.name == 'postgresql' else 'main'
+        base = TABLES[name].to_metadata(sa.MetaData(), schema=schema)
+        cond = perms.scope_cond(user, name, base) if scoped else None
+        if cond is None and not hide:
+            continue
+        q = sa.select(*[x if x.name not in hide else (sa.literal(secretfields.MASK) if isinstance(x.type, sa.String) else sa.null()).label(x.name) for x in base.c])
+        if cond is not None:
+            q = q.where(cond)
         body = str(q.compile(dialect=c.dialect, compile_kwargs={'literal_binds': True}))
         out.append(f'"{name}" AS ({body})')
     return out

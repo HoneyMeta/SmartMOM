@@ -21,7 +21,7 @@ from typing import Callable
 
 import sqlalchemy as sa
 
-from .. import context, db, perms
+from .. import context, db, perms, secretfields
 from ..crud import HASH_FIELDS
 from ..db import clock
 from ..schema import BY_NAME, ENTITIES, TABLES, ts_point_t
@@ -458,11 +458,12 @@ def t_query_records(a):
     sc = perms.scope_cond(u, ent, t) if u is not None else None
     if sc is not None:
         conds.append(sc)
-    by = {f.name: f for f in e.fields}
+    secret = secretfields.every(ent)          # 密钥类字段不出结果，也不能拿来筛选、排序（否则能一位一位试出来）
+    by = {f.name: f for f in e.fields if f.name not in secret}
     with db.engine.connect() as c:
         kw = _s(a.get('q'), 80)
         if kw:
-            cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in e.fields if f.t == 'str'][:3]
+            cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in by.values() if f.t == 'str'][:3]
             if cols:
                 conds.append(sa.or_(*[x.ilike(f'%{kw}%') for x in cols]))
         flt = a.get('filters') or {}
@@ -488,7 +489,7 @@ def t_query_records(a):
                 conds.append({'eq': col == v, 'ne': col != v, 'gt': col > v, 'gte': col >= v, 'lt': col < v, 'lte': col <= v}[op])
         sort = _s(a.get('sort') or e.order or '-id', 60)
         desc = sort.startswith('-')
-        sc_col = t.c.get(sort.lstrip('-'), t.c.id)
+        sc_col = t.c.get(sort.lstrip('-'), t.c.id) if sort.lstrip('-') not in secret else t.c.id
         q = sa.select(t)
         cq = sa.select(sa.func.count()).select_from(t)
         for x in conds:
@@ -497,7 +498,7 @@ def t_query_records(a):
         rows = [dict(r) for r in c.execute(q.order_by(sc_col.desc() if desc else sc_col.asc(), t.c.id.desc() if desc else t.c.id.asc()).limit(lim)).mappings()]
         attach_labels(c, ent, rows)
     want = [x for x in (a.get('fields') or []) if x in by] or \
-        [f.name for f in e.fields if f.list and f.t not in ('json', 'text') and f.name not in HASH_FIELDS][:10]
+        [f.name for f in by.values() if f.list and f.t not in ('json', 'text')][:10]
     out_rows = []
     for r in rows:
         o = {'id': r['id']}
@@ -1062,10 +1063,10 @@ def call(name: str, args: dict, user=None):
         raise ToolError(_tr('没有这个工具：{name}', name=name))
     if t.write and not write_tools_enabled():
         raise ToolError(_tr('写操作工具没有开启（系统参数 mcp_write_tools）'))
-    if user is not None and user is not actor():
-        with context.acting(user, context.current_source() if context.current_source() != 'system' else 'ai'):
-            return jsonable(t.fn(dict(args or {})))
-    return jsonable(t.fn(dict(args or {})))
+    other = user is not None and user is not actor()
+    with context.acting(user if other else actor(), 'ai' if other and context.current_source() == 'system' else None):
+        context.get()['to_model'] = True          # 结果给模型看：密钥类字段一律遮住（smartmom/secretfields.py）
+        return jsonable(t.fn(dict(args or {})))
 
 
 def phrase(name, args):

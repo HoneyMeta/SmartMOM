@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 import sqlalchemy as sa
 
-from .. import context, crud, db, perms
+from .. import context, crud, db, perms, secretfields
 from ..schema import BY_NAME, TABLES
 from . import ops
 from .ai_tools import GEN_HIDDEN, HIDDEN as TOOL_HIDDEN, ToolError, coerce_value
@@ -92,6 +92,12 @@ def clean_values(c, e, vals) -> dict:
             out[k] = v
             continue
         f = by.get(k)
+        try:
+            if f and secretfields.keep(e.name, k, v):          # 读出来的 ****** 原样带回 = 不改
+                continue
+        except ValueError as ex:
+            errs.append(str(ex))
+            continue
         if not f or f.name in crud.HASH_FIELDS:
             errs.append(_tr('{label}没有字段 {name}', label=e.label, name=k))
             continue
@@ -111,6 +117,8 @@ def show(c, e, k, v):
     """存库的值 → 给人看的（引用显示编号名称、下拉显示中文、布尔显示是 / 否）。"""
     if v is None or v == '':
         return None
+    if k in secretfields.every(e.name):          # 草稿里的改前 / 改后也会发给模型
+        return secretfields.shown(k, v)
     f = next((x for x in e.fields if x.name == k), None)
     if f and f.t == 'ref' and f.ref in TABLES:
         try:

@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
-from . import db
+from . import db, secretfields
 from .crud import action
 from .db import clock
 from .ingest import GATE, ING
@@ -290,6 +290,7 @@ class Collector:
 
     def set_status(self, ds, msg, code='', **kw):
         """msg = catalogue id (Chinese source), rendered in the reader's language; code = machine state for logic."""
+        kw = {k: secretfields.scrub(v) for k, v in kw.items()}          # 报错里可能带着完整的连接地址
         if self.status.raw(ds['id']) == (msg, code, kw):
             return
         self.status.put(ds['id'], msg, code, **kw)

@@ -294,17 +294,15 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v1.5.0 (2026-12-15)</b></summary>
+<summary><b>Latest release v1.5.1 (2026-12-15)</b></summary>
 
-- The AI assistant reads attached files (Excel, CSV, Word, PDF, images): it maps the columns, checks every row and
-  imports them in one go after you approve.
-- It can draft creating, changing or running an action on any record. You see the values before and after, and nothing
-  runs until you approve. Follow-ups such as "the customers just imported" refer to the right records.
-- Units, currencies and user roles are picked from a list. Records can be copied together with their detail lines, and
-  detail lines can be deleted in place.
-- Save errors name the field that is duplicated or missing. On PostgreSQL, new records can be saved again after data was
-  imported with its ids.
-- One database migration, run at startup, and two new Python packages. Full history in [CHANGELOG.md](CHANGELOG.md).
+- **Security release, please upgrade.** In 1.5.0 and earlier, any signed-in user could read passwords and tokens stored
+  in data source addresses and system parameters, and could work out other users' password hashes through list filters.
+- A password reset by an administrator was written to the audit log in plain text. New entries no longer contain it, and
+  the audit page and its export hide it in old ones.
+- After upgrading, change passwords that an administrator has reset, and the data source and staging database passwords
+  if they may have been seen.
+- No migration and no new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 

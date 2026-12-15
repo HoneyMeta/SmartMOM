@@ -5427,5 +5427,6 @@
 "入口": "Entry",
 "增加": "Increase",
 "附件": "Attachment",
+"地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "The password in this address is hidden (******): when you change the address, type the password again; leave the field as it is to keep it",
 "读不了 PDF（服务器没装 pypdfium2）：请把内容复制成文字或另存为 Word 再上传": "Can't read PDFs (pypdfium2 is not installed on the server): paste the content as text, or save it as Word and upload again"
 }

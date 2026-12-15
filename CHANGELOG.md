@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.5.1 (2026-12-15)
+
+Security release. 1.5.0 and earlier let a signed-in user read stored credentials they should not see. Please upgrade.
+No migration, no new packages.
+
+### What was exposed
+
+All of this needed a valid sign-in or API key; nothing could be read without one.
+
+- Every role could read the address and options of the data sources, including a password in the address, and the
+  values of the system parameters, including `vf_token` and the password in `erp_staging_url`: in lists, records, CSV
+  export and the connectivity overview. The AI assistant and MCP tools returned the data source fields as well.
+- The generic list accepted filters and sorting on the password hash, so any signed-in user could work out the hash of
+  another account step by step.
+- When an administrator reset a password, the audit log kept the new password in plain text.
+
+### What changed
+
+- Passwords and tokens in system parameters are shown as `******` to everyone. Data source options, and the password
+  inside a data source address, are shown only to people who may change data sources. Host and port stay visible.
+- Saving a form with `******` in it keeps the stored value. If you change an address whose password is hidden, type the
+  password again; an address that still contains `******` is refused.
+- Fields you cannot read can no longer be used to filter, sort or search.
+- Whatever goes to an AI model (assistant, agents, MCP tools, read-only SQL, drafts) has these fields masked for every
+  user, administrators included.
+- The audit log no longer stores passwords. Entries written by earlier versions still hold them in the database,
+  because audit entries cannot be changed, but the audit page and its export hide them.
+- The CSV export on the audit log page works again; the button did nothing.
+- The password reset dialog suggests the demo password `honey123` only in demo mode.
+- Test: `secret_fields_check` (in CI, SQLite and PostgreSQL).
+
+### After upgrading
+
+- Change the passwords that an administrator has reset, and ask users who share a password between accounts to change it.
+- Change the passwords used in data source addresses and in the ERP staging database address, and the SimFactory
+  token, if people who should not know them have had an account.
+- Database backups made with earlier versions contain the same plain-text audit entries. Keep them protected.
+
 ## 1.5.0 (2026-12-15)
 
 The AI assistant reads attached files, drafts changes to any record and remembers what a conversation worked on. Pick
