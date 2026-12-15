@@ -373,7 +373,24 @@
   "writeAShortReportOn": "围绕 {0} 生成一份简短报告：现状、趋势、问题、原因、建议动作。",
   "youAreAnAdministratorEnable": "你是管理员，可以在 系统 → AI 功能 里开启。",
   "youCanStillSearchPages": "仍可搜索页面和记录",
-  "youHave0ItemsPending": "你有 {0} 条待审批（智能体 / AI 草稿）"
+  "youHave0ItemsPending": "你有 {0} 条待审批（智能体 / AI 草稿）",
+  "turnAiOff": "关闭 AI 总开关",
+  "turnAiOn": "打开 AI",
+  "offNavOnly": "现在只回答菜单位置（不用大模型）",
+  "offHello": "AI 已关闭。我仍然可以告诉你某个功能在哪个菜单、某个行业模板带来了哪些菜单和数据。",
+  "attachHint": "可以附上 Excel、Word、PDF、图片：我来读、对列、校验，审批后导入",
+  "plan": "计划",
+  "attachFile": "附上文件（Excel / Word / PDF / 图片）",
+  "offPlaceholder": "问某个功能在哪个菜单…（AI 已关闭，Enter 发送）",
+  "navHintAssembly": "新增的行业模板中的装配都在哪些菜单中",
+  "navHintPacks": "行业模板在哪个菜单？",
+  "navHintSpc": "SPC 分析在哪里？",
+  "quotaUsedUp": "额度已用完",
+  "fileTooBig": "文件太大（最多 {0} MB）",
+  "aiTurnedOn": "AI 已打开（用完记得关掉）",
+  "aiTurnedOff": "AI 已关闭",
+  "searchingMenu": "正在查菜单…",
+  "waitUpload": "附件还在上传，请稍等"
  },
  "aiExplain": {
   "aiDemoMode": "AI（演示模式）",
@@ -4016,7 +4033,7 @@
   "operatorDailyReports": "工人日报",
   "outsourceSubcontractHeatTreatment": "ww outsource 委外 外协 热处理",
   "overviewImport": "概况与导入",
-  "packIndustryTemplateInjectionMolding": "hymb pack 行业 模板 注塑 装配 铸造 机加",
+  "packIndustryTemplateInjectionMolding": "hymb pack 行业 模板 注塑 装配 铸造 机加 行业套件 行业包 套件",
   "packPackingCartonPalletizeScan": "bz pack 包装 装箱 组托 扫码",
   "people": "人员",
   "pfmeaFmeaControlPlanSpecial": "pfmea fmea kzjh control plan 控制计划 特殊特性 cc sc",
@@ -5356,6 +5373,10 @@
   "viewData": "看数据",
   "warning": "注意",
   "whenFirstDetected": "首次发现时"
+ },
+ "navSearch": {
+  "fillers": "帮我|打开|进入|跳转到|跳到|在哪里|在哪儿|在哪|哪里|怎么找|怎么|如何|页面|一下|看看|找到|我要|我想|这几个",
+  "synonyms": "行业模板|行业套件|行业包|行业方案|套件;智能体|agent|工作流|编排;知识库问答|知识库|文档问答|rag;审批中心|审批|审核|签核;不合格品|不良品|不良|缺陷|ncr;库存|仓库;用户|账号|账户;角色|权限;报表设计|报表|报告;车间大屏|大屏|驾驶舱;ERP 集成|erp|金蝶|用友"
  },
  "theme": {
   "darkMode": "暗色模式"

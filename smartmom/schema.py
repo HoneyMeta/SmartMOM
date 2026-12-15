@@ -411,10 +411,14 @@ agent_event_t = _t('agent_event', sa.Column('agent', sa.Integer, index=True), sa
 audit_t = _t('audit_log', sa.Column('time', sa.DateTime, index=True), sa.Column('user', sa.String(80)), sa.Column('kind', sa.String(40)),
              sa.Column('target', sa.String(200)), sa.Column('detail', sa.JSON))
 thread_t = _t('assistant_thread', sa.Column('user', sa.String(80), index=True), sa.Column('title', sa.String(200)), sa.Column('created_at', sa.DateTime),
-              sa.Column('updated_at', sa.DateTime))
+              sa.Column('updated_at', sa.DateTime), sa.Column('state', sa.JSON))      # state（v0835）：工作集、计划步骤（services/assistant_ws.py）
 message_t = _t('assistant_message', sa.Column('thread', sa.Integer, index=True), sa.Column('role', sa.String(20)), sa.Column('content', sa.Text),
                sa.Column('page', sa.String(300)), sa.Column('record', sa.JSON), sa.Column('steps', sa.JSON), sa.Column('receipts', sa.JSON),
                sa.Column('cards', sa.JSON), sa.Column('created_at', sa.DateTime))
+# 助手附件（v0835）：文件在 <数据目录>/assistant_files/<会话>/<id>/，解析结果另存 parsed.json；meta 只放结构摘要（services/assistant_files.py）
+assistant_file_t = _t('assistant_file', sa.Column('thread', sa.Integer, index=True), sa.Column('user', sa.String(80), index=True),
+                      sa.Column('name', sa.String(300)), sa.Column('mime', sa.String(100)), sa.Column('size', sa.Integer), sa.Column('kind', sa.String(20)),
+                      sa.Column('path', sa.String(500)), sa.Column('meta', sa.JSON), sa.Column('created_at', sa.DateTime))
 # 每天的大模型用量（v0510）：次数、token、被拒次数、按功能分；每日上限见 services/ai_budget.py
 ai_usage_t = _t('ai_usage', sa.Column('day', sa.Date, unique=True, index=True), sa.Column('calls', sa.Integer), sa.Column('tokens', sa.Integer),
                 sa.Column('refused', sa.Integer), sa.Column('by_feature', sa.JSON), sa.Column('updated_at', sa.DateTime))

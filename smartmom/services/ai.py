@@ -222,6 +222,27 @@ def schema_text():
     return '\n'.join(lines)
 
 
+def schema_brief(user=None):
+    """紧凑的数据表目录：表名=中文名，按模块分组，只列提问人能查的（+ 时序表的列）。字段用 describe_entity 工具按需查。
+    成本：整份 schema_text() 有二十多万字（几百张表的全部字段），每次调用模型都带上太贵；目录只有它的二十分之一左右。"""
+    from .. import perms
+    groups: dict = {}
+    for e in BY_NAME.values():
+        if e.name in HIDDEN:
+            continue
+        if user is not None:
+            p = sql_table_perm(e.name)
+            if p is None or not perms.can(user, p):
+                continue
+        groups.setdefault(e.module, []).append(f'{e.name}={e.label}')
+    lines = [f'{_tr(m)}: ' + ', '.join(xs) for m, xs in groups.items()]
+    lines.append(_tr('tag_latest【点位最新值】: key, equipment→equipment, name, value, num, ts'))
+    lines.append(_tr('ts_point【时序采集点】: id, key(数据源:设备/点位), equipment→equipment, name(点位名), dtype(num/bool/str), unit, last_ts, last_value, last_text'))
+    lines.append(_tr('ts_raw【时序原始值，全部点位，变化即存】: point→ts_point, ts, value(数值；开关量 1/0), text(字符串值), q(质量 0 好 1 不确定 2 坏)'))
+    lines.append(_tr('ts_1m / ts_1h【时序 1 分钟 / 1 小时汇总】: bucket, point→ts_point, n, vmin, vmax, vavg, vfirst, vlast'))
+    return '\n'.join(lines)
+
+
 def dialect_hint():
     """给大模型的方言提示（问数助手、右侧 AI 面板、智能体共用）。"""
     from ..compat import PORTABLE_HINT
@@ -339,11 +360,14 @@ TOOLS = [
                                       'parameters': {'type': 'object', 'properties': {'sql': {'type': 'string'}}, 'required': ['sql']}}},
     {'type': 'function', 'function': {'name': 'day_kpi', 'description': '取某天（YYYY-MM-DD，缺省为当天）的生产、质量、设备、能耗汇总指标。',
                                       'parameters': {'type': 'object', 'properties': {'day': {'type': 'string'}}}}},
+    {'type': 'function', 'function': {'name': 'describe_entity', 'description': '查一张表（实体）的字段：字段名、中文名、类型、下拉选项、引用哪张表。写 SQL 前先查要用的表。',
+                                      'parameters': {'type': 'object', 'properties': {'entity': {'type': 'string'}}, 'required': ['entity']}}},
 ]
 
 
-def system_prompt():
-    return _tr('你是"智能 MOM"的问数助手，服务于一家铸造 + 机加工厂。用户用中文问生产、质量、设备、能耗、库存的问题。\n做法：先想清楚要查哪些表，用 query_sql 查（{dialect_hint}），\n必要时多查几次，然后用简洁中文回答，给出关键数字和原因判断，不要编造数据。\n如果适合画图，在回答末尾附一个代码块，语言标记写 chart，内容是 JSON：{{"type":"bar"|"line"|"pie","title":"...","x":[...],"series":[{{"name":"...","data":[...]}}]}}。\n当前数据时钟：{now:%Y-%m-%d %H:%M}（"今天""昨天"按这个算）。\n数据表：\n{schema_text}', dialect_hint=dialect_hint(), now=clock.now(), schema_text=schema_text())
+def system_prompt(user=None):
+    return _tr('你是"智能 MOM"的问数助手，服务于一家铸造 + 机加工厂。用户用中文问生产、质量、设备、能耗、库存的问题。\n做法：先想清楚要查哪些表，用 query_sql 查（{dialect_hint}），\n必要时多查几次，然后用简洁中文回答，给出关键数字和原因判断，不要编造数据。\n如果适合画图，在回答末尾附一个代码块，语言标记写 chart，内容是 JSON：{{"type":"bar"|"line"|"pie","title":"...","x":[...],"series":[{{"name":"...","data":[...]}}]}}。\n当前数据时钟：{now:%Y-%m-%d %H:%M}（"今天""昨天"按这个算）。\n数据表：\n{schema_text}', dialect_hint=dialect_hint(), now=clock.now(),
+               schema_text=schema_brief(user))
 
 
 @router.post('/api/ai/ask')
@@ -357,13 +381,17 @@ def ask(body: dict = Body(...), user=Depends(current_user)):
 
 def _ask(q, hist, user):
     sqls = []
+    from . import ai_switch
+    if ai_switch.demo():          # 演示回放没有这个问题的录制：如实说没录制，列出录制过的问题（不再用规则版指标冒充回答）
+        sug = ai_demo.recorded_texts('ask', ('chat', 'ask'))
+        return {'answer': ai_demo.miss_text(sug), 'sqls': [], 'llm': False, 'suggestions': sug, 'demo_miss': True}
     if not llm_available():
         ans = rule_answer(q)
         _log(user, q, ans, [])
         return {'answer': ans, 'sqls': [], 'llm': False}
-    msgs = [{'role': 'system', 'content': system_prompt()}] + [m for m in hist[-6:] if m.get('role') in ('user', 'assistant')] + [{'role': 'user', 'content': q}]
+    msgs = [{'role': 'system', 'content': system_prompt(user)}] + [m for m in hist[-6:] if m.get('role') in ('user', 'assistant')] + [{'role': 'user', 'content': q}]
     try:
-        for _ in range(6):
+        for _ in range(8):
             r = _post(msgs, TOOLS)
             m = r['choices'][0]['message']
             calls = m.get('tool_calls') or []
@@ -378,6 +406,12 @@ def _ask(q, hist, user):
                     if fn == 'query_sql':
                         sqls.append(args['sql'])
                         res = run_sql(args['sql'])
+                    elif fn == 'describe_entity':          # 字段按需查（提示里只有表目录，见 schema_brief）
+                        from . import ai_tools
+                        try:
+                            res = ai_tools.call('describe_entity', args)
+                        except ai_tools.ToolError as ex:
+                            res = {'error': str(ex)}
                     else:
                         res = day_kpi(args.get('day'))
                     content = json.dumps(res, ensure_ascii=False, default=str)[:12000]
@@ -413,12 +447,29 @@ def rule_answer(q):
         parts.append(_tr('今天用电 {kwh:.0f} kWh，电炉吨耗 {v} kWh/t。', kwh=en['kwh'], v=en['kwh_per_t'] or '—'))
     if not parts:
         parts.append(_tr('今天浇注 {castings}、入库 {stored}、废品率 {v:.2f}%、用电 {kwh:.0f} kWh。', castings=p['castings'], stored=p['stored'], v=qa['scrap_rate'] * 100, kwh=en['kwh']))
-    from . import ai_switch
-    why = None if ai_switch.demo() else refuse_reason()
-    parts.append(_tr('\n（演示模式：这个问题没有录制的 AI 回答，以下是按规则统计的常见指标。）') if ai_switch.demo() else
-                 _tr('\n（{why}）', why=why[1]) if why and llm_configured(llm_cfg()) else
-                 _tr('\n（当前没有配置大模型，只能回答常见指标；配置后可以用自然语言任意查询。）'))
+    parts.append('\n' + offline_note())
     return '\n'.join(parts)
+
+
+KPI_WORDS = ('产量', '产出', '多少件', '完工', '生产', '废品', '不良', '报废', '质量', '缺陷', 'OEE', 'oee', '设备', '效率', '停机', '报警', '能耗', '电', '吨耗')
+
+
+def kpi_question(q) -> bool:
+    """规则版能答的常见指标问题（产量 / 质量 / 设备 / 能耗）。"""
+    return any(_tr(w) in (q or '') for w in KPI_WORDS)
+
+
+def offline_note() -> str:
+    """现在为什么不能用大模型（给人看，规则版回答后面附上）。"""
+    from . import ai_switch
+    if ai_switch.demo():
+        return _tr('（演示模式：这个问题没有录制的 AI 回答。）')
+    if not ai_switch.enabled():
+        return _tr('（AI 总开关没有打开：只能回答常见指标和菜单位置。）')
+    r = refuse_reason()
+    if r:
+        return r[1]
+    return _tr('（当前没有配置大模型，只能回答常见指标；配置后可以用自然语言任意查询。）')
 
 
 # ---------------- 日 KPI ----------------

@@ -14,8 +14,11 @@
         <span class="spk big" aria-hidden="true" />
         <b class="ttl" :title="title">{{ title }}</b>
         <span class="mode" :class="mode">{{ modeText }}</span>
+        <el-tooltip v-if="isAdmin" :content="aiState.switches?.global ? $t('aiDock.turnAiOff') : $t('aiDock.turnAiOn')" popper-class="assist-pop">
+          <el-switch :model-value="!!aiState.switches?.global" size="small" :loading="toggling" data-test="dock-ai-toggle" @change="(v: any) => toggleAi(!!v)" />
+        </el-tooltip>
         <span class="grow" />
-        <el-tooltip :content="$t('aiDock.newChat')" popper-class="assist-pop"><el-button text size="small" :disabled="!aiOn('ask')" @click="newThread"><el-icon><Plus /></el-icon></el-button></el-tooltip>
+        <el-tooltip :content="$t('aiDock.newChat')" popper-class="assist-pop"><el-button text size="small" @click="newThread"><el-icon><Plus /></el-icon></el-button></el-tooltip>
         <el-popover v-model:visible="histOpen" placement="bottom-end" :width="300" trigger="click" popper-class="assist-pop">
           <template #reference><el-button text size="small" :disabled="!aiOn('ask')"><el-icon><Clock /></el-icon></el-button></template>
           <div class="hist">
@@ -34,19 +37,17 @@
         <el-tooltip :content="$t('aiDock.collapseDockRight')" popper-class="assist-pop"><el-button text size="small" data-test="dock-collapse" @click="openAiDock(false)"><el-icon><DArrowRight /></el-icon></el-button></el-tooltip>
       </div>
 
-      <!-- AI off -->
-      <div v-if="!aiOn('ask')" class="offv" data-test="dock-off">
-        <HmEmpty icon="lock" :title="$t('aiDock.aiIsOff')" :desc="offDesc">
-          <el-button v-if="isAdmin" type="primary" size="small" @click="router.push('/system/ai')">{{ $t('aiDock.enableAiFeatures') }}</el-button>
-          <el-button size="small" @click="openAiDock(false)">{{ $t('aiDock.collapsePanel') }}</el-button>
-        </HmEmpty>
-        <div class="offtips">
-          <div><kbd>Ctrl</kbd>+<kbd>K</kbd> {{ $t('aiDock.youCanStillSearchPages') }}</div>
-          <div>{{ $t('aiDock.traceCopyOpenRecordIn') }}</div>
+      <!-- AI off: the dock still answers "where is X" questions from the menu (no model, /api/assistant/nav) -->
+      <div v-if="!aiOn('ask')" class="offbar" data-test="dock-off">
+        <div class="ob1"><el-icon><Lock /></el-icon><b>{{ $t('aiDock.aiIsOff') }}</b><span class="muted">{{ $t('aiDock.offNavOnly') }}</span></div>
+        <div class="muted small">{{ offDesc }}</div>
+        <div class="ob3">
+          <el-button v-if="isAdmin" size="small" type="primary" plain :loading="toggling" data-test="dock-ai-on" @click="toggleAi(true)">{{ $t('aiDock.turnAiOn') }}</el-button>
+          <el-button v-if="isAdmin" size="small" link @click="router.push('/system/ai')">{{ $t('aiDock.enableAiFeatures') }}</el-button>
         </div>
       </div>
+      <div v-else-if="usage?.exceeded" class="offbar quota" data-test="dock-quota"><div class="ob1"><el-icon><Warning /></el-icon><span>{{ usage.reason }}</span></div></div>
 
-      <template v-else>
         <div v-if="pending.length" class="pend">
           <div class="pbar" @click="pendOpen = !pendOpen"><el-icon><Stamp /></el-icon> {{ $t('aiDock.youHave0ItemsPending', [pending.length]) }} <span class="grow" /><el-icon><ArrowDown v-if="!pendOpen" /><ArrowUp v-else /></el-icon></div>
           <div v-if="pendOpen" class="plist">
@@ -56,26 +57,34 @@
         </div>
         <div class="msgs" ref="box">
           <div v-if="!msgs.length" class="hello">
-            <div class="hh"><span class="spk big" />{{ $t('aiDock.iMSmartmomAiI') }}</div>
-            <ul class="how">
+            <div class="hh"><span class="spk big" />{{ aiOn('ask') ? $t('aiDock.iMSmartmomAiI') : $t('aiDock.offHello') }}</div>
+            <ul v-if="aiOn('ask')" class="how">
               <li><kbd>Ctrl</kbd>{{ $t('aiDock.clickKpisMachinesOrTable') }}</li>
               <li>{{ $t('aiDock.rightClickAnyDataExplain') }}</li>
               <li>{{ $t('aiDock.whenADocumentIsNeeded') }}</li>
+              <li>{{ $t('aiDock.attachHint') }}</li>
             </ul>
-            <div class="hints"><el-button v-for="h in hints" :key="h" size="small" round @click="send(h)">{{ h }}</el-button></div>
+            <div class="hints"><el-button v-for="h in (aiOn('ask') ? hints : navHints)" :key="h" size="small" round @click="send(h)">{{ h }}</el-button></div>
           </div>
           <div v-for="(m, i) in msgs" :key="i" :class="['m', m.role]">
-            <div v-if="m.role === 'user'" class="ub">{{ m.text }}<div v-if="m.ctx?.length" class="uctx">{{ $t('aiDock.including0', [m.ctx.join($t('common.k42'))]) }}</div></div>
+            <div v-if="m.role === 'user'" class="ub">{{ m.text }}<div v-if="m.ctx?.length" class="uctx">{{ $t('aiDock.including0', [m.ctx.join($t('common.k42'))]) }}</div>
+              <div v-if="m.files?.length" class="uctx"><el-icon><Paperclip /></el-icon> {{ m.files.join($t('common.k42')) }}</div></div>
             <div v-else-if="m.role === 'receipt'" class="chips"><a v-for="(r, k) in m.receipts" :key="k" class="chip ok" @click="go(r.link)"><el-icon><CircleCheck /></el-icon>{{ r.text }}</a></div>
             <div v-else class="ab">
               <div v-if="m.progress?.length && m.streaming" class="prog">
                 <div v-for="(p, k) in m.progress" :key="k" class="pl" :class="{ last: k === m.progress.length - 1 }"><span class="pd" />{{ p }}</div>
               </div>
+              <div v-if="m.plan?.length" class="plan" data-test="dock-plan">
+                <div class="plh">{{ $t('aiDock.plan') }} <span class="muted">{{ m.plan.filter((s: any) => s.status === 'done').length }} / {{ m.plan.length }}</span></div>
+                <div v-for="(s, k) in m.plan" :key="k" class="pst" :class="s.status"><span class="pdot" />{{ s.text }}</div>
+              </div>
               <div v-if="m.navs?.length" class="chips"><a v-for="(n, k) in m.navs" :key="k" class="chip nav" @click="go(n.path)"><el-icon><Position /></el-icon>{{ $t('aiDock.opened0', [n.label]) }}</a></div>
               <div v-if="m.text" class="mdx" v-html="mdWithRefs(m.text, m.refs || [])" @click="refClick" />
+              <div v-if="m.pages?.length" class="chips" data-test="dock-pages"><a v-for="(p, k) in m.pages" :key="k" class="chip nav" :title="p.path" @click="go(p.path)"><el-icon><Position /></el-icon>{{ p.menu || p.title }}</a></div>
+              <div v-if="m.suggest?.length" class="chips" data-test="dock-suggest"><a v-for="(s, k) in m.suggest" :key="k" class="chip sug" @click="send(s)">{{ s }}</a></div>
               <AiBlocks v-if="m.blocks?.length" :blocks="m.blocks" :refs="m.refs || []" compact :source="m.q || ''" />
               <div v-if="m.pendingDraft" class="prog"><div class="pl last"><span class="pd" />{{ $t('aiDock.drafting0', [m.pendingDraft]) }}</div></div>
-              <DraftCard v-for="d in m.drafts || []" :key="'d' + d.id" :draft="d" @done="loadPending" />
+              <DraftCard v-for="d in m.drafts || []" :key="'d' + d.id" :draft="d" @done="onDraftDone" />
               <DemoNote :text="m.note" />
             <div v-if="m.error" class="err">{{ m.error }}</div>
               <div v-for="(c, k) in m.cards || []" :key="'c' + k">
@@ -124,14 +133,23 @@
             <button v-for="a in quick" :key="a.id" class="qb" :data-action="a.id" @click="a.run()">{{ a.label }}</button>
           </div>
         </div>
+        <div v-if="uploads.length" class="ups" data-test="dock-uploads">
+          <span v-for="(u, k) in uploads" :key="k" class="fchip" :class="u.status" :title="u.err || u.summary || u.name">
+            <el-icon v-if="u.status === 'uploading'" class="is-loading"><Loading /></el-icon><el-icon v-else><Document /></el-icon>{{ u.name }}
+            <el-icon class="x" @click="uploads.splice(k, 1)"><Close /></el-icon>
+          </span>
+        </div>
         <div class="inp">
+          <template v-if="aiOn('ask')">
+            <input ref="fileRef" type="file" multiple class="hidefile" :accept="ACCEPT" data-test="dock-file-input" @change="onFiles" />
+            <el-tooltip :content="$t('aiDock.attachFile')" popper-class="assist-pop"><el-button text class="clip" :aria-label="$t('aiDock.attachFile')" data-test="dock-attach" @click="fileRef?.click()"><el-icon><Paperclip /></el-icon></el-button></el-tooltip>
+          </template>
           <el-input ref="inputRef" v-model="q" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }" resize="none"
-            :placeholder="aiState.items.length ? $t('aiDock.askAboutThese0Items', [aiState.items.length]) : $t('aiDock.askAnythingOrAskMe')"
+            :placeholder="!aiOn('ask') ? $t('aiDock.offPlaceholder') : aiState.items.length ? $t('aiDock.askAboutThese0Items', [aiState.items.length]) : $t('aiDock.askAnythingOrAskMe')"
             @keydown.enter.exact.prevent="send()" data-test="assistant-input" />
           <el-button v-if="busy" class="sendbtn stop" circle :aria-label="$t('aiDock.stop')" :title="$t('aiDock.stop')" data-test="assistant-stop" @click="stop()"><span class="stopsq" /></el-button>
-          <el-button v-else type="primary" class="sendbtn" circle :aria-label="$t('aiDock.send')" :title="$t('aiDock.sendEnter')" :disabled="!q.trim()" data-test="assistant-send" @click="send()"><el-icon><Promotion /></el-icon></el-button>
+          <el-button v-else type="primary" class="sendbtn" circle :aria-label="$t('aiDock.send')" :title="$t('aiDock.sendEnter')" :disabled="!q.trim() || uploads.some((u) => u.status === 'uploading')" data-test="assistant-send" @click="send()"><el-icon><Promotion /></el-icon></el-button>
         </div>
-      </template>
     </div>
     <SkillSaveDialog :mid="skillMid" @close="skillMid = null" />
   </aside>
@@ -141,8 +159,9 @@
 import { $t, isZh } from '../i18n';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { AI_OFF, aiBus, aiContext, aiOn, aiState, openAiDock, setDockWidth, toast } from '../ai';
-import { assistantCtx, call, del, ent, get, post, session, setAssistantRecord, STATUS_CN, statusType, streamPost } from '../api';
+import { AI_OFF, aiBus, aiContext, aiOn, aiState, loadAiSwitches, openAiDock, setAiSwitches, setDockWidth, toast } from '../ai';
+import { assistantCtx, call, del, ent, get, post, put, session, setAssistantRecord, STATUS_CN, statusType, streamPost } from '../api';
+import { fileB64 } from '../impl/state';
 import ApprovalCard from '../components/ApprovalCard.vue';
 import AiBlocks from '../ai/AiBlocks.vue';
 import { mdWithRefs } from '../ai/blocks';
@@ -150,10 +169,10 @@ import DraftCard from '../ai/DraftCard.vue';
 import DemoNote from '../ai/DemoNote.vue';
 import SkillSaveDialog from '../ai/SkillSaveDialog.vue';
 import TraceViewer from '../components/TraceViewer.vue';
-import HmEmpty from '../design/components/HmEmpty.vue';
 import HmTag from '../design/components/HmTag.vue';
 import { md } from '../md';
 import { findNav } from './nav';
+import { navPayload } from './navSearch';
 
 const route = useRoute(), router = useRouter();
 const K_TH = 'mes_assist_thread';
@@ -165,11 +184,20 @@ const pending = ref<any[]>([]), pendOpen = ref(false), box = ref<HTMLElement>(),
 const skillMid = ref<number | null>(null);
 const canSaveSkill = (m: any) => (m.steps || []).some((s: any) => s.tool && !String(s.tool).startsWith('propose_') && s.tool !== 'go_to_page' && s.status !== 'failed')
   || (m.blocks || []).some((b: any) => b.type === 'sources' && (b.items || []).some((x: any) => ['sql', 'query', 'kpi', 'tool'].includes(x.kind)));
-const hints = [$t('aiDock.howAreTodaySOutput'), $t('aiDock.whichMachineHadTheMost'), $t('aiDock.isThereAnyRiskOf'), $t('aiDock.whatToDoAboutLow')];
+const hints = [$t('aiDock.howAreTodaySOutput'), $t('aiDock.whichMachineHadTheMost'), $t('aiDock.isThereAnyRiskOf'), $t('aiDock.navHintAssembly')];
+const navHints = [$t('aiDock.navHintPacks'), $t('aiDock.navHintAssembly'), $t('aiDock.navHintSpc')];
 const isAdmin = computed(() => (session.user?.role_list || []).includes('admin'));
 const mode = computed(() => aiState.switches?.mode || 'off');
-const modeText = computed(() => ({ off: $t('common.off'), demo: $t('aiDock.demo'), record: $t('aiDock.recording'), live: aiState.switches?.llm_configured ? $t('common.online') : $t('aiDock.ruleBased') } as any)[mode.value] || '');
+const usage = computed(() => aiState.switches?.usage || null);
+const modeText = computed(() => usage.value?.exceeded && mode.value === 'live' ? $t('aiDock.quotaUsedUp')
+  : ({ off: $t('common.off'), demo: $t('aiDock.demo'), record: $t('aiDock.recording'), live: aiState.switches?.llm_configured ? $t('common.online') : $t('aiDock.ruleBased') } as any)[mode.value] || '');
 const offDesc = computed(() => (aiState.switches?.global ? $t('aiDock.theAskDataFeatureIs') : $t('aiDock.allAiFeaturesAreOff')) + (isAdmin.value ? $t('aiDock.youAreAnAdministratorEnable') : $t('aiDock.askAnAdministratorToEnable')) + $t('aiDock.pagesWorkAsUsualWhile'));
+// Attachments (sent with the next message; the server keeps them per conversation and only shows the model structured previews)
+const ACCEPT = '.xlsx,.xlsm,.xls,.csv,.tsv,.docx,.pdf,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.gif,.bmp';
+const fileRef = ref<HTMLInputElement>();
+const uploads = ref<any[]>([]);
+const fileNames = ref<Record<number, string>>({});
+const toggling = ref(false);
 
 const pageTitle = computed(() => {
   const p = route.path;
@@ -210,18 +238,70 @@ async function loadPending() {
 async function loadThread(id: number) {
   try {
     const r = await get(`/api/assistant/threads/${id}`, true);
+    const fs = await get(`/api/assistant/threads/${id}/files`, true).catch(() => []);
+    fileNames.value = Object.fromEntries(fs.map((f: any) => [f.id, f.name]));
     threadId.value = id; title.value = r.thread.title;
+    const OWN = ['blocks', 'draft', 'plan', 'pages', 'suggest'];
     msgs.value = r.messages.map((m: any) => {
       const cards = m.cards || [], bl = cards.find((c: any) => c.kind === 'blocks');
       return { role: m.role, text: m.content, steps: m.steps || [], receipts: m.role === 'receipt' ? m.receipts : (m.receipts || []),
-        cards: cards.filter((c: any) => c.kind !== 'blocks' && c.kind !== 'draft').map((c: any) => ({ ...c, state: c.kind === 'confirm' ? 'old' : undefined })),
+        cards: cards.filter((c: any) => !OWN.includes(c.kind)).map((c: any) => ({ ...c, state: c.kind === 'confirm' ? 'old' : undefined })),
         blocks: bl?.blocks || [], refs: bl?.refs || [], drafts: cards.filter((c: any) => c.kind === 'draft').map((c: any) => c.draft),
+        plan: cards.find((c: any) => c.kind === 'plan')?.steps || [], pages: cards.find((c: any) => c.kind === 'pages')?.items || [],
+        suggest: cards.find((c: any) => c.kind === 'suggest')?.items || [],
+        files: (m.record?.files || []).map((x: number) => fileNames.value[x] || `#${x}`),
         navs: [], ctx: (m.record?.context || []).map((x: any) => x.label), mid: m.role === 'assistant' ? m.id : null };
     });
     scroll();
   } catch { threadId.value = null; msgs.value = []; title.value = $t('aiDock.aiAssistant'); }
 }
-function newThread() { threadId.value = null; msgs.value = []; title.value = $t('aiDock.newChat'); }
+function newThread() { threadId.value = null; msgs.value = []; uploads.value = []; title.value = $t('aiDock.newChat'); }
+
+// Admin quick switch: the AI master switch (off by default; turn it on for a demo, off afterwards)
+async function toggleAi(on: boolean) {
+  toggling.value = true;
+  try { setAiSwitches(await put('/api/ai/switches', { global: on })); toast(on ? $t('aiDock.aiTurnedOn') : $t('aiDock.aiTurnedOff'), 'success'); }
+  catch (e: any) { toast(e.message || String(e), 'error'); } finally { toggling.value = false; }
+}
+
+async function onFiles(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const list = Array.from(input.files || []);
+  input.value = '';
+  for (const f of list) {
+    const img = /^image\//.test(f.type), lim = (img ? 8 : 15) * 1024 * 1024;
+    const u: any = { name: f.name, status: 'uploading' };
+    uploads.value.push(u);
+    const uu = uploads.value[uploads.value.length - 1];
+    if (f.size > lim) { uu.status = 'error'; uu.err = $t('aiDock.fileTooBig', [Math.round(lim / 1048576)]); toast(uu.err, 'error'); continue; }
+    try {
+      const r = await post('/api/assistant/files', { thread_id: threadId.value, filename: f.name, data: await fileB64(f), mime: f.type });
+      if (!threadId.value) { threadId.value = r.thread_id; title.value = f.name.slice(0, 30); }
+      Object.assign(uu, { status: 'ready', id: r.id, summary: r.summary });
+      fileNames.value[r.id] = r.name;
+    } catch (ex: any) { uu.status = 'error'; uu.err = ex.message || String(ex); }
+  }
+}
+
+// Draft approved / rejected in the panel: show the receipt right away; the server already added it to the conversation, so the next
+// message can continue from it ("now do the same for the rest…").
+function onDraftDone(d: any) {
+  loadPending();
+  if (d?.status === 'approved' && d.receipt) { msgs.value.push({ role: 'receipt', receipts: [d.receipt, ...(d.receipt.extra || [])] }); scroll(); }
+}
+
+// AI off: answer navigation questions from the menu (no model)
+async function navSend(v: string) {
+  msgs.value.push({ role: 'user', text: v });
+  const m: any = { role: 'assistant', text: '', pages: [], progress: [$t('aiDock.searchingMenu')], streaming: true };
+  msgs.value.push(m);
+  const mm = msgs.value[msgs.value.length - 1];
+  busy.value = true; scroll();
+  try {
+    const r = await post('/api/assistant/nav', { text: v, ...navPayload() });
+    mm.text = r.text + (r.note ? '\n\n' + r.note : ''); mm.pages = r.pages || [];
+  } catch (e: any) { mm.error = e.message || String(e); } finally { mm.streaming = false; busy.value = false; scroll(); }
+}
 async function doRename(t: any) {
   const v = renameText.value.trim() || $t('aiDock.untitled');
   await call('PATCH', `/api/assistant/threads/${t.id}`, { title: v });
@@ -240,34 +320,42 @@ const scroll = () => nextTick(() => box.value && (box.value.scrollTop = box.valu
 async function send(text?: string, action = '') {
   const v = (text ?? q.value).trim();
   if (!v || busy.value) return;
-  if (!aiOn('ask')) { toast(AI_OFF); return; }
+  if (!aiOn('ask')) { q.value = ''; return navSend(v); }
+  if (uploads.value.some((u) => u.status === 'uploading')) { toast($t('aiDock.waitUpload')); return; }
   q.value = ''; busy.value = true;
   ctrl = new AbortController();
   const ctx = sel();
-  msgs.value.push({ role: 'user', text: v, ctx: ctx.map((x) => x.label) });
-  const m: any = { role: 'assistant', text: '', progress: [], cards: [], receipts: [], navs: [], steps: [], blocks: [], refs: [], drafts: [], streaming: true, showSteps: false, q: v };
+  const ready = uploads.value.filter((u) => u.status === 'ready');
+  uploads.value = uploads.value.filter((u) => u.status === 'error');
+  msgs.value.push({ role: 'user', text: v, ctx: ctx.map((x) => x.label), files: ready.map((u) => u.name) });
+  const m: any = { role: 'assistant', text: '', progress: [], cards: [], receipts: [], navs: [], steps: [], blocks: [], refs: [], drafts: [], plan: [], pages: [], suggest: [],
+    streaming: true, showSteps: false, q: v };
   msgs.value.push(m);
   const mm = msgs.value[msgs.value.length - 1];
   scroll();
   try {
     await streamPost('/api/assistant/chat', { thread_id: threadId.value, text: v, page: route.fullPath, page_title: pageTitle.value, record: assistantCtx.record, action,
-      context: ctx.map((x) => ({ kind: x.kind, id: x.id, label: x.label, data: x.data, entity: x.entity, sn: x.sn })) }, (ev, d) => {
+      context: ctx.map((x) => ({ kind: x.kind, id: x.id, label: x.label, data: x.data, entity: x.entity, sn: x.sn })), files: ready.map((u) => u.id),
+      ...navPayload() }, (ev, d) => {   // the real menu (+ industry-template module menus), so find_page / go_to_page / pack_changes don't guess
       if (d && typeof d.demo_note === 'string' && d.demo_note) mm.note = d.demo_note;
-          if (ev === 'note') mm.note = d.text;   // demo playback without a recording in this language
-          else if (ev === 'progress' || ev === 'tool') mm.progress.push(d.text);
+      if (ev === 'note') mm.note = d.text;   // demo playback without a recording in this language
+      else if (ev === 'progress' || ev === 'tool') mm.progress.push(d.text);
       else if (ev === 'navigate') { mm.navs.push(d); router.push(d.path); }
       else if (ev === 'card') { mm.cards.push({ ...d }); if (d.kind === 'agent_run') watchRun(mm.cards[mm.cards.length - 1]); }
       else if (ev === 'wrote') mm.receipts.push(d);
       else if (ev === 'answer') mm.text = d.text;
       else if (ev === 'blocks') { mm.blocks = d.blocks || []; mm.refs = d.refs || []; }
       else if (ev === 'draft') mm.drafts.push(d);
-      else if (ev === 'error') mm.error = d.text;
+      else if (ev === 'plan') mm.plan = d.steps || [];
+      else if (ev === 'pages') mm.pages = d.items || [];
+      else if (ev === 'suggest') mm.suggest = d.items || [];
+      else if (ev === 'error') { mm.error = d.text; if (d.code === 'budget') loadAiSwitches(); }
       else if (ev === 'done') { threadId.value = d.thread_id; title.value = d.title || title.value; mm.steps = d.steps || []; mm.mid = d.message_id || null; }
       scroll();
     }, ctrl.signal);
   } catch (e: any) {
     if (e?.name === 'AbortError') { if (!mm.text) mm.text = $t('aiDock.answerStopped'); } else mm.error = e.message || String(e);
-  } finally { mm.streaming = false; busy.value = false; ctrl = null; scroll(); loadPending(); }
+  } finally { mm.streaming = false; busy.value = false; ctrl = null; scroll(); loadPending(); loadAiSwitches(); }
 }
 let ctrl: AbortController | null = null;
 function stop() { ctrl?.abort(); }
@@ -373,8 +461,19 @@ onUnmounted(() => { window.removeEventListener('ask-assistant', onAsk); window.r
 .ph .el-button { margin: 0; padding: 4px 6px; } .grow { flex: 1; }
 .mode { font-size: 10.5px; padding: 0 7px; border-radius: var(--hm-r-pill); line-height: 17px; background: var(--hm-run-soft); color: var(--hm-run-ink); }
 .mode.off { background: var(--hm-offline-soft); color: var(--hm-offline-ink); } .mode.demo, .mode.record { background: var(--hm-amber-soft); color: var(--hm-amber-ink); }
-.offv { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 10px 18px 40px; }
-.offtips { margin: 8px auto 0; font-size: 11.5px; color: var(--hm-text-3); line-height: 2; text-align: center; }
+.offbar { padding: 8px 12px; border-bottom: 1px solid var(--hm-hairline); background: var(--hm-surface-2); font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; }
+.offbar .ob1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .offbar .ob3 { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.offbar.quota { background: var(--hm-amber-soft); color: var(--hm-amber-ink); }
+.plan { border: 1px solid var(--hm-border); border-radius: 8px; padding: 6px 9px; margin: 4px 0 6px; background: var(--hm-surface-2); font-size: 12.5px; }
+.plh { font-weight: 600; margin-bottom: 3px; } .pst { display: flex; align-items: center; gap: 6px; line-height: 1.7; color: var(--hm-text-2); }
+.pdot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--hm-text-3); flex: none; }
+.pst.doing .pdot { border-color: var(--hm-cyan); background: var(--hm-cyan); animation: pulse 1s infinite; } .pst.done .pdot { border-color: var(--hm-run); background: var(--hm-run); }
+.pst.done { color: var(--hm-text-3); text-decoration: line-through; } .pst.failed .pdot { border-color: var(--hm-fault); background: var(--hm-fault); }
+.chip.sug { background: var(--hm-surface); border: 1px solid var(--hm-primary-soft-2); color: var(--hm-primary-press); }
+.ups { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 10px 0; }
+.fchip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; border: 1px solid var(--hm-border); border-radius: 6px; padding: 1px 6px; background: var(--hm-surface); max-width: 100%; }
+.fchip.error { border-color: var(--hm-fault); color: var(--hm-fault-ink); } .fchip .x { cursor: pointer; }
+.hidefile { display: none; } .clip { flex: none; padding: 6px; margin-bottom: 2px; }
 .hist { max-height: 320px; overflow: auto; } .hrow { display: flex; align-items: center; gap: 4px; padding: 3px 2px; border-radius: 6px; }
 .hrow.cur { background: var(--hm-primary-soft); } .ht { flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .pend { border-bottom: 1px solid var(--hm-warn-border); background: var(--hm-pend-bg); }
@@ -384,7 +483,7 @@ onUnmounted(() => { window.removeEventListener('ask-assistant', onAsk); window.r
 .hello { font-size: 13px; color: var(--hm-text-2); line-height: 1.7; }
 .hh { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--hm-text); font-size: 14px; margin: 4px 0 6px; }
 .how { margin: 0 0 10px; padding-left: 18px; font-size: 12.5px; color: var(--hm-text-2); }
-.hints .el-button { margin: 3px 4px 3px 0; }
+.hints .el-button { margin: 3px 4px 3px 0; max-width: 100%; height: auto; min-height: 24px; padding-block: 3px; white-space: normal; text-align: left; line-height: 1.35; }
 kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(--hm-border-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 3px; background: var(--hm-kbd-bg); color: var(--hm-text-2); }
 .m.user { display: flex; justify-content: flex-end; }
 .ub { background: var(--hm-primary-solid); color: var(--hm-primary-inv); padding: 7px 11px; border-radius: 12px 12px 3px 12px; max-width: 88%; white-space: pre-wrap; font-size: 13.5px; }

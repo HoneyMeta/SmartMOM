@@ -57,6 +57,10 @@ From `requirements.txt` and `replayer/requirements.txt`.
 | openpyxl | Excel import/export, point tables | MIT |
 | python-docx | Word export | MIT |
 | Pillow | image handling, images in label PDFs | MIT-CMU (HPND) |
+| pypdfium2 | text layer of PDF attachments (AI assistant) | Apache-2.0 OR BSD-3-Clause; the wheel bundles PDFium (BSD-3-Clause, with third-party components under permissive licenses) |
+| pdfplumber | table detection in PDF attachments | MIT |
+| pdfminer.six (via pdfplumber) | PDF parsing for table detection | MIT |
+| charset-normalizer, cryptography (via pdfminer.six) | text encoding detection; encrypted PDFs | MIT; Apache-2.0 OR BSD-3-Clause (the wheel bundles OpenSSL, Apache-2.0) |
 
 psycopg and asyncua are used unmodified as separately installed libraries, as the LGPL permits. If you distribute
 SmartMOM, including under a commercial license, keep them replaceable (as installed packages) and include their
@@ -64,6 +68,11 @@ license texts.
 
 Label PDFs are written by SmartMOM itself (`smartmom/labelrender.py`) and use only the standard PDF fonts, which are
 not embedded; no PDF library is involved.
+
+The PDFium library in the pypdfium2 wheel contains further open-source components under permissive licenses; their
+license texts are in the wheel (`pypdfium2-*.dist-info/licenses/BUILD_LICENSES/`). Two of them ask for an
+acknowledgement in the documentation: portions of this software are copyright © The FreeType Project
+(www.freetype.org), all rights reserved; this software is based in part on the work of the Independent JPEG Group.
 
 ## Web UI dependencies
 

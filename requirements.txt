@@ -11,3 +11,5 @@ psycopg[binary]>=3.2
 openpyxl>=3.1          # 导入模板 / 错误报告 / 报表导出（M3）
 python-docx>=1.1       # Word export (reports, 8D, PPAP)
 Pillow>=10             # image handling (also images in label PDFs)
+pypdfium2>=4.30        # PDF attachments: text layer (Apache-2.0 OR BSD-3-Clause; bundled PDFium: BSD-3-Clause)
+pdfplumber>=0.11       # PDF attachments: table detection (MIT; uses pdfminer.six, MIT)

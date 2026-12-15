@@ -22,6 +22,7 @@ from typing import Callable
 import sqlalchemy as sa
 
 from .. import context, db, perms
+from ..crud import HASH_FIELDS
 from ..db import clock
 from ..schema import BY_NAME, ENTITIES, TABLES, ts_point_t
 
@@ -65,8 +66,8 @@ def tool(name, title, description, props=None, required=(), perm=None, phrase=No
 
 
 # 右下角助手额外拿到的工具（mes_query / query_sql / day_kpi / kb_search 原来就有）
-ASSISTANT_TOOLS = ['search', 'get_record', 'factory_model', 'list_points', 'ts_range', 'ts_rollup', 'ts_latest', 'ts_events', 'cycle_analysis', 'trace',
-                   'query_maintenance', 'query_energy', 'run_skill']
+ASSISTANT_TOOLS = ['search', 'get_record', 'describe_entity', 'query_records', 'factory_model', 'list_points', 'ts_range', 'ts_rollup', 'ts_latest', 'ts_events',
+                   'cycle_analysis', 'trace', 'query_maintenance', 'query_energy', 'run_skill']
 # 给 MCP / 技能用、但助手已经有同名实现的
 LEGACY = {'query_sql', 'kb_search', 'day_kpi', 'mes_query'}
 
@@ -300,9 +301,215 @@ def t_get_record(a):
     rec = out([r])[0]
     e = BY_NAME[ent]
     show = {f.label: (f.enum or {}).get(rec.get(f.name), rec.get(f.name + '__label', rec.get(f.name))) for f in e.fields
-            if f.name not in ('password_hash',) and rec.get(f.name) not in (None, '')}
-    return {'rows': [rec], 'count': 1, 'data': {'entity': ent, 'entity_label': e.label, 'fields': show},
+            if f.name not in HASH_FIELDS and rec.get(f.name) not in (None, '')}
+    acts = [{'key': k, 'label': lab} for k, lab in (e.actions or {}).items() if (ent, k) in _crud_actions() and (u is None or perms.can(u, perms.entity_perm(ent, k)))]
+    return {'rows': [rec], 'count': 1, 'data': {'entity': ent, 'entity_label': e.label, 'id': rec['id'], 'code': rec.get('code') or rec.get('sn') or '',
+                                                'fields': show, 'actions': acts},
             'summary': f"{e.label} " + _tr('，').join(_tr('{k}：{v}', k=k, v=v) for k, v in list(show.items())[:16])}
+
+
+# ───────────────────────── 通用：数据结构、按条件查（按 schema 元数据，不为每种数据单写） ─────────────────────────
+GEN_HIDDEN = {'sys_user', 'setting', 'ai_log', 'api_key', 'audit_log'}
+
+
+def _crud_actions():
+    from ..crud import ACTIONS
+    return ACTIONS
+
+
+def gen_entity(ent, op='read'):
+    """通用工具可用的实体（隐藏表、系统表不给）+ 当前的人有这个操作的权限。返回 E。"""
+    ent = _s(ent, 60)
+    if ent not in BY_NAME or ent in GEN_HIDDEN or ent in HIDDEN:
+        raise ToolError(_tr('没有这种数据：{ent}（先用 describe_entity 按名称找）', ent=ent))
+    need(perms.entity_perm(ent, op))
+    return BY_NAME[ent]
+
+
+def find_entities(q, limit=12):
+    """按说法找实体（"客户""物料""不合格品""work order"）：名称 / 中文名 / 当前语言的名称包含。"""
+    from .. import i18n
+    from .nav_search import norm
+    nq = norm(q)
+    u = actor()
+    hits = []
+    for name, e in BY_NAME.items():
+        if name in GEN_HIDDEN or name in HIDDEN or (u is not None and not perms.can(u, perms.entity_perm(name, 'read'))):
+            continue
+        labs = {norm(e.label), norm(name), norm(_tr(e.label))}
+        s = 0
+        for lab in labs:
+            if not lab or not nq:
+                continue
+            if lab == nq:
+                s = max(s, 100)
+            elif lab in nq:
+                s = max(s, 60 + len(lab))
+            elif nq in lab:
+                s = max(s, 50 + len(nq))
+        if s:
+            hits.append((s, name, e))
+    hits.sort(key=lambda x: (-x[0], len(x[2].label)))
+    return [{'entity': n, 'label': e.label, 'module': e.module} for _, n, e in hits[:limit]]
+
+
+@tool('describe_entity', '查看数据结构', '查一种数据（实体）的结构：字段（类型、必填、下拉选项、引用哪种数据）、能执行的动作、当前用户能不能新增 / 修改 / 删除、现有多少条。'
+      '不知道实体名时给 q（如"客户""物料""不合格品"）先找。新增、修改、执行动作、导入之前都先调用它，按真实字段名填。',
+      {'entity': {'type': 'string', 'description': '实体名，如 customer、material、ncr'}, 'q': {'type': 'string', 'description': '不知道实体名时的说法'}},
+      phrase=lambda a: _tr('正在查看「{v}」的数据结构…', v=_s(a.get('entity') or a.get('q'), 30)))
+def t_describe_entity(a):
+    ent = _s(a.get('entity'), 60)
+    if ent not in BY_NAME:
+        hits = find_entities(a.get('q') or ent)
+        if not hits:
+            raise ToolError(_tr('没有找到「{v}」这种数据', v=a.get('q') or ent))
+        if len(hits) > 1 or not a.get('q'):
+            return {'rows': hits, 'count': len(hits), 'summary': _tr('可能是：') + _tr('；').join(f"{h['entity']}={h['label']}" for h in hits)}
+        ent = hits[0]['entity']
+    e = gen_entity(ent)
+    u = actor()
+    fields = []
+    for f in e.fields:
+        if f.name in HASH_FIELDS:
+            continue
+        d = {'name': f.name, 'label': f.label, 'type': f.t}
+        if f.req and not f.auto:
+            d['required'] = True
+        if f.auto:
+            d['auto'] = _tr('自动编号（可不填）')
+        if f.ro:
+            d['readonly'] = True
+        if f.unique:
+            d['unique'] = True
+        if f.ref:
+            d['ref'] = f.ref
+            d['ref_label'] = BY_NAME[f.ref].label if f.ref in BY_NAME else f.ref
+        if f.enum:
+            d['options'] = dict(list(f.enum.items())[:40])
+        if f.hint:
+            d['hint'] = f.hint
+        fields.append(d)
+    try:
+        from ..impl import cf
+        for x in cf.fields(ent):
+            fields.append({'name': x['key'], 'label': x['label'], 'type': x.get('ftype'), 'custom': True, **({'required': True} if x.get('required') else {})})
+    except Exception:
+        pass
+    acts = [{'key': k, 'label': lab, 'allowed': u is None or perms.can(u, perms.entity_perm(ent, k))} for k, lab in (e.actions or {}).items() if (ent, k) in _crud_actions()]
+    can = {op: (u is None or perms.can(u, perms.entity_perm(ent, op))) for op in ('read', 'create', 'update', 'delete')}
+    t = TABLES[ent]
+    with db.engine.connect() as c:
+        q = sa.select(sa.func.count()).select_from(t)
+        sc = perms.scope_cond(u, ent, t) if u is not None else None
+        n = c.execute(q.where(sc) if sc is not None else q).scalar() or 0
+    kids = [{'entity': ch[0], 'label': BY_NAME[ch[0]].label, 'fk': ch[1]} for ch in e.children if ch[0] in BY_NAME]
+    return {'data': {'entity': ent, 'label': e.label, 'module': e.module, 'internal': e.internal, 'fields': fields, 'actions': acts, 'can': can,
+                     'children': kids, 'count': n, 'page': f'/e/{ent}'},
+            'summary': _tr('{label}（{ent}）：{n} 个字段，现有 {cnt} 条；必填：{req}；动作：{acts}；你可以：{can}', label=e.label, ent=ent, n=len(fields), cnt=n,
+                           req=_tr('、').join(f['label'] for f in fields if f.get('required')) or '—',
+                           acts=_tr('、').join(x['label'] for x in acts if x['allowed']) or '—',
+                           can=_tr('、').join(perms.OPS[k] for k, v in can.items() if v) or '—')}
+
+
+FILTER_OPS = {'eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'like', 'in', 'null'}
+
+
+def coerce_value(c, e, f, v):
+    """人话的值 → 存库的值：下拉选项填中文也认，引用字段填编号 / 名称也认（找不到抛 ToolError），日期按格式解析。"""
+    if v in (None, ''):
+        return None
+    if f.t == 'enum' and f.enum:
+        if v in f.enum:
+            return v
+        back = {str(lab): k for k, lab in f.enum.items()}
+        back.update({_tr(str(lab)): k for k, lab in f.enum.items()})
+        if str(v) in back:
+            return back[str(v)]
+        low = {str(k).lower(): k for k in f.enum}
+        if str(v).lower() in low:
+            return low[str(v).lower()]
+        raise ToolError(_tr('{label}只能是：{opts}（填的是 {v}）', label=f.label, opts=_tr('、').join(f'{k}={lab}' for k, lab in list(f.enum.items())[:20]), v=v))
+    if f.t == 'ref' and f.ref in TABLES:
+        from .ai_generic import find_row
+        r = find_row(c, f.ref, v)
+        if not r:
+            raise ToolError(_tr('{label}：找不到{ref}「{v}」', label=f.label, ref=BY_NAME[f.ref].label if f.ref in BY_NAME else f.ref, v=v))
+        return r['id']
+    if f.t in ('int', 'float', 'bool', 'date', 'datetime', 'json'):
+        try:
+            return db.coerce(e.name, {f.name: v})[f.name]
+        except ValueError as ex:
+            raise ToolError(str(ex))
+    return v
+
+
+@tool('query_records', '查记录', '按条件查任意一种数据的记录（只出你有权限、在你数据范围内的）。filters = {字段: 值} 或 {字段: {"op": 值}}，op 取 eq / ne / gt / gte / lt / lte / like / in / null；'
+      '下拉字段可以填选项中文，引用字段可以填编号或名称；q 是关键词（搜编码 / 名称等）；sort 填字段名（前面加 - 倒序）；limit 默认 20、最多 100；fields 只要哪些列。返回行（引用字段带名称）和总数。',
+      {'entity': {'type': 'string'}, 'filters': {'type': 'object'}, 'q': {'type': 'string'}, 'sort': {'type': 'string'}, 'limit': {'type': 'integer'},
+       'fields': {'type': 'array', 'items': {'type': 'string'}}}, ['entity'],
+      phrase=lambda a: _tr('正在查{v}…', v=(BY_NAME[a['entity']].label if a.get('entity') in BY_NAME else _tr('记录'))))
+def t_query_records(a):
+    from ..crud import attach_labels
+    e = gen_entity(a.get('entity'))
+    ent, t = e.name, TABLES[e.name]
+    u = actor()
+    lim = max(1, min(100, int(_num(a.get('limit'), 20) or 20)))
+    conds = []
+    sc = perms.scope_cond(u, ent, t) if u is not None else None
+    if sc is not None:
+        conds.append(sc)
+    by = {f.name: f for f in e.fields}
+    with db.engine.connect() as c:
+        kw = _s(a.get('q'), 80)
+        if kw:
+            cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in e.fields if f.t == 'str'][:3]
+            if cols:
+                conds.append(sa.or_(*[x.ilike(f'%{kw}%') for x in cols]))
+        flt = a.get('filters') or {}
+        if not isinstance(flt, dict):
+            raise ToolError(_tr('filters 要是 {字段: 值} 的对象'))
+        for name, spec in flt.items():
+            if name != 'id' and name not in by:
+                raise ToolError(_tr('{label}没有字段 {name}（可用：{names}）', label=e.label, name=name, names=', '.join(list(by)[:40])))
+            col = t.c[name]
+            f = by.get(name)
+            for op, val in (spec.items() if isinstance(spec, dict) and set(spec) <= FILTER_OPS else [('eq', spec)]):
+                if op == 'null':
+                    conds.append(col.is_(None) if val in (True, 'true', 1, '1') else col.isnot(None))
+                    continue
+                if op == 'in':
+                    vals = [coerce_value(c, e, f, x) if f else x for x in (val if isinstance(val, list) else [val])]
+                    conds.append(col.in_(vals))
+                    continue
+                if op == 'like':
+                    conds.append(col.ilike(f'%{_s(val, 80)}%'))
+                    continue
+                v = coerce_value(c, e, f, val) if f else int(_num(val, 0))
+                conds.append({'eq': col == v, 'ne': col != v, 'gt': col > v, 'gte': col >= v, 'lt': col < v, 'lte': col <= v}[op])
+        sort = _s(a.get('sort') or e.order or '-id', 60)
+        desc = sort.startswith('-')
+        sc_col = t.c.get(sort.lstrip('-'), t.c.id)
+        q = sa.select(t)
+        cq = sa.select(sa.func.count()).select_from(t)
+        for x in conds:
+            q, cq = q.where(x), cq.where(x)
+        total = c.execute(cq).scalar() or 0
+        rows = [dict(r) for r in c.execute(q.order_by(sc_col.desc() if desc else sc_col.asc(), t.c.id.desc() if desc else t.c.id.asc()).limit(lim)).mappings()]
+        attach_labels(c, ent, rows)
+    want = [x for x in (a.get('fields') or []) if x in by] or \
+        [f.name for f in e.fields if f.list and f.t not in ('json', 'text') and f.name not in HASH_FIELDS][:10]
+    out_rows = []
+    for r in rows:
+        o = {'id': r['id']}
+        for k in want:
+            f = by[k]
+            v = r.get(k + '__label', r.get(k)) if f.t == 'ref' else ((f.enum or {}).get(r.get(k), r.get(k)) if f.t == 'enum' else r.get(k))
+            o[k] = jsonable(v)
+        out_rows.append(o)
+    head = [x for x in ('code', 'sn', 'name', 'title') if x in by][:2]
+    return {'rows': out_rows, 'count': len(out_rows), 'total': total, 'data': {'entity': ent, 'entity_label': e.label, 'ids': [r['id'] for r in rows]},
+            'summary': _tr('{label}：符合条件 {total} 条，返回 {n} 条', label=e.label, total=total, n=len(out_rows))
+            + (_tr('：') + _tr('、').join(' '.join(str(r.get(h) or '') for h in head).strip() or f"#{r['id']}" for r in out_rows[:12]) if out_rows else '')}
 
 
 # ───────────────────────── 业务查询（包一层 agent/queries，保持同一口径） ─────────────────────────

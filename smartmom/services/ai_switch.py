@@ -34,7 +34,7 @@ from ..auth import current_user
 
 router = APIRouter()
 
-# key, 名称, 说明
+# key, 名称, 说明（三元组：别的模块 append 自己的功能）
 FEATURES = [
     ('ask', '问数助手', '右侧 AI 助手对话、问数整页、页面上的"问 AI"、设备异常解释、8D 的 AI 起草'),
     ('daily', 'AI 日报', '点"生成日报"时写 AI 解读（只在有人点的时候调用；定时生成另有开关）'),
@@ -68,6 +68,7 @@ BUDGET_RANGE = {'calls': (1, 100000), 'tokens': (1000, 200_000_000)}
 
 # 接口 → 功能（按顺序匹配，先写更具体的）。method 为 None 表示所有方法。
 ROUTES = [
+    (None, re.compile(r'^/api/assistant/nav$'), ()),
     (None, re.compile(r'^/api/agents/\d+/webhook$'), ('automation', 'agents')),
     (None, re.compile(r'^/api/agents(/|$)'), ('agents',)),          # 审批中心不整体拦：审批流程（M3）不依赖 AI；智能体 / AI 草稿的审批在 agent/api.py 里按开关过滤
     ('POST', re.compile(r'^/api/impl/import/jobs/\d+/ai_map$'), ('impl',)),
@@ -102,6 +103,10 @@ def default_on(feature: str) -> bool:
     """总开关打开后的默认：按需的开、后台定时的关、MCP 对外接口关、其它本地计算的开。"""
     k = kind_of(feature)
     return k == 'demand' or (k == 'local' and feature != 'mcp')
+
+
+def _keys():
+    return [k for k, _, _ in FEATURES]
 
 
 def _clean_budget(b, cur=None) -> dict:
@@ -140,9 +145,9 @@ def _load():
 
 
 def get():
-    """当前开关（带 2 秒缓存；本进程写入时立即失效）。"""
+    """当前开关（带 2 秒缓存；本进程写入时立即失效）。模块后加的功能（FEATURES.append）也在里面。"""
     with _lock:
-        if _cache['v'] is None or time.time() - _cache['t'] > 2:
+        if _cache['v'] is None or time.time() - _cache['t'] > 2 or set(_cache['v']['features']) != set(_keys()):
             _cache['v'], _cache['t'] = _load(), time.time()
         return json.loads(json.dumps(_cache['v']))
 

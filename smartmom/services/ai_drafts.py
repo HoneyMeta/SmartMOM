@@ -21,7 +21,7 @@ from datetime import datetime
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from .. import auth, db
+from .. import auth, db, perms
 from ..auth import current_user
 from ..db import clock
 from ..schema import BY_NAME, ROLES, TABLES, approval_t, audit_t
@@ -255,7 +255,26 @@ def diff(c, op, p):
 
 
 def _target_entity(op, p):
-    return p.get('entity') if op == 'param_adjust' else ops.OPS[op]['entity']
+    meta = ops.OPS.get(op) or {}
+    if meta.get('dynamic'):          # 通用操作（ai_generic：新建 / 修改 / 动作 / 批量，导入附件）：目标实体在内容里
+        return p.get('entity') or ((p.get('items') or [{}])[0] or {}).get('entity') or 'notice'
+    return p.get('entity') if op == 'param_adjust' else meta['entity']
+
+
+def _can_request(user, op, p):
+    """能不能起草：操作自己声明了权限判断（can）或权限点（req_perm）就按它，否则按目标实体的写权限。"""
+    meta = ops.OPS.get(op) or {}
+    if meta.get('can'):
+        return bool(meta['can'](user, p))
+    return perms.can(user, meta['req_perm']) if meta.get('req_perm') else auth.can_write(user, _target_entity(op, p))
+
+
+def _can_decide(user, op, p):
+    """能不能审批执行：操作声明了 can / perm就按它，否则按目标实体的写权限。"""
+    meta = ops.OPS.get(op) or {}
+    if meta.get('can'):
+        return bool(meta['can'](user, p))
+    return perms.can(user, meta['perm']) if meta.get('perm') else auth.can_write(user, _target_entity(op, p) or 'notice')
 
 
 def _assignee(user, op, p):
@@ -269,6 +288,8 @@ def _assignee(user, op, p):
 # ---------------- 起草 / 读取 ----------------
 def _title(op, p, target):
     lab = ops.OPS[op]['label']
+    if ops.OPS[op].get('title'):          # 操作自己出标题（通用操作：新建客户：C900 …）
+        return str(ops.OPS[op]['title'](p))[:120]
     if op == 'repair_order':
         return _tr('{lab}：{get} {get2}', lab=lab, get=p.get('equipment'), get2=p.get('fault', ''))[:120]
     if op == 'andon_raise':
@@ -289,7 +310,7 @@ def create(user, op, payload, *, source='assistant', summary='', thread=None, co
 
     def _do(c):
         p = ops.validate(c, op, payload)
-        if not auth.can_write(user, _target_entity(op, p)) and source in ('assistant', 'context'):
+        if not _can_request(user, op, p) and source in ('assistant', 'context'):
             raise ops.OpError(_tr('当前角色没有“{label}”的权限', label=ops.OPS[op]['label']))
         mode, target, changes = diff(c, op, p)
         st = ops.state_of(c, op, p)
@@ -312,7 +333,7 @@ def draft_out(c, a, user=None):
     f = a.get('fields') or {}
     op = f.get('action')
     meta = ops.OPS.get(op, {})
-    can = bool(user) and a['status'] == 'pending' and auth.has_role(user, a['assignee_role']) and auth.can_write(user, _target_entity(op, a.get('payload') or {}) or 'notice')
+    can = bool(user) and a['status'] == 'pending' and auth.has_role(user, a['assignee_role']) and op in ops.OPS and _can_decide(user, op, a.get('payload') or {})
     return {'id': a['id'], 'op': op, 'label': meta.get('label', op), 'risk': meta.get('risk', 'high'), 'title': a['title'], 'summary': a['summary'] or '',
             'status': a['status'], 'source': f.get('source'), 'source_label': SOURCES.get(f.get('source'), f.get('source') or ''), 'mode': f.get('mode'),
             'target': f.get('target') or {}, 'changes': f.get('changes') or [], 'payload': a.get('payload') or {},
@@ -353,14 +374,17 @@ def decide(did, decision, payload, reason, user):
             p = ops.validate(c, op, payload if payload is not None else a['payload'])
         except ops.OpError as ex:
             raise HTTPException(400, _tr('内容不对：{ex}', ex=ex))
-        if not auth.can_write(user, _target_entity(op, p)):
+        if not _can_decide(user, op, p):
             raise HTTPException(403, _tr('当前角色没有“{label}”的权限', label=ops.OPS[op]['label']))
         if not edited and f.get('state') and ops.state_of(c, op, p) != f['state']:
             raise HTTPException(409, _tr('相关数据在起草之后被改过了，请重新起草（或改一下内容再通过）'))
         before_mode, target, changes = diff(c, op, p)
         from .. import context
         with context.source('ai' if f.get('source') != 'automation' else 'agent'):
-            rec = ops.execute(c, op, p, who, 'assistant' if f.get('source') != 'automation' else 'agent')
+            try:
+                rec = ops.execute(c, op, p, who, 'assistant' if f.get('source') != 'automation' else 'agent')
+            except ops.OpError as ex:          # 执行时才发现的问题（权限、守卫、唯一约束…）：整张草稿不执行，原因给审批人看
+                raise HTTPException(400, _tr('没有执行：{ex}', ex=ex))
         res = {'receipt': rec, 'edited': edited, 'payload': p, 'changes': changes}
         c.execute(approval_t.update().where(approval_t.c.id == did).values(status='approved', decided_by=who, decided_at=now, reason=reason or '', result=res,
                                                                            payload=p, fields={**f, 'changes': changes, 'target': target}))
@@ -371,6 +395,11 @@ def decide(did, decision, payload, reason, user):
         try:
             from .assistant import _save_msg
             _save_msg(int(f['thread']), 'receipt', rec['text'], receipts=[rec] + (rec.get('extra') or []))
+        except Exception:
+            pass
+        try:                 # 会话工作集记下新建 / 改过的对象（"刚才那批""上面那张单"能对上），见 assistant_ws.py
+            from . import assistant_ws
+            assistant_ws.add_receipt(int(f['thread']), rec, draft_id=did)
         except Exception:
             pass
     return out_

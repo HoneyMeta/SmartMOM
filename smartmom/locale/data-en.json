@@ -1278,5 +1278,6 @@
 "黑点 / 杂质": "Black Specks / Contamination",
 "黑色色母": "Black Masterbatch",
 "默认科目映射、费率、ERP 模式（已有的不动）": "Default account mappings, rates, and ERP mode (leave existing values unchanged)",
-"默认角色：节拍分析查看 / 技能使用": "Default roles: cycle time analysis view / use skills"
+"默认角色：节拍分析查看 / 技能使用": "Default roles: cycle time analysis view / use skills",
+"AI：助手附件 / 会话工作集 / 每日用量": "AI: assistant attachments / conversation working set / daily usage"
 }

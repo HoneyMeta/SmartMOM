@@ -81,6 +81,14 @@ jobs:
       - name: AI cost control (on-demand / background switches, daily limit, usage; fake model)
         run: python tests/ai_cost_check.py
 
+      - name: AI assistant (page search, conversations, drafts, attachments; fake model)
+        run: |
+          python tests/nav_search_check.py
+          python tests/assistant_nav_check.py
+          python tests/assistant_ops_check.py
+          python tests/assistant_files_check.py
+          python tests/assistant_chat_check.py
+
       - name: Forms (pick lists, copy with detail lines, constraint messages)
         run: |
           python tests/pick_fields_check.py

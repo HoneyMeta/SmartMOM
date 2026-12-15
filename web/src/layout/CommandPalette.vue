@@ -35,6 +35,7 @@ import { useRouter } from 'vue-router';
 import { AI_OFF, aiContext, aiOffText, aiOn, aiState, askAi, openAiDock } from '../ai';
 import { get, session } from '../api';
 import { ALL_NAV as ALL_NAV0, navAllowed } from './nav';
+import { searchNav } from './navSearch';
 import { GUIDES, guideForPath, openGuide } from '../tour';
 import { setNavCollapsed, shell } from './shell';
 
@@ -67,7 +68,9 @@ const sections = computed(() => {
   const ALL_NAV = ALL_NAV0.filter(navAllowed);
   const k = q.value.trim(), nk = norm(k);
   let idx = 0;
-  const pages = (nk ? ALL_NAV.filter((n) => norm(n.label + n.kw + n.path + n.group).includes(nk)) : ALL_NAV.filter((n) => ['/', '/equipment/monitor', '/e/work_order', '/quality', '/trace', '/system/ai'].includes(n.path)))
+  // Exact substring hits first, then fuzzy / synonym hits ("industry kit" → Industry Templates)
+  const exact = nk ? ALL_NAV.filter((n) => norm(n.label + n.kw + n.path + n.group).includes(nk)) : [];
+  const pages = (nk ? [...exact, ...searchNav(k, ALL_NAV, 8).filter((n) => !exact.includes(n))] : ALL_NAV.filter((n) => ['/', '/equipment/monitor', '/e/work_order', '/quality', '/trace', '/system/ai'].includes(n.path)))
     .slice(0, nk ? 8 : 6).map((n) => ({ id: 'p' + n.path, kind: 'page', label: n.label, html: hl(n.label, k), sub: n.group, icon: 'Document', hint: n.feature && !aiOn(n.feature) ? $t('common.off') : $t('aiLayer.page'),
       disabled: false, run: () => router.push(n.path) }));
   const recs = records.value.map((r) => ({ id: 'r' + r.entity + r.id, kind: 'record', label: r.label, html: hl(r.label, k), sub: r.entityLabel, icon: r.icon, hint: $t('common.record'), disabled: false,

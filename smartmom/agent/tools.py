@@ -58,8 +58,20 @@ def phrase(name: str, args: dict) -> str:
         return _tr('正在读取{v}{hrs}的{lab}…', v=(who + ' ') if who else '', hrs=hrs, lab=lab)
     if name == 'go_to_page':
         return _tr('正在打开页面…')
+    if name == 'find_page':
+        return _tr('正在找页面：「{v}」…', v=(args.get('q') or '')[:30])
     if name.startswith('run_agent_'):
         return _tr('正在运行智能体…')
+    if name == 'read_attachment':
+        return _tr('正在读附件…')
+    if name == 'map_attachment':
+        return _tr('正在对列并校验附件里的数据…')
+    if name == 'propose_import':
+        return _tr('正在起草导入…')
+    if name == 'pack_changes':
+        return _tr('正在查行业模板带来的变化…')
+    if name == 'update_plan':
+        return _tr('正在更新计划…')
     if name.startswith('propose_'):
         return _tr('正在检查这项修改能不能做…')
     if name in _ai_tools.TOOLS:

@@ -93,6 +93,31 @@ def _path(feature):
 DEMO_NOTE = 'Demo mode: no recorded English AI answer matches this request, so the built-in rule-based result is shown. '             'Configure a model (config/llm.local.json or MOM_LLM_* variables) and turn demo playback off for live AI answers.'
 
 
+def recorded_texts(feature: str, ops=('chat',), limit=8) -> list:
+    """录制过的提问原文（演示回放没有匹配时给用户点）：本语言的录制优先，去重，最多 limit 条。"""
+    out = []
+    for it in _load(feature).values():
+        if it.get('op') not in ops:
+            continue
+        raw = it.get('raw_request') or {}
+        t = str(raw.get('text') or raw.get('q') or '').strip() if isinstance(raw, dict) else ''
+        if t and not (raw.get('context') if isinstance(raw, dict) else None) and t not in out:
+            out.append(t)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def miss_text(suggestions) -> str:
+    """演示回放里没有录制的问题：如实说明（不拿规则版指标冒充回答）。"""
+    t = _tr('演示模式：这个问题没有录制 AI 回答，所以这里不回答它（演示回放只播放事先录好的回答，不调用大模型）。')
+    if suggestions:
+        t += '\n\n' + _tr('可以点下面这些录制过的问题：')
+    else:
+        t += '\n\n' + _tr('这个系统里还没有录制过的问题。要用实时 AI，请管理员在 系统 → AI 功能 关掉演示回放。')
+    return t
+
+
 def _note_missing(r):
     """English UI, no English recording: say so (the shipped recordings are Chinese)."""
     if _rec_lang() and isinstance(r, dict):
@@ -178,7 +203,7 @@ def run_stream(feature: str, op: str, payload, live_gen, fallback_gen=None, dela
                     time.sleep(delay)
                 yield ev, data
             return
-        if _rec_lang():
+        if _rec_lang() and fallback_gen is None:          # 有自己的"没有录制"回答（助手）时不再加这句（它说的是"显示规则版结果"）
             yield 'note', {'text': DEMO_NOTE, 'demo_note': True}
         yield from (fallback_gen or live_gen)()
         return

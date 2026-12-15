@@ -314,7 +314,7 @@
   "allAiFeaturesAreOff": "All AI features are off by default.",
   "answerStopped": "(answer stopped)",
   "askAboutThese0Items": "Ask about these {0} items… (Enter to send, Shift+Enter for a new line)",
-  "askAnAdministratorToEnable": "Ask an administrator to enable them in System → AI Features if needed.",
+  "askAnAdministratorToEnable": " Ask an administrator to enable them in System → AI Features if needed.",
   "askAnythingOrAskMe": "Ask anything, or ask me to take you somewhere… (Enter to send, Shift+Enter for a new line)",
   "assistant": "Assistant",
   "cancelledNothingSubmitted": "Cancelled; nothing submitted",
@@ -348,7 +348,7 @@
   "noThanks": "No thanks",
   "openAiPanel": "Open AI panel",
   "opened0": "Opened: {0}",
-  "pagesWorkAsUsualWhile": "Pages work as usual while AI is off.",
+  "pagesWorkAsUsualWhile": " Pages work as usual while AI is off.",
   "pleaseConfirm0": "Please confirm: {0}",
   "recording": "Recording",
   "rightClickAnyDataExplain": "Right-click any data: explain this number, why it changed, trace, generate a report",
@@ -371,9 +371,26 @@
   "whichMachineHadTheMost": "Which machine had the most downtime in the last 8 hours? Take me there",
   "whyDid0ChangeFind": "Why did {0} change? Find the main causes and cite evidence.",
   "writeAShortReportOn": "Write a short report on {0}: current status, trend, issues, causes and recommended actions.",
-  "youAreAnAdministratorEnable": "You are an administrator; enable them in System → AI Features.",
+  "youAreAnAdministratorEnable": " You are an administrator; enable them in System → AI Features.",
   "youCanStillSearchPages": "You can still search pages and records",
-  "youHave0ItemsPending": "You have {0} items pending approval (agents / AI drafts)"
+  "youHave0ItemsPending": "You have {0} items pending approval (agents / AI drafts)",
+  "turnAiOff": "Turn the AI master switch off",
+  "turnAiOn": "Turn AI on",
+  "offNavOnly": "Only menu locations are answered now (no LLM)",
+  "offHello": "AI is off. I can still tell you which menu a feature is in and which menus and data an industry template brings.",
+  "attachHint": "Attach Excel, Word, PDF or images: I read them, map the columns, check the data and import after approval",
+  "plan": "Plan",
+  "attachFile": "Attach a file (Excel / Word / PDF / image)",
+  "offPlaceholder": "Ask which menu a feature is in… (AI is off, Enter to send)",
+  "navHintAssembly": "Which menus does the new assembly industry template add?",
+  "navHintPacks": "Which menu are Industry Templates in?",
+  "navHintSpc": "Where is SPC analysis?",
+  "quotaUsedUp": "Quota used up",
+  "fileTooBig": "File too large (max {0} MB)",
+  "aiTurnedOn": "AI is on (remember to turn it off afterwards)",
+  "aiTurnedOff": "AI is off",
+  "searchingMenu": "Searching the menu…",
+  "waitUpload": "Attachments are still uploading, please wait"
  },
  "aiExplain": {
   "aiDemoMode": "AI (demo mode)",
@@ -4016,7 +4033,7 @@
   "operatorDailyReports": "Operator Daily Reports",
   "outsourceSubcontractHeatTreatment": "outsource subcontract heat treatment",
   "overviewImport": "Overview & Import",
-  "packIndustryTemplateInjectionMolding": "pack industry template injection molding assembly foundry machining",
+  "packIndustryTemplateInjectionMolding": "pack industry template injection molding assembly foundry machining industry kit industry pack",
   "packPackingCartonPalletizeScan": "pack packing carton palletize scan",
   "people": "People",
   "pfmeaFmeaControlPlanSpecial": "pfmea fmea control plan special characteristics cc sc",
@@ -5356,6 +5373,10 @@
   "viewData": "View data",
   "warning": "Warning",
   "whenFirstDetected": "When first detected"
+ },
+ "navSearch": {
+  "fillers": "take me to|go to|goto|open|where is|where are|where|how do i|how to|find|show me|please|i want to|i want",
+  "synonyms": "industry templates|industry template|industry kits|industry kit|industry packs|industry pack|kits|packs;agents|agent|workflow|orchestration;knowledge q&a|knowledge base|knowledge|documents|rag;approvals|approval|sign-off;nonconformances|nonconformance|defects|defect|ncr;inventory|warehouse|stock;users|user|accounts|account;roles|permissions|role;report designer|reports|report;shop floor display|display|dashboard;erp integration|erp|kingdee|yonyou"
  },
  "theme": {
   "darkMode": "Dark mode"

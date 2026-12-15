@@ -89,8 +89,9 @@ of refused calls; `GET /api/ai/usage?days=14` returns today's usage and the last
 On the same page you choose how AI calls are answered:
 
 - **Live:** calls the configured model.
-- **Demo:** replays recorded answers and makes no model calls (no tokens). Questions without a recording get the
-  rule-based answer. Recordings are in `smartmom/fixtures/ai_demo/<feature>.json`; `MOM_AI_FIXTURES` points to another
+- **Demo:** replays recorded answers and makes no model calls (no tokens). In the assistant, a question without a
+  recording is answered "not recorded" with the recorded questions as suggestions; other features get their rule-based
+  answer. Recordings are in `smartmom/fixtures/ai_demo/<feature>.json`; `MOM_AI_FIXTURES` points to another
   directory.
 - **Record demo:** calls the model and records the answers for demo mode.
 
@@ -106,11 +107,19 @@ added with **Ctrl+click** (or the right-click menu: ask AI, explain this number,
 
 - Answers come from tools: read-only SQL and business queries, run with the user's permissions and data scope.
   Numbers in an answer must come from a query result.
-- The assistant can take you to the relevant page (role-based allow-list).
-- Write actions (repair order, NCR or 8D, andon, material request, schedule proposal) are shown as a confirmation
-  card first. The server executes only when you confirm and the confirmation token still matches the content and
-  the current data; roles without the permission do not get the write tools, and the server checks again on submit.
-- Conversations are stored per user.
+- The assistant can take you to the relevant page. Questions like "where is the units page" are answered from the menu
+  with links, without calling the model, also when the AI master switch is off.
+- Writes are drafts: create, change or run an action on any record the pages can edit, or a batch of up to 50. The draft
+  shows the values before and after and runs only when someone with the permission approves it, with that person's
+  permissions and through the same checks as the pages. If the record changed in the meantime, the draft is refused.
+  Repair orders, NCR or 8D, andon calls, material requests and schedule proposals have their own draft forms.
+- Attachments (paper clip): Excel, CSV, Word, PDF, text and images, up to 15 MB per file (images
+  8 MB) and 20 per conversation. The model sees one summary line per file and reads rows when it needs them. To import
+  a table, the assistant maps the columns, checks every row without writing, and drafts the import; approving it writes
+  all rows in one transaction. Files are kept in `assistant_files/` in the data directory and deleted with the
+  conversation. Old `.xls` files need `pip install xlrd`.
+- Conversations are stored per user, with the records they touched, so a follow-up such as "set the customers just
+  imported to cash" changes exactly those records.
 
 ### Agents
 

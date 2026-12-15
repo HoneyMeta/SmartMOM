@@ -136,7 +136,7 @@ const reject = () => decide('reject');
 .diff { width: 100%; border-collapse: collapse; font-size: var(--hm-fs-xs); }
 .diff th { text-align: left; font-weight: var(--hm-fw-medium); color: var(--hm-text-3); padding: 3px 6px; border-bottom: 1px solid var(--hm-border); background: var(--hm-surface-2); }
 .diff td { padding: 4px 6px; border-bottom: 1px solid var(--hm-hairline); vertical-align: top; word-break: break-word; }
-.diff .k { color: var(--hm-text-2); white-space: nowrap; width: 1%; }
+.diff .k { color: var(--hm-text-2); width: 1%; min-width: 130px; }     /* batch and import drafts have long labels */
 .diff .b { color: var(--hm-fault-ink); text-decoration: line-through; text-decoration-color: rgba(161, 31, 31, .45); background: rgba(220, 43, 43, .05); }
 .diff .a { color: var(--hm-run-ink); background: rgba(21, 163, 74, .06); font-weight: var(--hm-fw-medium); }
 .plus { display: inline-block; width: 12px; color: var(--hm-run); font-weight: 700; }

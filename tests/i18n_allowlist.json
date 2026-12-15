@@ -2064,6 +2064,36 @@
    "text": "完成",
    "kind": "hard-coded",
    "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "services/attach_parse.py",
+   "text": "^\\s*(合\\s*计|总\\s*计|小\\s*计|共\\s*计|总\\s*数|累\\s*计|total|sub\\s*-?total|grand\\s*total|sum|tổng\\s*cộng|tổng\\s*số|tổng|cộng)\\s*[:：]?\\s*$",
+   "kind": "untranslated",
+   "reason": "parsing keywords: recognises totals / footer rows, Chinese dates and Word heading styles in uploaded customer files (any UI language)"
+  },
+  {
+   "file": "services/attach_parse.py",
+   "text": "^\\s*(制表|制单|审核|批准|备注|说明|注[:：]|填表|prepared|approved|checked|note|người lập|ghi chú)",
+   "kind": "untranslated",
+   "reason": "parsing keywords: recognises totals / footer rows, Chinese dates and Word heading styles in uploaded customer files (any UI language)"
+  },
+  {
+   "file": "services/attach_parse.py",
+   "text": "^\\d{4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?(\\s+\\d{1,2}:\\d{2}(:\\d{2})?)?$|^\\d{1,2}/\\d{1,2}/\\d{4}$",
+   "kind": "untranslated",
+   "reason": "parsing keywords: recognises totals / footer rows, Chinese dates and Word heading styles in uploaded customer files (any UI language)"
+  },
+  {
+   "file": "services/attach_parse.py",
+   "text": "(?i)(heading|标题)\\s*(\\d)",
+   "kind": "hard-coded",
+   "reason": "parsing keywords: recognises totals / footer rows, Chinese dates and Word heading styles in uploaded customer files (any UI language)"
+  },
+  {
+   "file": "services/attach_parse.py",
+   "text": "　",
+   "kind": "hard-coded",
+   "reason": "input normalization: ideographic space in cells"
   }
  ]
 }

@@ -8,6 +8,15 @@
   （旧的确认卡 + /api/assistant/commit 仍然保留，历史会话里的卡片可用。）
 - 回答 = 文字 + 结构化块（图表、表格、指标卡、单据标签、数据来源），协议见 services/ai_blocks.py；SSE 多一个 blocks 事件和 draft 事件。
 - 回答里出现的数字（含图表 / 表格里的）必须能在查询结果里找到，否则让模型重查或去掉；块里对不上的数字标"未核实"。
+
+1.5.0：
+- "几乎什么都能做"：通用工具按 schema 元数据——describe_entity / query_records / get_record（读），propose_create / propose_update /
+  propose_action / propose_batch（写，任何实体 / 任何登记的动作；走权限、守卫、草稿审批，见 ai_generic.py）。
+- 附件：上传后按会话保存（assistant_files.py），模型用 read_attachment / map_attachment / propose_import，不把整份文件发给模型。
+- 多轮：会话工作集（assistant_ws.py，"刚才那批 / 上面那张单"）、update_plan 计划步骤、审批回执进上下文，批完接着聊。
+- 菜单问答：find_page + pack_changes（assistant_nav.py）；没有大模型时（AI 关、没配置、额度用完、演示回放没录制）照样回答菜单问题，
+  不再拿规则版指标冒充回答；POST /api/assistant/nav 在 AI 总开关关着时也能用。
+- SSE 多了 plan（计划步骤）、pages（可点的页面）、suggest（可点的问题）事件。
 """
 from ..i18n import _tr
 from .. import i18n as _i18n
@@ -30,8 +39,10 @@ from ..db import clock
 from ..schema import BY_NAME, ENTITIES, audit_t, message_t, thread_t
 from .ai_budget import AiRefused
 from . import ai, ai_demo, ops
+from . import ai_generic, assistant_files  # noqa: F401  登记通用写操作和"导入附件"操作（ops.OPS）
 
 router = APIRouter()
+router.include_router(assistant_files.router)          # 附件接口 /api/assistant/files…（app 只登记 assistant.router）
 
 # ---------------- 页面白名单 ----------------
 PAGES = {'/': '工作台', '/screen': '车间大屏', '/production/gantt': '排产与进度', '/trace': '质量追溯', '/quality': '质量概览', '/quality/spc': 'SPC 分析',
@@ -42,13 +53,17 @@ PAGES = {'/': '工作台', '/screen': '车间大屏', '/production/gantt': '排�
 ADMIN_ONLY = {'/system', '/e/sys_user', '/e/datasource', '/e/setting'}
 
 
-def page_allowed(user, path):
+def page_allowed(user, path, nav=None):
+    """nav: the menu the browser sent (nav_search.clean_catalog) — every page in it is a real route the user can see."""
     base = path.split('?')[0].rstrip('/') or '/'
     if base in ADMIN_ONLY and 'admin' not in user['role_list']:
         return None, _tr('这个页面只有管理员能看')
     from .. import perms
     if not perms.can(user, perms.page_perm(base)):
         return None, _tr('你没有这个页面的权限')
+    hit = next((e for e in nav or [] if e['path'] == base), None)
+    if hit:
+        return hit['label'], None
     if base in PAGES:
         return PAGES[base], None
     m = re.fullmatch(r'/e/(\w+)', base)
@@ -58,6 +73,21 @@ def page_allowed(user, path):
     if m:
         return _tr('智能体编辑'), None
     return None, _tr('没有这个页面')
+
+
+def page_catalog(user, nav=None):
+    """Pages the assistant can look up: the browser's menu when sent, otherwise the built-in list + entity pages the user may read."""
+    if nav:
+        return nav
+    out = [{'path': p, 'label': lab, 'group': '', 'kw': ''} for p, lab in PAGES.items()]
+    out += [{'path': f'/e/{n}', 'label': e.label, 'group': '', 'kw': n} for n, e in BY_NAME.items()]
+    return [e for e in out if page_allowed(user, e['path'])[0]]
+
+
+def find_pages(user, q, nav=None, synonyms=None, limit=6):
+    from . import nav_search
+    return [{'path': e['path'], 'title': e['label'], 'menu': nav_search.menu_path(e), 'score': e.get('score')}
+            for e in nav_search.search(q, page_catalog(user, nav), synonyms, limit=limit)]
 
 
 # ---------------- 令牌 ----------------
@@ -102,6 +132,8 @@ def tools_for(user):
     tl = T.tool_schemas(['query_sql', 'day_kpi', 'kb_search', 'mes_query'] + [t.name for t in ai_tools.available(user, False) if t.name in ai_tools.ASSISTANT_TOOLS])
     tl.append({'type': 'function', 'function': {'name': 'go_to_page', 'description': _tr('带用户去看某个页面（会在界面上打开它）。path 例：/equipment/oee、/e/repair_order?id=12、/e/ncr?f_status=open、/agents、/approvals、/andon。'),
                                                 'parameters': {'type': 'object', 'properties': {'path': {'type': 'string'}, 'reason': {'type': 'string'}}, 'required': ['path']}}})
+    tl.append({'type': 'function', 'function': {'name': 'find_page', 'description': _tr('按名称、用途或用户自己的说法查找系统里的页面（认同义词，比如“行业套件”“行业包”能找到“行业模板”），返回地址和左侧菜单位置。不确定页面地址、或用户问“某某在哪里”时先调用它，不要猜地址。'),
+                                                'parameters': {'type': 'object', 'properties': {'q': {'type': 'string', 'description': _tr('用户对页面的说法或功能关键词')}}, 'required': ['q']}}})
     from .ai_switch import enabled
     if enabled('agents'):
         tl.append({'type': 'function', 'function': {'name': 'list_approvals', 'description': _tr('列出当前用户可以处理的待审批事项（智能体提交的）。'), 'parameters': {'type': 'object', 'properties': {}}}})
@@ -114,7 +146,68 @@ def tools_for(user):
     for a in agents:
         tl.append({'type': 'function', 'function': {'name': f"run_agent_{a['id']}", 'description': _tr('运行智能体「{name}」：{v}', name=a['name'], v=a['description'] or '')[:900],
                                                     'parameters': {'type': 'object', 'properties': {'query': {'type': 'string', 'description': _tr('交给智能体的问题或任务')}}, 'required': ['query']}}})
+    tl += extra_tools()
     return tl, allowed, agents
+
+
+def _fn(name, desc, props, req=()):
+    return {'type': 'function', 'function': {'name': name, 'description': desc, 'parameters': {'type': 'object', 'properties': props, **({'required': list(req)} if req else {})}}}
+
+
+def extra_tools():
+    """1.5.0 的工具：通用写（任何实体）、附件、行业模板变化、计划步骤。权限在执行时按人检查（没有权限的会被拒并说明）。"""
+    S, O, A = {'type': 'string'}, {'type': 'object'}, {'type': 'array', 'items': {'type': 'object'}}
+    reason = {'type': 'string', 'description': _tr('为什么要这样改（给审批人看）')}
+    rec = {'type': 'string', 'description': _tr('记录的编号或 id')}
+    return [
+        _fn('propose_create', _tr('起草新建记录（任何数据；先用 describe_entity 查字段）：values 是一条 {字段: 值}，rows 是多条（批量）。下拉字段可填中文，引用字段可填编号 / 名称。'
+                                  '服务端校验后生成草稿，用户审批后才写入；调用后说"已起草，请审批"。'),
+            {'entity': S, 'values': O, 'rows': A, 'reason': reason}, ['entity']),
+        _fn('propose_update', _tr('起草修改记录：record 是一条（编号或 id），records 是多条（批量，同样的改动）；values 只放要改的字段。审批后才执行。'),
+            {'entity': S, 'record': rec, 'records': {'type': 'array', 'items': {'type': 'string'}}, 'values': O, 'reason': reason}, ['entity', 'values']),
+        _fn('propose_action', _tr('起草对记录执行动作（审核、发布、关闭、下达…，动作名用 describe_entity 返回的 actions 里的 key）：record 一条或 records 多条，params 是动作参数。审批后才执行。'),
+            {'entity': S, 'record': rec, 'records': {'type': 'array', 'items': {'type': 'string'}}, 'action': S, 'params': O, 'reason': reason}, ['entity', 'action']),
+        _fn('propose_batch', _tr('起草一批混合操作（最多 50 项，一个事务，任何一项失败整批不执行）：items 每项 {kind: create|update|action, entity, record?, values?, action?, params?}。'),
+            {'items': A, 'reason': reason}, ['items']),
+        _fn('read_attachment', _tr('读用户上传的附件：表格给结构（表头行、分组表头、列类型、样例）和一页数据行（offset / limit，最多 50 行）；文档给一段文字（每次 4000 字，offset 翻页）。file 是附件号或文件名，不给 = 最新的一个。'),
+            {'file': S, 'sheet': S, 'offset': {'type': 'integer'}, 'limit': {'type': 'integer'}, 'part': {'type': 'string', 'enum': ['table', 'text']}}),
+        _fn('map_attachment', _tr('把附件里的表格对到系统数据的字段并试校验（不写库）：返回每列对到哪个字段和置信度、新增 / 更新 / 错误多少、找不到的引用、重复、类型不对。'
+                                  'entity 是目标数据（如 customer、material），不给就自动猜；mapping = {表头或列序号: 字段键或 null} 改对列。'),
+            {'file': S, 'sheet': S, 'entity': S, 'importer': S, 'mapping': O, 'mode': {'type': 'string', 'enum': ['upsert', 'create', 'update']}}),
+        _fn('propose_import', _tr('起草把附件表格导入系统（用 map_attachment 确认过的对列）：生成一张导入草稿，用户审批后一次写入（任何一行失败整批回滚）。有错误行时要用户同意后带 skip_errors=true。'),
+            {'file': S, 'sheet': S, 'entity': S, 'importer': S, 'mapping': O, 'mode': {'type': 'string', 'enum': ['upsert', 'create', 'update']},
+             'skip_errors': {'type': 'boolean'}, 'reason': reason}),
+        _fn('pack_changes', _tr('查一个行业模板（如 装配、注塑、机加、铸造）应用后带来什么、分别在左侧哪个菜单：新菜单、基础数据（工序、缺陷代码、检验模板…）、下拉选项、报表、KPI、设备模板、演示数据，以及是否已应用。不给 pack 时列出全部模板。'),
+            {'pack': {'type': 'string', 'description': _tr('模板名称或编码')}}),
+        _fn('update_plan', _tr('多步请求的计划：开始时列出全部步骤（每步一句，status=todo），每完成一步把它改成 done（进行中 doing、跳过 skipped、失败 failed）再调用一次。'),
+            {'steps': {'type': 'array', 'items': {'type': 'object', 'properties': {'text': S, 'status': {'type': 'string', 'enum': ['todo', 'doing', 'done', 'skipped', 'failed']}}}}},
+            ['steps']),
+    ]
+
+
+GENERIC = {'propose_create': 'create', 'propose_update': 'update', 'propose_action': 'action', 'propose_batch': 'batch'}
+
+
+def generic_payload(fn, a):
+    """propose_create / update / action / batch 的参数 → (操作, 内容)；rows / records 变成批量。"""
+    kind = GENERIC[fn]
+    ent, reason = a.get('entity'), a.get('reason') or ''
+    if kind == 'batch':
+        items = [{'kind': it.get('kind'), 'entity': it.get('entity') or ent, 'id': it.get('record') or it.get('id'), 'values': it.get('values'),
+                  'action': it.get('action'), 'params': it.get('params')} for it in (a.get('items') or []) if isinstance(it, dict)]
+        return 'entity_batch', {'items': items, 'reason': reason}
+    if kind == 'create':
+        if isinstance(a.get('rows'), list) and a['rows']:
+            return 'entity_batch', {'items': [{'kind': 'create', 'entity': ent, 'values': r} for r in a['rows']], 'reason': reason}
+        return 'entity_create', {'entity': ent, 'values': a.get('values'), 'reason': reason}
+    recs = a.get('records') if isinstance(a.get('records'), list) and a.get('records') else None
+    if kind == 'update':
+        if recs:
+            return 'entity_batch', {'items': [{'kind': 'update', 'entity': ent, 'id': r, 'values': a.get('values')} for r in recs], 'reason': reason}
+        return 'entity_update', {'entity': ent, 'id': a.get('record') or a.get('id'), 'values': a.get('values'), 'reason': reason}
+    if recs:
+        return 'entity_batch', {'items': [{'kind': 'action', 'entity': ent, 'id': r, 'action': a.get('action'), 'params': a.get('params')} for r in recs], 'reason': reason}
+    return 'entity_action', {'entity': ent, 'id': a.get('record') or a.get('id'), 'action': a.get('action'), 'params': a.get('params'), 'reason': reason}
 
 
 def chat_agents():
@@ -166,7 +259,9 @@ def delete_thread(tid: int, user=Depends(current_user)):
     with db.engine.begin() as c:
         _thread(c, tid, user)
         c.execute(message_t.delete().where(message_t.c.thread == tid))
+        assistant_files.drop_rows(c, tid)
         c.execute(thread_t.delete().where(thread_t.c.id == tid))
+    assistant_files.drop_dir(tid)
     return {'ok': True}
 
 
@@ -225,7 +320,7 @@ def context_text(items):
     return '\n'.join(lines)
 
 
-def system_prompt(user, page, page_title, rec_ctx, allowed_writes, agents, ctx_items=None):
+def system_prompt(user, page, page_title, rec_ctx, allowed_writes, agents, ctx_items=None, tid=None):
     roles = _tr('、').join(ai_role(r) for r in user['role_list'])
     lines = [_tr('你是"智能 MOM"右下角的 AI 助手，服务于一家铸造 + 机加工厂。当前用户：{v}（角色：{roles}）。', v=user["name"] or user["username"], roles=roles),
              _tr('当前数据时钟：{now:%Y-%m-%d %H:%M}（"今天""昨天"按这个算）。', now=clock.now()),
@@ -234,18 +329,32 @@ def system_prompt(user, page, page_title, rec_ctx, allowed_writes, agents, ctx_i
              _tr('1. 涉及数字（产量、OEE、件数、时长、金额等）必须先用工具查，回答里的数字只能来自工具结果或上面给出的记录；查不到就说查不到，不要估计。'),
              _tr('2. 回答用简洁中文，先结论后依据；适合时用 Markdown 列表或表格。'),
              _tr('3. 用户想看某个页面或你想让他看依据时，用 go_to_page 带他去。'),
+             _tr('3.1 不确定页面地址、或用户问某个功能在哪里时，先用 find_page 按用户的说法查（它认同义词），用查到的地址打开，不要自己编地址；只有 find_page 也找不到时才说系统里没有。带用户去页面时说出左侧菜单位置（例如“系统 › 行业模板”）。'),
              (_tr('4. 需要新建或修改数据时，只能调用 propose_* 工具提议，系统会给用户一张确认卡；用户确认前不要说"已完成"。当前用户的角色可以提议：')
               + _tr('、').join(ops.OPS[o]['label'] for o in allowed_writes) + _tr('。') if allowed_writes else _tr('4. 当前用户的角色没有写权限：只能查询和解释，不要承诺去修改数据。'))
              + (_tr('其它写操作（') + _tr('、').join(ops.OPS[o]['label'] for o in WRITE_OPS if o not in allowed_writes) + _tr('）当前角色没有权限，用户要求时直接说明"你的角色没有这个权限"，并建议找有权限的人（如设备员、质检员、计划员、仓管员、班组长）处理。')
                 if len(allowed_writes) < len(WRITE_OPS) else ''),
-             _tr('5. 不替人做签字类决定（审批、发布排程、改真实设备参数），只给建议。')]
+             _tr('5. 不替人做签字类决定（审批、发布排程、改真实设备参数），只给建议。'),
+             _tr('6. 任何数据都能查和改：先用 describe_entity 看字段和动作；查记录优先用 query_records（按字段筛选），复杂统计再用 query_sql；'
+                 '新增 / 修改 / 执行动作用 propose_create / propose_update / propose_action（多条用 rows / records，混合的用 propose_batch）起草，'
+                 '系统按用户的权限和业务规则校验，生成带改动对比的草稿，用户审批后才执行。检查没通过时按提示改正再试，或如实告诉用户原因。'),
+             _tr('7. 用户发了附件：先 read_attachment 看结构和样例（不要让用户再发一遍）；要导入就 map_attachment 看对列和校验问题'
+                 '（对不上的列可以带 mapping 再试），把问题讲清楚，用户同意后 propose_import 起草导入。'),
+             _tr('8. 一个请求需要 3 步以上时，先用 update_plan 列出简短计划，每完成一步更新一次状态，最后总结。'),
+             _tr('9. 问某个行业模板应用后多了哪些菜单 / 数据时用 pack_changes，并说清每样东西在左侧哪个菜单里；模板没有自带菜单时也要说明它的内容在哪些已有菜单里。')]
+    if tid:
+        from . import assistant_files, assistant_ws
+        extra = '\n'.join(x for x in (assistant_ws.prompt_text(tid), assistant_files.prompt_lines(tid)) if x)
+        if extra:
+            lines.insert(3, extra)
     if ctx_items:
         lines.insert(3, context_text(ctx_items))
     if agents:
-        lines.append(_tr('6. 可以调用这些已发布的智能体（run_agent_<id>）：') + _tr('；').join(f"{a['id']}={a['name']}" for a in agents) + _tr('。智能体的结果会以卡片显示。'))
+        lines.append(_tr('10. 可以调用这些已发布的智能体（run_agent_<id>）：') + _tr('；').join(f"{a['id']}={a['name']}" for a in agents) + _tr('。智能体的结果会以卡片显示。'))
     from .ai_blocks import PROMPT
     lines.append(PROMPT)
-    lines.append(_tr('查数据库时：') + ai.dialect_hint() + _tr('\n只能查你（提问人）有权限的表和数据范围内的数据。数据表：\n') + ai.schema_text())
+    lines.append(_tr('查数据库时：') + ai.dialect_hint() + _tr('\n只能查你（提问人）有权限的表和数据范围内的数据。数据表：\n') + ai.schema_brief(user)
+                 + '\n' + _tr('（上面只列了表名，字段名、类型、下拉选项用 describe_entity 按需查，不要猜字段名。）'))
     return '\n'.join(lines)
 
 
@@ -292,6 +401,11 @@ def sse(kind, data):
 
 @router.post('/api/assistant/chat')
 def chat(body: dict = Body(...), user=Depends(current_user)):
+    return StreamingResponse(chat_events(body, user), media_type='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
+
+
+def chat_events(body: dict, user):
+    """一轮对话 → SSE 文本的生成器（测试直接调用它）。"""
     text = (body.get('text') or '').strip()
     if not text:
         raise HTTPException(400, _tr('请输入内容'))
@@ -306,25 +420,107 @@ def chat(body: dict = Body(...), user=Depends(current_user)):
         if t.get('title') in (None, '', *_i18n.variants('新对话')):
             c.execute(thread_t.update().where(thread_t.c.id == tid).values(title=text[:30]))
             t['title'] = text[:30]
-        hist = [dict(m) for m in c.execute(sa.select(message_t.c.role, message_t.c.content).where(message_t.c.thread == tid).order_by(message_t.c.id.desc()).limit(12)).mappings()]
+        hist = [dict(m) for m in c.execute(sa.select(message_t.c.role, message_t.c.content).where(message_t.c.thread == tid).order_by(message_t.c.id.desc()).limit(16)).mappings()]
     hist.reverse()
     page, page_title, rec = body.get('page') or '/', body.get('page_title') or '', body.get('record')
     ctx_items = [x for x in (body.get('context') or []) if isinstance(x, dict)][:12]
     if not rec:              # 选中的第一条记录（kind=record/row/device 且带 entity）也当作"选中的记录"
         rec = next(({'entity': x['entity'], 'id': x['id'], 'label': x.get('label')} for x in ctx_items if x.get('entity') and x.get('id')), None)
-    _save_msg(tid, 'user', text, page=page, record={**(rec or {}), 'context': ctx_items} if ctx_items else rec)
+    files = [int(x) for x in (body.get('files') or []) if str(x).isdigit()][:10]       # 这一轮新附上的附件
+    record = {**(rec or {}), 'context': ctx_items} if ctx_items else rec
+    if files:
+        record = {**(record or {}), 'files': files}
+    _save_msg(tid, 'user', text, page=page, record=record)
     demo_key = {'text': text, 'context': [x.get('label') for x in ctx_items], 'action': body.get('action') or ''}
     # 演示回放的相似匹配：带了页面元素（解释 / 为什么变化 / 对比…）时，录制里必须是同样的指标 / 对象（去掉数字比较），否则回放别的指标的解释就错了
     want = sorted(_ctx_name(x) for x in demo_key['context'])
     accept = (lambda req: sorted(_ctx_name(x) for x in (req.get('context') or [])) == want) if want else None
-    gen = ai_demo.run_stream('ask', 'chat', demo_key, lambda: _run(user, tid, t['title'], text, page, page_title, rec, hist, ctx_items),
-                             delay=0.35, accept=accept)
-    return StreamingResponse(_demo_wrap(gen, tid, t['title'], user, ctx_items), media_type='text/event-stream',
-                             headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
+    from . import assistant_nav
+    navx = assistant_nav.navx_of(body)
+    gen = ai_demo.run_stream('ask', 'chat', demo_key, lambda: _run(user, tid, t['title'], text, page, page_title, rec, hist, ctx_items, navx, files),
+                             fallback_gen=lambda: _demo_miss(user, tid, t['title'], text, navx), delay=0.35, accept=accept)
+    return _demo_wrap(gen, tid, t['title'], user, ctx_items)
+
+
+@router.post('/api/assistant/nav')
+def nav_answer(body: dict = Body(...), user=Depends(current_user)):
+    """菜单问答（不需要大模型；AI 总开关关着也能用）：{text, nav, nav_synonyms, nav_modules} → {kind, text, pages, packs, note}。"""
+    from . import assistant_nav
+    text = (body.get('text') or '').strip()
+    if not text:
+        raise HTTPException(400, _tr('请输入内容'))
+    r = assistant_nav.answer(user, text, assistant_nav.navx_of(body))
+    r['packs'] = [{'code': d['code'], 'name': d['name'], 'applied': d['applied']} for d in r.get('packs') or []]
+    r['note'] = '' if ai.llm_available() else ai.offline_note()
+    return r
 
 
 def _ctx_name(label):
     return re.sub(r'[\d.,，%％+\-−×/]+', '', str(label or '')).replace(' ', '')
+
+
+SSE_DISPLAY = frozenset({'answer', 'blocks', 'progress', 'tool', 'note', 'error', 'plan', 'pages', 'suggest'})
+
+
+def _finish(tid, title, answer, cards=None, steps=None, extra=None):
+    """存回答 → done 事件（离线回答、演示没录制时用）。"""
+    mid = _save_msg(tid, 'assistant', answer, steps=steps or None, cards=cards or None)
+    return 'done', {'message_id': mid, 'thread_id': tid, 'title': title, 'steps': steps or [], **(extra or {})}
+
+
+def _offline(user, tid, title, text, navx):
+    """没有大模型可用（AI 关、没配置、今日额度用完、后台拒绝）：菜单问题照样答；常见指标用规则版；别的如实说明，不拿指标冒充回答。"""
+    from . import assistant_nav
+    note = ai.offline_note()
+    cards = []
+    nav = assistant_nav.answer(user, text, navx)
+    strong = bool(nav['pages']) and (nav['pages'][0].get('score') or 0) >= 60          # 问题里直接说了某个页面的名字
+    if nav['kind'] != 'none' and (assistant_nav.is_nav(text) or assistant_nav.is_pack_question(text) or (strong and not ai.kpi_question(text))):
+        ans = nav['text'] + '\n\n' + note
+        if nav['pages']:
+            cards.append({'kind': 'pages', 'items': nav['pages']})
+            yield 'pages', {'items': nav['pages']}
+        yield 'answer', {'text': ans}
+        yield _finish(tid, title, ans, cards)
+        return
+    if ai.kpi_question(text):
+        ans = ai.rule_answer(text)
+        yield 'answer', {'text': ans}
+        k = ai.day_kpi()
+        blk = [{'id': 'b1', 'type': 'kpis', 'items': [{'label': _tr('浇注 / 来料'), 'value': k['production']['castings'], 'format': 'int', 'unit': '件'},
+                                                   {'label': _tr('机加'), 'value': k['production']['machined'], 'format': 'int', 'unit': '件'},
+                                                   {'label': _tr('入库'), 'value': k['production']['stored'], 'format': 'int', 'unit': '件'},
+                                                   {'label': _tr('废品率'), 'value': k['quality']['scrap_rate'], 'format': 'pct', 'good': 'down'}]},
+               {'id': 'b2', 'type': 'sources', 'items': [{'id': 'q1', 'kind': 'kpi', 'label': _tr('{day} 汇总指标（规则统计，未用大模型）', day=k['day'])}]}]
+        yield 'blocks', {'blocks': blk, 'refs': []}
+        yield _finish(tid, title, ans, [{'kind': 'blocks', 'blocks': blk, 'refs': []}])
+        return
+    ans = note + '\n\n' + _tr('不用大模型时我能回答：某个功能在哪个菜单、应用某个行业模板后多了哪些菜单和数据，以及今天的产量、质量、设备、能耗等常见指标。')
+    sug = [_tr('行业模板在哪个菜单？'), _tr('应用装配模板后哪些菜单变了？'), _tr('今天产量怎么样？')]
+    yield 'suggest', {'items': sug}
+    yield 'answer', {'text': ans}
+    yield _finish(tid, title, ans, [{'kind': 'suggest', 'items': sug}])
+
+
+def _demo_miss(user, tid, title, text, navx):
+    """演示回放里没有录制这个问题：菜单问题照样实时答（不需要大模型）；别的如实说没录制，列出录制过的问题让用户点。"""
+    from . import assistant_nav
+    if assistant_nav.is_nav(text) or assistant_nav.is_pack_question(text):
+        nav = assistant_nav.answer(user, text, navx)
+        if nav['kind'] != 'none':
+            ans = nav['text'] + '\n\n' + _tr('（演示模式：菜单位置是实时查的，不需要大模型。）')
+            cards = [{'kind': 'pages', 'items': nav['pages']}] if nav['pages'] else []
+            if nav['pages']:
+                yield 'pages', {'items': nav['pages']}
+            yield 'answer', {'text': ans}
+            yield _finish(tid, title, ans, cards, extra={'demo': True})
+            return
+    sug = ai_demo.recorded_texts('ask', ('chat',))
+    ans = ai_demo.miss_text(sug)
+    if sug:
+        yield 'suggest', {'items': sug}
+    yield 'answer', {'text': ans}
+    yield _finish(tid, title, ans, [{'kind': 'suggest', 'items': sug}] if sug else None, extra={'demo': True, 'demo_miss': True})
 
 
 def _demo_wrap(gen, tid, title, user=None, ctx_items=None):
@@ -345,6 +541,11 @@ def _demo_wrap(gen, tid, title, user=None, ctx_items=None):
                 d = ai_drafts.create(user, data['op'], data.get('payload') or {}, source='assistant', thread=tid, context=ctx_items,
                                      summary=(data.get('summary') or '')[:1000])
                 drafts.append(d)
+                try:
+                    from . import assistant_ws
+                    assistant_ws.add_draft(tid, d)
+                except Exception:
+                    pass
                 yield sse('draft', d)
             except Exception as ex:
                 yield sse('error', {'text': _tr('起草没成功：{ex}', ex=ex)})
@@ -372,40 +573,53 @@ def _add_cards(mid, extra):
         c.execute(message_t.update().where(message_t.c.id == mid).values(cards=list(cur) + extra))
 
 
-def _run(user, tid, title, text, page, page_title, rec, hist, ctx_items=None):
+def _run(user, tid, title, text, page, page_title, rec, hist, ctx_items=None, navx=None, files=None):
     from ..agent import engine as E
     from ..agent import tools as T
 
     def sse(kind, data):                 # 这里产出 (事件, 数据)，由 chat() 里的 _demo_wrap 转成 SSE 文本（演示模式要录制/回放）
         return kind, data
+    from . import assistant_files, assistant_ws
+    from .ai_budget import AiRefused
     steps, receipts, cards = [], [], []
     answer = ''
+    plan = None
     try:
+        if not ai.llm_available():
+            yield from _offline(user, tid, title, text, navx)
+            return
         yield sse('progress', {'text': _tr('正在理解你的问题…')})
         rec_ctx = record_context(rec)
         tl, allowed, agents = tools_for(user)
-        if not ai.llm_available():
-            ans = ai.rule_answer(text)
-            yield sse('answer', {'text': ans})
-            k = ai.day_kpi()
-            blk = [{'id': 'b1', 'type': 'kpis', 'items': [{'label': _tr('浇注 / 来料'), 'value': k['production']['castings'], 'format': 'int', 'unit': '件'},
-                                                       {'label': _tr('机加'), 'value': k['production']['machined'], 'format': 'int', 'unit': '件'},
-                                                       {'label': _tr('入库'), 'value': k['production']['stored'], 'format': 'int', 'unit': '件'},
-                                                       {'label': _tr('废品率'), 'value': k['quality']['scrap_rate'], 'format': 'pct', 'good': 'down'}]},
-                   {'id': 'b2', 'type': 'sources', 'items': [{'id': 'q1', 'kind': 'kpi', 'label': _tr('{day} 汇总指标（规则统计，未用大模型）', day=k['day'])}]}]
-            yield sse('blocks', {'blocks': blk, 'refs': []})
-            cards.append({'kind': 'blocks', 'blocks': blk, 'refs': []})
-            mid = _save_msg(tid, 'assistant', ans, cards=cards)
-            yield sse('done', {'message_id': mid, 'thread_id': tid, 'title': title})
-            return
-        msgs = [{'role': 'system', 'content': system_prompt(user, page, page_title, rec_ctx, allowed, agents, ctx_items)}]
-        msgs += [{'role': m['role'], 'content': m['content'] or ''} for m in hist if m['role'] in ('user', 'assistant') and m['content']][-10:]
+        msgs = [{'role': 'system', 'content': system_prompt(user, page, page_title, rec_ctx, allowed, agents, ctx_items, tid=tid)}]
+        for m in hist[:-1] if hist and hist[-1]['role'] == 'user' and hist[-1]['content'] == text else hist:    # 历史（这一轮的提问已经存了，不重复）
+            if m['role'] in ('user', 'assistant') and m['content']:
+                msgs.append({'role': m['role'], 'content': m['content']})
+            elif m['role'] == 'receipt' and m['content']:          # 审批通过的回执：接着聊时模型知道已经做了什么
+                msgs.append({'role': 'system', 'content': _tr('（系统记录：用户已审批，已执行）{text}', text=m['content'])})
+        msgs = msgs[:1] + msgs[1:][-12:]
         from .ai_blocks import REMIND
         msgs.append({'role': 'system', 'content': REMIND})
-        msgs.append({'role': 'user', 'content': text})
+        fresh = set()
+        content = text
+        if files:
+            imgs = []
+            for r in assistant_files.thread_files(tid):
+                if r['id'] in files and r['kind'] == 'image' and not (r.get('meta') or {}).get('notes') and assistant_files.vision_on() and len(imgs) < 3:
+                    from .attach_parse import image_for_model
+                    raw = assistant_files.raw_bytes(r)
+                    url = image_for_model(raw) if raw else None
+                    if url:
+                        imgs.append({'type': 'image_url', 'image_url': {'url': url}})
+                        fresh.add(r['id'])
+            names = [f"#{r['id']} {r['name']}" for r in assistant_files.thread_files(tid) if r['id'] in files]
+            content = text + '\n\n' + _tr('（这次附上了：{names}）', names=_tr('、').join(names)) if names else text
+            if imgs:
+                content = [{'type': 'text', 'text': content}] + imgs           # 能看图的模型：图片只在附上的这一轮发（缩到 1024 像素）
+        msgs.append({'role': 'user', 'content': content})
         corpus = [text, json.dumps(rec_ctx, ensure_ascii=False) if rec_ctx else '', context_text(ctx_items)] + [m['content'] or '' for m in hist]
         nudged = False
-        for rnd in range(8):
+        for rnd in range(10):
             try:
                 m, _tk = ai.llm_chat(msgs, tools=tl)
             except AiRefused:              # 成本控制拒绝（今日额度用完…）：不重试，原因在下面的 error 事件里
@@ -438,15 +652,22 @@ def _run(user, tid, title, text, page, page_title, rec, hist, ctx_items=None):
                 if fn.startswith('run_agent_'):
                     a = next((x for x in agents if f"run_agent_{x['id']}" == fn), None)
                     ph = _tr('正在运行智能体「{name}」…', name=a['name']) if a else ph
-                yield sse('tool', {'text': ph})
+                if fn != 'update_plan':
+                    yield sse('tool', {'text': ph})
                 t0 = time.time()
-                res, events = _call(user, tid, fn, args, allowed, agents)
+                res, events = _call(user, tid, fn, args, allowed, agents, navx, fresh)
                 for ev in events:
                     if ev[0] == 'card':
                         cards.append(ev[1])
                     if ev[0] == 'wrote':
                         receipts.append(ev[1])
+                    if ev[0] == 'plan':
+                        plan = ev[1]
                     yield sse(*ev)
+                try:
+                    assistant_ws.add_tool_result(tid, fn, args, res)
+                except Exception:
+                    pass
                 content = T.dumps(res)
                 corpus.append(content)
                 steps.append({'tool': fn, 'phrase': ph, 'args': args, 'result': content[:3000], 'ms': int((time.time() - t0) * 1000),
@@ -461,12 +682,20 @@ def _run(user, tid, title, text, page, page_title, rec, hist, ctx_items=None):
         if comp['blocks'] or comp['refs']:
             yield sse('blocks', {'blocks': comp['blocks'], 'refs': comp['refs'], 'replay': True})
             cards.append({'kind': 'blocks', 'blocks': comp['blocks'], 'refs': comp['refs']})
-    except AiRefused as ex:           # 成本控制拒绝：原因原样给人看（今日额度用完、明天恢复…）
-        answer = answer or str(ex)
-        yield sse('error', {'text': str(ex)})
+    except AiRefused as ex:              # 成本策略拒绝（今日额度用完…）：说清楚原因，菜单问题照样答
+        from . import assistant_nav
+        nav = assistant_nav.answer(user, text, navx) if (assistant_nav.is_nav(text) or assistant_nav.is_pack_question(text)) else {'kind': 'none'}
+        answer = (answer + '\n\n' if answer else '') + str(ex) + ('\n\n' + nav['text'] if nav['kind'] != 'none' else '')
+        yield sse('error', {'text': str(ex), 'code': ex.code})
+        yield sse('answer', {'text': answer})
+        if nav.get('pages'):
+            yield sse('pages', {'items': nav['pages']})
+            cards.append({'kind': 'pages', 'items': nav['pages']})
     except Exception as ex:
         answer = answer or _tr('出错了：{ex}', ex=ex)
         yield sse('error', {'text': _tr('大模型或查询出错：{ex}', ex=ex)})
+    if plan:
+        cards.append({'kind': 'plan', 'steps': plan.get('steps') or []})
     mid = _save_msg(tid, 'assistant', answer, steps=steps or None, receipts=receipts or None, cards=cards or None)
     with db.engine.begin() as c:
         db.insert(c, 'ai_log', {'user': user['username'], 'question': text, 'answer': answer,
@@ -474,18 +703,70 @@ def _run(user, tid, title, text, page, page_title, rec, hist, ctx_items=None):
     yield sse('done', {'message_id': mid, 'thread_id': tid, 'title': title, 'steps': steps})
 
 
-def _call(user, tid, fn, args, allowed, agents):
-    """执行一个工具调用：返回 (给模型的结果, [界面事件])。拒绝和错误都作为结果返回给模型，不抛 500。"""
+def _call(user, tid, fn, args, allowed, agents, navx=None, fresh=()):
+    """执行一个工具调用：返回 (给模型的结果, [界面事件])。拒绝和错误都作为结果返回给模型，不抛 500。
+    navx = {'nav': 浏览器发来的菜单, 'synonyms': 同义词组, 'modules': 行业模板模块的菜单}（find_page / go_to_page / pack_changes 用，见 services/nav_search.py、assistant_nav.py）。
+    fresh = 这一轮已经把图片发给模型看了的附件号。"""
     from ..agent import tools as T
+    from . import ai_drafts, assistant_files, assistant_nav, assistant_ws, nav_search
+    nav, syn = (navx or {}).get('nav') or None, (navx or {}).get('synonyms') or None
     try:
         if fn in T.DATA_TOOLS:
             return T.call(fn, args), []
+        if fn in GENERIC:          # 通用写：任何实体 / 任何登记的动作 → 草稿（ai_generic.py）
+            op, payload = generic_payload(fn, args)
+            with db.engine.connect() as c:
+                try:
+                    p = ops.validate(c, op, payload)
+                except ops.OpError as ex:
+                    return {'error': _tr('检查没通过：{ex}', ex=ex), 'hint': _tr('按提示改正后再调用；字段名 / 动作名用 describe_entity 查。')}, []
+            if not ai_drafts._can_request(user, op, p):
+                return {'refused': _tr('当前角色没有这项操作的权限（{label}）。请告诉用户需要找有权限的人处理。', label=ops.OPS[op]['label'])}, []
+            return {'ok': True, 'status': _tr('已生成动作草稿，等待用户审批（通过 / 修改后通过 / 驳回）；在用户通过之前不要说已经完成。'),
+                    'draft_title': ops.OPS[op]['title'](p)}, [('propose', {'op': op, 'payload': p, 'summary': str(args.get('reason') or '')[:300]})]
+        if fn == 'read_attachment':
+            return assistant_files.read_attachment(tid, args, fresh), []
+        if fn == 'map_attachment':
+            return assistant_files.map_attachment(user, tid, args), []
+        if fn == 'propose_import':
+            r = assistant_files.propose_import(user, tid, args)
+            if 'refused' in r:
+                return r, []
+            rep = r['report']
+            return {'ok': True, 'status': _tr('已生成导入草稿，等待用户审批；审批通过才写入。'), 'summary': rep['summary'], 'target': rep['entity_label'],
+                    'mapping': [f"{m['header']} -> {m['field_label']}" for m in rep['mapping'] if m['field']]}, \
+                [('propose', {'op': 'import_attachment', 'payload': r['payload'], 'summary': str(args.get('reason') or '')[:300]})]
+        if fn == 'pack_changes':
+            from ..impl import packs
+            q = str(args.get('pack') or '').strip()
+            codes = [q] if q in packs.load_all() else assistant_nav.match_packs(q) if q else []
+            if not codes:
+                return {'note': _tr('没有点名模板或没有找到：下面是全部行业模板（applied = 已应用）'),
+                        'packs': [{'code': k, 'name': packs.get(k).get('name'), 'applied': k in packs.applied_codes()} for k in packs.load_all()]}, []
+            d = assistant_nav.pack_changes(codes[0], navx, user)
+            pages = [{'path': m['path'], 'title': m['title'], 'menu': m['menu']} for m in d['module_menus']]
+            return {**d, 'text': assistant_nav.pack_text(d)}, ([('pages', {'items': pages})] if pages else [])
+        if fn == 'update_plan':
+            steps = assistant_ws.clean_plan(args.get('steps'))
+            if not steps:
+                return {'error': _tr('steps 要是 [{text, status}] 列表')}, []
+            assistant_ws.set_plan(tid, steps)
+            return {'ok': True, 'steps': len(steps)}, [('plan', {'steps': steps})]
+        if fn == 'find_page':
+            hits = find_pages(user, str(args.get('q') or ''), nav, syn)
+            if not hits:
+                return {'count': 0, 'note': _tr('没有找到相关页面：如实告诉用户系统里没有这个页面，可以换个说法再查一次。')}, []
+            return {'count': len(hits), 'pages': hits}, []
         if fn == 'go_to_page':
             path = str(args.get('path') or '/')
-            label, err = page_allowed(user, path)
+            label, err = page_allowed(user, path, nav)
             if err:
-                return {'refused': err}, []
-            return {'ok': True, 'opened': label}, [('navigate', {'path': path, 'label': label, 'reason': args.get('reason') or ''})]
+                # 地址是猜的：按地址和理由里的词找候选页面，让模型改用真实地址再开（演示时问“行业包设置”猜了 3 次 /settings/… 都失败）
+                sugg = find_pages(user, ' '.join([str(args.get('reason') or ''), re.sub(r'[/_\-?=&]+', ' ', path)]), nav, syn, limit=4)
+                return ({'refused': err, 'suggestions': sugg, 'hint': _tr('用 suggestions 里的 path 重新调用 go_to_page，不要再猜地址。')} if sugg else {'refused': err}), []
+            ent = next((e for e in nav or [] if e['path'] == path.split('?')[0].rstrip('/')), None)
+            menu = nav_search.menu_path(ent) if ent else label
+            return {'ok': True, 'opened': label, 'menu': menu}, [('navigate', {'path': path, 'label': label, 'reason': args.get('reason') or ''})]
         if fn == 'list_approvals':
             from ..agent.api import approvals
             rows = approvals(status='pending', limit=20, run=0, user=user)
@@ -504,7 +785,7 @@ def _call(user, tid, fn, args, allowed, agents):
                     return {'error': _tr('检查没通过：{ex}', ex=ex)}, []
                 st = ops.state_of(c, op, p)
             # 生成动作草稿（在 _demo_wrap 里落库，回放录制时也能生成）：显示改动前后对比，审批通过后才执行
-            return {'ok': True, 'status': '已生成动作草稿，等待用户审批（通过 / 修改后通过 / 驳回）；在用户通过之前不要说已经完成。', 'preview': ops.preview(op, p)}, \
+            return {'ok': True, 'status': _tr('已生成动作草稿，等待用户审批（通过 / 修改后通过 / 驳回）；在用户通过之前不要说已经完成。'), 'preview': ops.preview(op, p)}, \
                 [('propose', {'op': op, 'payload': p, 'summary': str(args.get('reason') or args.get('cause') or args.get('description') or '')[:300]})]
         if fn.startswith('run_agent_'):
             a = next((x for x in agents if f"run_agent_{x['id']}" == fn), None)
