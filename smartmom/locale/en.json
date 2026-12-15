@@ -18300,5 +18300,9 @@
 "扫码动作不能用系统资料：{e}": "Scan actions can't use system records: {e}",
 "；这项变更需要重新提交 PPAP": "; this change requires a new PPAP submission",
 "模板里只能写变量名，不能取属性或下标": "A template may only contain variable names, not attributes or indexes",
-"已开通账号 {u}（角色 {r}），初始密码 {p}（只显示这一次，请转告本人尽快修改）": "Account {u} opened (role {r}). Initial password: {p} (shown only once; ask the person to change it soon)"
+"已开通账号 {u}（角色 {r}），初始密码 {p}（只显示这一次，请转告本人尽快修改）": "Account {u} opened (role {r}). Initial password: {p} (shown only once; ask the person to change it soon)",
+"单据已过账，不能重复过账": "This document has already been posted and cannot be posted again",
+"调拨单已调出，不能重复调出": "This transfer has already been shipped out and cannot be shipped out again",
+"{h} 太长（最多 120 个字符）": "{h} is too long (120 characters at most)",
+"这个 {h} 已经用于另一个内容不同的请求，重新提交请换一个新的键": "This {h} was already used for a request with different content; use a new key for a new submission"
 }

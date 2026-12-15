@@ -131,7 +131,7 @@
           </el-form-item>
         </div></template>
       </el-form>
-      <template #footer><el-button @click="formOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" @click="save">{{ $t('common.save') }}</el-button></template>
+      <template #footer><el-button @click="formOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :loading="saving" @click="save">{{ $t('common.save') }}</el-button></template>
     </el-dialog>
 
     <!-- Batch edit: one field for all selected rows (each goes through the normal update: permissions, validation rules, approval flows, audit) -->
@@ -352,7 +352,13 @@ function addChild(child: string) {
   form[ch[1]] = ch[2] ? detail.value.item[ch[2]] : detail.value.item.id;
   form[ch[1] + '__label'] = labelOf(detail.value.item);
 }
+const saving = ref(false);          // a second click while the first request runs would save the record twice
 async function save() {
+  if (saving.value) return;
+  saving.value = true;
+  try { await saveForm(); } finally { saving.value = false; }
+}
+async function saveForm() {
   const e = formEntity.value;
   const miss = missingRequired(formGroups.value, form);          // Required by role in the form config
   if (miss.length) { ElMessage.warning($t('common.required') + miss.join($t('common.k42'))); return; }
@@ -465,9 +471,11 @@ const ACTION_WHEN: Record<string, (r: any) => boolean> = {
   'andon.pre_close': (r) => ['open', 'responding'].includes(r.status), 'andon.reopen': (r) => r.status === 'pre_closed', 'op_pause.confirm': (r) => !r.confirmed,
 };
 function acts(entity: string, row: any) {
-  const e = worded(ent(entity)), all = e?.actions || {};
+  const e = worded(ent(entity)), all = e?.actions || {}, lc = e?.lifecycle;
+  // warehouse documents keep the status "Approved" after posting: Post / Transfer out are hidden by the execution state the backend names in "also"
+  const done = (a: string) => Object.entries(lc?.actions?.[a]?.also || {}).some(([k, v]: [string, any]) => !v.includes(row[k] ?? null));
   const when = (a: string) => ACTION_WHEN[`${entity}.${a}`] || (() => true);
-  return Object.fromEntries(Object.entries(all).filter(([a]) => when(a)(row)));
+  return Object.fromEntries(Object.entries(all).filter(([a]) => when(a)(row) && !done(a)));
 }
 const ACTION_FORM: Record<string, any[]> = {
   'wo_op.dispatch': [{ name: 'assignee', label: $t('entityPage.assignTo'), t: 'ref', ref: 'employee' }],

@@ -25,7 +25,7 @@ def _on_save(c, entity, rid, user, op):
 def install(app):
     import asyncio
     import logging
-    from .. import auth, crud, db
+    from .. import auth, crud, db, idem
     from . import api, channels, misc, ops, security
     log = logging.getLogger('mes.sysadmin')
     app.include_router(api.router)
@@ -76,7 +76,7 @@ def install(app):
             await asyncio.sleep(120)
             n = 0
             while True:
-                for fn in (ops.calendar_remind, ops.maint_notice, ops.health_due) + ((ops.retention_due, ops.purge_trash) if n % 12 == 0 else ()):
+                for fn in (ops.calendar_remind, ops.maint_notice, ops.health_due) + ((ops.retention_due, ops.purge_trash, idem.purge) if n % 12 == 0 else ()):
                     try:
                         await asyncio.to_thread(fn)
                     except Exception:   # noqa: BLE001

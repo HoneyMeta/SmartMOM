@@ -12,9 +12,9 @@ import threading
 from datetime import timedelta
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from .. import db
+from .. import db, idem
 from ..auth import current_user, require_write
 from ..crud import ACTIONS, HOOKS, action, attach_labels, out
 from ..db import clock
@@ -265,14 +265,18 @@ HOOKS[('stock_txn', 'after_save')] = _txn_gate
 
 
 @router.post('/api/warehouse/outbound')
-def outbound(body: dict = Body(...), user=Depends(current_user)):
-    """成品出库（按零件码）：{sns:[...], customer?}。冻结批次的零件整单拦下。"""
+def outbound(body: dict = Body(...), user=Depends(current_user), request: Request = None, response: Response = None):
+    """成品出库（按零件码）：{sns:[...], customer?}。冻结批次的零件整单拦下。带 Idempotency-Key 时重试拿到第一次的结果（smartmom/idem.py）。"""
     require_write(user, 'stock_txn', 'create')
     from .warehouse import move
     sns = [s.strip() for s in body.get('sns') or [] if s and s.strip()]
     if not sns:
         raise HTTPException(400, _tr('请扫要出库的零件码'))
     with db.engine.begin() as c:
+        ik = idem.route_claim(c, request, user, body)
+        if ik and ik.replay is not None:
+            idem.replayed(response)
+            return ik.replay
         parts = []
         for sn in sns:
             p = db.get(c, 'part', sn=sn)
@@ -291,7 +295,7 @@ def outbound(body: dict = Body(...), user=Depends(current_user)):
             c.execute(pt.update().where(pt.c.id == p['id']).values(status='shipped', finished_at=now, updated_at=now))
             c.execute(TABLES['part_event'].insert().values(sn=p['sn'], t=now, station=_tr('成品库'), event='shipped', data={'by': user['username']}, created_at=now, updated_at=now))
         db.insert(c, 'shipment', {'qty': len(parts), 'customer': body.get('customer') or _tr('客户'), 'work_order': parts[0]['work_order'], 'time': now}, raw=True)
-    return {'ok': True, 'qty': len(parts)}
+        return idem.done(c, ik, {'ok': True, 'qty': len(parts)})
 
 
 # ---------------- 返修复检 ----------------

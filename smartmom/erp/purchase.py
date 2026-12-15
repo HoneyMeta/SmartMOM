@@ -5,9 +5,9 @@ from collections import defaultdict
 from datetime import timedelta
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from .. import db, perms
+from .. import db, idem, perms
 from ..crud import action, attach_labels, out
 from ..db import clock
 from ..perms import require
@@ -505,14 +505,19 @@ def req_to_po_api(body: dict = Body(...), user=Depends(require('purchase.purchas
 
 
 @router.post('/api/purchase/orders/{pid}/receipt')
-def make_receipt_api(pid: int, body: dict = Body(default={}), user=Depends(require('purchase.purchase_receipt.create'))):
+def make_receipt_api(pid: int, body: dict = Body(default={}), user=Depends(require('purchase.purchase_receipt.create')), request: Request = None,
+                     response: Response = None):
     with db.engine.begin() as c:
+        ik = idem.route_claim(c, request, user, body)          # 同一个幂等键只生成一张收货单（smartmom/idem.py）
+        if ik and ik.replay is not None:
+            idem.replayed(response)
+            return ik.replay
         po = db.get(c, 'purchase_order', pid)
         if not po or not perms.in_scope(user, 'purchase_order', po):
             raise HTTPException(404, _tr('采购订单不存在'))
         q = {int(k): v for k, v in (body.get('lines') or {}).items()} if body.get('lines') else None
         rid = receipt_from_po(c, pid, user, body.get('warehouse'), body.get('lot'), q)
-        return {'ok': True, 'id': rid, 'code': core.code_of(c, 'purchase_receipt', rid)}
+        return idem.done(c, ik, {'ok': True, 'id': rid, 'code': core.code_of(c, 'purchase_receipt', rid)})
 
 
 @router.get('/api/purchase/performance')

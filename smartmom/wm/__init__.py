@@ -66,7 +66,12 @@ def _spec(out):
             lc = docs.lc_of(n)
             if lc:
                 main = next(iter(lc.values()))[0]
-                e['lifecycle'] = {'field': main, 'states': {}, 'final': [], 'actions': {a: {'from': ok, 'field': f, 'to': None} for a, (f, ok) in lc.items()}}
+                acts = {a: {'from': ok, 'field': f, 'to': None} for a, (f, ok) in lc.items()}
+                for a, x in acts.items():
+                    once = docs.once_of(n, a)            # 过账 / 调出：还要看执行状态 / 在途进度（界面按钮跟着隐藏）
+                    if once:
+                        x['also'] = {once[0]: list(once[1])}
+                e['lifecycle'] = {'field': main, 'states': {}, 'final': [], 'actions': acts}
         af = {**({a: gen[a] for a in gen if a in (e.get('actions') or {})} if n in DOCS else {}), **forms.get(n, {})}
         if af:
             e['action_forms'] = {**(e.get('action_forms') or {}), **af}

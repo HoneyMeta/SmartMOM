@@ -3,9 +3,9 @@ from ..i18n import _tr
 from datetime import datetime, timedelta
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from .. import db
+from .. import db, idem
 from ..auth import current_user, require_write
 from ..crud import action, attach_labels, out
 from ..db import clock
@@ -132,11 +132,15 @@ def manual_report(body: dict = Body(...), user=Depends(current_user)):
 
 
 @router.post('/api/production/issue_bom')
-def issue_bom(body: dict = Body(...), user=Depends(current_user)):
-    """按 BOM 领料：{work_order, qty(套数), warehouse}"""
+def issue_bom(body: dict = Body(...), user=Depends(current_user), request: Request = None, response: Response = None):
+    """按 BOM 领料：{work_order, qty(套数), warehouse}。带 Idempotency-Key 时同一个键只领一次（smartmom/idem.py）。"""
     require_write(user, 'material_issue', 'create')
     from .warehouse import move
     with db.engine.begin() as c:
+        ik = idem.route_claim(c, request, user, body)
+        if ik and ik.replay is not None:
+            idem.replayed(response)
+            return ik.replay
         wo = db.get(c, 'work_order', int(body['work_order']))
         sets = float(body.get('qty') or wo['qty'])
         bom = db.rows(c, 'bom', product=wo['product'])
@@ -149,4 +153,4 @@ def issue_bom(body: dict = Body(...), user=Depends(current_user)):
                                             'employee': user.get('employee'), 'time': clock.now()}, raw=True)
             if wh:
                 move(c, 'out', b['component'], q, wh, ref=wo['code'], who=user['name'] or user['username'], reason=_tr('按 BOM 领料'))
-    return {'ok': True, 'lines': len(bom)}
+        return idem.done(c, ik, {'ok': True, 'lines': len(bom)})

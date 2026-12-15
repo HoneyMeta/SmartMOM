@@ -11,9 +11,9 @@ from ..i18n import _tr
 from datetime import timedelta
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from .. import db, perms
+from .. import db, idem, perms
 from ..crud import HOOKS, action, attach_labels, out
 from ..db import clock
 from ..schema import TABLES
@@ -332,9 +332,13 @@ HOOKS[('spare_txn', 'after_save')] = _after_spare_txn
 
 
 @router.post('/api/spare/issue')
-def spare_issue(body: dict = Body(...), user=Depends(perms.require('spare.spare_txn.create'))):
-    """领用：{spare(编码或 id), qty, repair_order?, maint_record?, equipment?, remark?}"""
+def spare_issue(body: dict = Body(...), user=Depends(perms.require('spare.spare_txn.create')), request: Request = None, response: Response = None):
+    """领用：{spare(编码或 id), qty, repair_order?, maint_record?, equipment?, remark?}。带 Idempotency-Key 时同一个键只领一次。"""
     with db.engine.begin() as c:
+        ik = idem.route_claim(c, request, user, body)
+        if ik and ik.replay is not None:
+            idem.replayed(response)
+            return ik.replay
         key = body.get('spare')
         sp = db.get(c, 'spare_part', int(key)) if str(key).isdigit() else db.get(c, 'spare_part', code=str(key))
         if not sp:
@@ -344,7 +348,7 @@ def spare_issue(body: dict = Body(...), user=Depends(perms.require('spare.spare_
                                          'by': user.get('name') or user['username'], 'time': clock.now()}, raw=False)
         _after_spare_txn(c, rid, user)
         t = db.get(c, 'spare_txn', rid)
-    return {'ok': True, 'id': rid, 'code': t['code'], 'balance': t['balance'], 'msg': _tr('已{v} {name} ×{qty:g}，结存 {balance:g}', v={'issue': _tr('领用'), 'in': _tr('入库'), 'return': _tr('退回'), 'adjust': _tr('调整')}[t['kind']], name=sp['name'], qty=t['qty'], balance=t['balance'])}
+        return idem.done(c, ik, {'ok': True, 'id': rid, 'code': t['code'], 'balance': t['balance'], 'msg': _tr('已{v} {name} ×{qty:g}，结存 {balance:g}', v={'issue': _tr('领用'), 'in': _tr('入库'), 'return': _tr('退回'), 'adjust': _tr('调整')}[t['kind']], name=sp['name'], qty=t['qty'], balance=t['balance'])})
 
 
 def reorder_list(c):

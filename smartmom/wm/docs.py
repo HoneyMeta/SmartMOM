@@ -47,8 +47,25 @@ def lc_of(ent):
     return out
 
 
+def once_of(ent, act):
+    """只能执行一次的过账类动作的第二个条件 (字段, 可执行取值, 提示)：状态流转表只看一个字段，“过账 / 调出”之后单据状态还是“已审核”，
+    要再看执行状态 / 在途进度，否则再点一次（或网络重试）会再记一遍账。"""
+    if act == 'post' and ent in DOCS:
+        return 'exec_status', (None, 'todo'), _tr('单据已过账，不能重复过账')
+    if act == 'out' and ent == 'wm_transfer':
+        return 'transit', (None, 'wait_out'), _tr('调拨单已调出，不能重复调出')
+    return None
+
+
+def check_once(ent, act, row):
+    once = once_of(ent, act)
+    if once and row.get(once[0]) not in once[1]:
+        raise HTTPException(409, once[2])
+
+
 def check_state(ent, act, row):
-    """按状态流转表检查（接口直接调动作也拦）；冻结的单据除了解冻都不能动，关闭的不能过账。"""
+    """按状态流转表检查（接口直接调动作也拦）；冻结的单据除了解冻都不能动，关闭的不能过账；已过账 / 已调出的不能再执行。"""
+    check_once(ent, act, row)
     lc = lc_of(ent)
     if act in lc:
         f, ok = lc[act]
@@ -277,6 +294,7 @@ def reject(ent):
 def post(ent):
     def fn(c, r, body, user):
         from . import guards
+        check_once(ent, 'post', r)          # 程序内部代为过账（发货作业、收货完成）不经过接口守卫，这里再拦一次
         guards.period_check(c, r.get('doc_date'), _tr(BY_NAME[ent].label))
         res = POST[ent](c, r, dlines(c, ent, r['id']), body, user) or {}
         db.update(c, ent, r['id'], {'exec_status': 'done', 'posted_by': K.who(user), 'posted_at': K.now()}, raw=True)

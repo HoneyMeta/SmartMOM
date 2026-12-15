@@ -538,6 +538,10 @@ backup_t = _t('backup_log', sa.Column('file', sa.String(300)), sa.Column('kind',
               sa.Column('ms', sa.Integer))
 # 采集去重：网关事件 / 补传重放时，同一条消息只入库一次（键 = 消息摘要；保留 3 天）
 ingest_seen_t = sa.Table('ingest_seen', metadata, sa.Column('key', sa.String(64), primary_key=True), sa.Column('at', sa.DateTime, index=True))
+# 幂等键（smartmom/idem.py）：带数量的仓储写操作，同一个用户的同一个 Idempotency-Key 只执行一次（请求摘要 + 第一次的结果；保留 7 天）
+idem_t = sa.Table('idem_request', metadata, sa.Column('key', sa.String(120), primary_key=True), sa.Column('username', sa.String(80), primary_key=True),
+                  sa.Column('fp', sa.String(64)), sa.Column('method', sa.String(10)), sa.Column('path', sa.String(300)), sa.Column('result', sa.JSON),
+                  sa.Column('at', sa.DateTime, index=True))
 # ---- 时序（smartmom/ts.py）----
 # 采集点（时序编号）：key = 数据源:设备/点位；最后值随写入批量刷新
 ts_point_t = _t('ts_point', sa.Column('key', sa.String(300), unique=True, index=True), sa.Column('equipment', sa.Integer, index=True),

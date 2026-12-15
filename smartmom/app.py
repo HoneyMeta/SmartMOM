@@ -209,9 +209,9 @@ def build_app():
         ents = spec_json()
         for e in ents:
             e['mkey'] = perms.MODULE_KEYS.get(e['module'])
-        from . import i18n
+        from . import i18n, idem
         return {'entities': i18n.tr_meta(ents), 'roles': i18n.tr_obj({**ROLES, **{k: v['name'] for k, v in perms.roles().items()}}),
-                'lang': i18n.lang(), 'langs': list(i18n.LANGS), 'demo': i18n.demo_mode()}
+                'lang': i18n.lang(), 'langs': list(i18n.LANGS), 'demo': i18n.demo_mode(), 'idem': idem.meta()}          # idem：要带 Idempotency-Key 的写操作
 
     @app.get('/api/clock')
     def clk():

@@ -6,9 +6,9 @@ from collections import defaultdict
 from datetime import timedelta
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from .. import audit, db, perms
+from .. import audit, db, idem, perms
 from ..crud import action, attach_labels, out
 from ..db import clock
 from ..perms import require
@@ -858,14 +858,19 @@ def change_api(sid: int, body: dict = Body(...), user=Depends(require('sales.sal
 
 
 @router.post('/api/sales/orders/{sid}/delivery')
-def make_delivery_api(sid: int, body: dict = Body(default={}), user=Depends(require('sales.delivery_order.create'))):
+def make_delivery_api(sid: int, body: dict = Body(default={}), user=Depends(require('sales.delivery_order.create')), request: Request = None,
+                      response: Response = None):
     with db.engine.begin() as c:
+        ik = idem.route_claim(c, request, user, body)          # 同一个幂等键只生成一张发货单（smartmom/idem.py）
+        if ik and ik.replay is not None:
+            idem.replayed(response)
+            return ik.replay
         so = db.get(c, 'sales_order', sid)
         if not so or not perms.in_scope(user, 'sales_order', so):
             raise HTTPException(404, _tr('订单不存在'))
         only = {int(k): v for k, v in (body.get('lines') or {}).items()} if body.get('lines') else None
         did = delivery_from_order(c, sid, user, body.get('warehouse'), body.get('ship_date'), only)
-        return {'ok': True, 'id': did, 'code': core.code_of(c, 'delivery_order', did)}
+        return idem.done(c, ik, {'ok': True, 'id': did, 'code': core.code_of(c, 'delivery_order', did)})
 
 
 @router.post('/api/sales/statements')

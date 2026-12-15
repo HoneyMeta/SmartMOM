@@ -9,10 +9,10 @@ import io
 import re
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 
-from . import audit, context, db, perms, secretfields
+from . import audit, context, db, idem, perms, secretfields
 from .auth import principal
 from .schema import BY_NAME, TABLES
 from .secretfields import HASH_FIELDS, MASK, WRITE_ONLY          # noqa: F401  （别的模块从 crud 取）
@@ -316,7 +316,7 @@ def get_(entity: str, rid: int, user=Depends(principal)):
 
 
 @router.post('/api/e/{entity}')
-def create(entity: str, body: dict = Body(...), user=Depends(principal), request: Request = None):
+def create(entity: str, body: dict = Body(...), user=Depends(principal), request: Request = None, response: Response = None):
     e, _ = _ent(entity)
     if e.internal:
         raise HTTPException(400, _tr('{label}由系统自动记录，不能手工新增', label=e.label))
@@ -326,7 +326,12 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal), request
     g = guard(entity, 'create', body, user)
     if g is not None:
         return g
+    key = idem.key_of(request) if entity in idem.CREATES else None          # 新建即过账的（手工出入库记录…）：同一个幂等键只记一次
     with db.engine.begin() as c:
+        ik = idem.claim(c, key, user, 'POST', f'/api/e/{entity}', body)
+        if ik and ik.replay is not None:
+            idem.replayed(response)
+            return ik.replay
         for f in e.fields:
             if f.req and body.get(f.name) in (None, '') and not f.auto:
                 raise HTTPException(400, _tr('请填写{label}', label=f.label))
@@ -353,7 +358,7 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal), request
             _need(user, entity, 'read')
             _scoped(user, entity, src)
             res['copied'] = copy_children(c, entity, src, db.get(c, entity, rid), user)
-    return res
+        return ik.save(c, res) if ik else res
 
 
 # 复制记录时一起复制的明细（子表）：外键必填、自己没有唯一编码的子表，就是这条记录的明细行（检验项目、工艺步骤、订单明细…）。
@@ -487,21 +492,27 @@ def delete_(entity: str, rid: int, user=Depends(principal)):
 
 
 @router.post('/api/e/{entity}/{rid}/do/{act}')
-def do_action(entity: str, rid: int, act: str, body: dict = Body(default={}), user=Depends(principal)):
+def do_action(entity: str, rid: int, act: str, body: dict = Body(default={}), user=Depends(principal), request: Request = None, response: Response = None):
     fn = ACTIONS.get((entity, act))
     if not fn:
         raise HTTPException(404, _tr('没有这个操作'))
     _need(user, entity, act)
+    key = idem.key_of(request) if (entity, act) in idem.ACTIONS else None      # 带数量的仓储写操作：同一个幂等键只执行一次（smartmom/idem.py）
     with db.engine.begin() as c:
+        ik = idem.claim(c, key, user, 'POST', f'/api/e/{entity}/{rid}/do/{act}', body or {})
+        if ik and ik.replay is not None:
+            idem.replayed(response)
+            return ik.replay
         r = db.get(c, entity, rid)
         if not r:
             raise HTTPException(404, _tr('记录不存在'))
         _scoped(user, entity, r, write=True)
         g = guard(entity, act, body or {}, user, r)
         if g is not None:
-            return g
+            return ik.save(c, g) if ik else g
         res = run_action(c, entity, r, act, body or {}, user, fn)
-    return {'ok': True, **(res or {})}
+        out_ = {'ok': True, **(res or {})}
+        return ik.save(c, out_) if ik else out_
 
 
 def run_action(c, entity, row, act, body, user, fn=None):

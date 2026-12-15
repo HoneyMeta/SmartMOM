@@ -121,6 +121,7 @@ def asgi(method, path, body=None, headers=None, token=True):
     async def send(m):
         if m['type'] == 'http.response.start':
             out['status'] = m['status']
+            out['headers'] = {k.decode().lower(): v.decode() for k, v in m.get('headers') or []}
         elif m['type'] == 'http.response.body':
             out['body'] += m.get('body', b'')
     asyncio.run(APP(scope, receive, send))
@@ -832,6 +833,116 @@ tx(lambda c: reports.refresh_avail(c, KA))
 av = get('wm_avail', material=KA)
 ok('K8 仓储“可用库存”报表同一口径：合格 85、冻结 20（质量冻结批次）、可用 75', av and av['good'] == 85 and av['frozen'] == 20 and av['avail'] == 75,
    av and (av['onhand'], av['good'], av['qc'], av['ng'], av['frozen'], av['reserved'], av['avail']))
+
+# ═════════════════════════ L 重复过账 ═════════════════════════
+# 过账 / 调出之后单据状态仍是“已审核”，状态流转表只看这一个字段：修复前再点一次“过账 / 调出”会再记一遍账（实测其他入库 10 → 20）。
+section('L 重复过账：已过账的单据不能再过账、已调出的调拨单不能再调出')
+LM = tx(lambda c: db.insert(c, 'material', {'code': 'T-LM', 'name': 'T-LM', 'unit': '件', 'mtype': 'raw', 'price': 2}))
+LWH3 = tx(lambda c: db.insert(c, 'warehouse', {'code': 'T-WH3', 'name': '测试仓三', 'wtype': 'raw', 'inv_org': ORG, 'loc_mgmt': False, 'allow_neg': False}))
+lr = misc_in([{'material': LM, 'qty': 10}], wh=WH2)
+n_lm = len(rows('stock_txn', material=LM))
+okb, det = raises(lambda: act('wm_misc_in', lr, 'post'), 409)
+ok('L1 其他入库：已过账再点“过账”→ 409，库存和流水都不再增加', okb and qty_at(LM, WH2) == 10 and len(rows('stock_txn', material=LM)) == n_lm,
+   (det, qty_at(LM, WH2), len(rows('stock_txn', material=LM))))
+okb, det = raises(lambda: tx(lambda c: crud.run_action(c, 'wm_misc_in', db.get(c, 'wm_misc_in', lr), 'post', {}, ADMIN)), 409)
+ok('L2 程序内部代为过账（发货作业、收货完成）同样拦下', okb and qty_at(LM, WH2) == 10, (det, qty_at(LM, WH2)))
+ltf = new('wm_transfer', {'doc_date': TODAY.isoformat(), 'from_wh': WH2, 'to_wh': LWH3, 'doc_type': 'one'})
+new('wm_transfer_line', {'doc': ltf, 'seq': 10, 'material': LM, 'qty': 3})
+act('wm_transfer', ltf, 'submit')
+act('wm_transfer', ltf, 'out')
+okb, det = raises(lambda: act('wm_transfer', ltf, 'out'), 409)
+ok('L3 直接调拨：已调出再点“调出”→ 409，只调了一次', okb and qty_at(LM, WH2) == 7 and qty_at(LM, LWH3) == 3, (det, qty_at(LM, WH2), qty_at(LM, LWH3)))
+meta = {e['name']: e for e in asgi('GET', '/api/meta')['json']['entities']}
+ok('L4 界面：“过账”按钮还要看执行状态、“调出”还要看在途进度（过账 / 调出后不再显示）',
+   meta['wm_misc_in']['lifecycle']['actions']['post'].get('also') == {'exec_status': [None, 'todo']}
+   and meta['wm_transfer']['lifecycle']['actions']['out'].get('also') == {'transit': [None, 'wait_out']},
+   (meta['wm_misc_in']['lifecycle']['actions']['post'], meta['wm_transfer']['lifecycle']['actions']['out']))
+
+# ═════════════════════════ M 幂等键 ═════════════════════════
+# 部分数量的写操作（上架确认、扫码清点、调入、按 BOM 领料、手工出入库记录…）状态挡不住重复：网络重试 / 重复提交会再记一遍。
+# 带同一个 Idempotency-Key 的请求只执行一次，第二次原样返回第一次的结果；同键不同内容 409；不带键的照旧执行。
+section('M 幂等键（Idempotency-Key）：网络重试 / 重复提交只记一次账')
+import threading  # noqa: E402
+
+import sqlalchemy as sa  # noqa: E402
+
+try:
+    from smartmom import idem as IDEM  # noqa: E402
+    from smartmom.schema import idem_t as IDEM_T  # noqa: E402
+except ImportError:          # 修复前没有幂等键
+    IDEM = IDEM_T = None
+
+
+def post_k(path, body, key=None):
+    return asgi('POST', path, body, {'Idempotency-Key': key} if key else None)
+
+
+meta_i = asgi('GET', '/api/meta')['json'].get('idem') or {}
+ok('M1 /api/meta 给出要带键的写操作清单（实体动作 / 新建即过账 / 专用接口）', meta_i.get('header') == 'Idempotency-Key' and 'wm_putaway.confirm' in meta_i.get('actions', [])
+   and 'stock_txn' in meta_i.get('creates', []) and 'POST /api/production/issue_bom' in meta_i.get('routes', []), meta_i and {k: len(v) for k, v in meta_i.items() if isinstance(v, list)})
+MM = tx(lambda c: db.insert(c, 'material', {'code': 'T-MM', 'name': 'T-MM', 'unit': '件', 'mtype': 'raw', 'price': 1}))
+mpa = rows('wm_putaway', TABLES['wm_putaway'].c.src_code == get('wm_misc_in', misc_in([{'material': MM, 'qty': 10}]))['code'])[0]
+PA = f"/api/e/wm_putaway/{mpa['id']}/do/confirm"
+r1, r2 = post_k(PA, {'loc': 'T-S1', 'reason': 'T', 'qty': 4}, 'm-pa-1'), post_k(PA, {'loc': 'T-S1', 'reason': 'T', 'qty': 4}, 'm-pa-1')
+ok('M2 部分上架 4 / 10，同一个键提交两次：只上架一次，第二次原样返回第一次的结果（响应头 Idempotent-Replayed）',
+   r1['status'] == r2['status'] == 200 and r2['json'] == r1['json'] and r2.get('headers', {}).get('idempotent-replayed') == 'true'
+   and get('wm_putaway', mpa['id'])['qty_done'] == 4 and qty_at(MM, WH, LOC['T-S1']) == 4,
+   (r1['status'], r2['status'], r2.get('headers', {}).get('idempotent-replayed'), get('wm_putaway', mpa['id'])['qty_done'], qty_at(MM, WH, LOC['T-S1'])))
+r3 = post_k(PA, {'loc': 'T-S1', 'reason': 'T', 'qty': 5}, 'm-pa-1')
+ok('M3 同一个键、内容不同（数量 5）→ 409，不执行', r3['status'] == 409 and get('wm_putaway', mpa['id'])['qty_done'] == 4, (r3['status'], r3['json']))
+r4 = post_k(PA, {'loc': 'T-S1', 'reason': 'T', 'qty': 100}, 'm-pa-2')
+r5 = post_k(PA, {'loc': 'T-S1', 'reason': 'T', 'qty': 1}, 'm-pa-2')
+ok('M4 第一次失败（数量超了 400）不留登记：同一个键改对了再提交能执行', r4['status'] == 400 and r5['status'] == 200 and get('wm_putaway', mpa['id'])['qty_done'] == 5,
+   (r4['status'], r5['status'], get('wm_putaway', mpa['id'])['qty_done']))
+post_k(PA, {'loc': 'T-S1', 'reason': 'T', 'qty': 1})
+post_k(PA, {'loc': 'T-S1', 'reason': 'T', 'qty': 1})
+ok('M5 不带键照旧执行（两次就记两次：这就是要靠键挡的重复）', get('wm_putaway', mpa['id'])['qty_done'] == 7, get('wm_putaway', mpa['id'])['qty_done'])
+mrt = new('wm_rcv_task', {'material': MM, 'warehouse': WH, 'qty_notice': 10})
+RS = f'/api/e/wm_rcv_task/{mrt}/do/scan'
+post_k(RS, {'qty': 3}, 'm-scan-1')
+post_k(RS, {'qty': 3}, 'm-scan-1')
+ok('M6 收货扫码清点（数量累加）：同一个键两次只记 3', get('wm_rcv_task', mrt)['qty_scan'] == 3, get('wm_rcv_task', mrt)['qty_scan'])
+mtf = new('wm_transfer', {'doc_date': TODAY.isoformat(), 'from_wh': WH2, 'to_wh': LWH3, 'doc_type': 'two'})
+mtl = new('wm_transfer_line', {'doc': mtf, 'seq': 10, 'material': LM, 'qty': 4})
+act('wm_transfer', mtf, 'submit')
+act('wm_transfer', mtf, 'out')
+TI = f'/api/e/wm_transfer/{mtf}/do/in'
+post_k(TI, {'lines': {str(mtl): 1}}, 'm-tin-1')
+post_k(TI, {'lines': {str(mtl): 1}}, 'm-tin-1')
+ok('M7 两步调拨部分调入 1 / 4：同一个键两次只调入 1', get('wm_transfer_line', mtl)['qty_in'] == 1 and qty_at(LM, LWH3) == 4,
+   (get('wm_transfer_line', mtl)['qty_in'], qty_at(LM, LWH3)))
+
+
+def setup_m(c):
+    comp = db.insert(c, 'material', {'code': 'T-MC', 'name': 'T-MC', 'unit': '件', 'mtype': 'raw', 'price': 1})
+    prod = db.insert(c, 'material', {'code': 'T-MP', 'name': 'T-MP', 'unit': '件', 'mtype': 'fg', 'price': 9})
+    db.insert(c, 'bom', {'product': prod, 'component': comp, 'qty': 2})
+    w = db.insert(c, 'work_order', {'code': 'T-MWO', 'product': prod, 'qty': 10, 'status': 'released', 'priority': 5, 'due': K.now() + timedelta(days=2)}, raw=True)
+    S.post(c, 'in', comp, 50, WH2, ref='T-M', rd='misc_in')
+    return comp, w
+
+
+MC, MWO = tx(setup_m)
+n_mi = len(rows('material_issue', work_order=MWO))
+b1 = post_k('/api/production/issue_bom', {'work_order': MWO, 'qty': 3, 'warehouse': WH2}, 'm-bom-1')
+b2 = post_k('/api/production/issue_bom', {'work_order': MWO, 'qty': 3, 'warehouse': WH2}, 'm-bom-1')
+ok('M8 专用接口：按 BOM 领料 3 套（6 件），同一个键两次只领一次', b1['status'] == b2['status'] == 200 and qty_at(MC, WH2) == 44 and len(rows('material_issue', work_order=MWO)) == n_mi + 1,
+   (b1['status'], b2['status'], qty_at(MC, WH2)))
+t1 = post_k('/api/e/stock_txn', {'ttype': 'in', 'material': MC, 'qty': 5, 'warehouse': WH2, 'ref_doc': 'T-M-TXN'}, 'm-txn-1')
+t2 = post_k('/api/e/stock_txn', {'ttype': 'in', 'material': MC, 'qty': 5, 'warehouse': WH2, 'ref_doc': 'T-M-TXN'}, 'm-txn-1')
+ok('M9 手工出入库记录（新建即过账）：同一个键两次只记一笔', t1['status'] == t2['status'] == 200 and t1['json'] == t2['json'] and len(rows('stock_txn', ref_doc='T-M-TXN')) == 1
+   and qty_at(MC, WH2) == 49, (t1['status'], t2['status'], len(rows('stock_txn', ref_doc='T-M-TXN')), qty_at(MC, WH2)))
+got = []
+ths = [threading.Thread(target=lambda: got.append(post_k(PA, {'loc': 'T-S2', 'reason': 'T', 'qty': 2}, 'm-pa-par'))) for _ in range(2)]
+for th in ths:
+    th.start()
+for th in ths:
+    th.join()
+ok('M10 同一个键两个请求同时到：只执行一次，两边拿到同样的结果', len(got) == 2 and all(g['status'] == 200 for g in got) and got[0]['json'] == got[1]['json']
+   and get('wm_putaway', mpa['id'])['qty_done'] == 9, ([g['status'] for g in got], get('wm_putaway', mpa['id'])['qty_done']))
+with db.engine.connect() as c:
+    n_idem = c.execute(sa.select(sa.func.count()).select_from(IDEM_T)).scalar() if IDEM_T is not None else 0
+ok('M11 登记过期清理（保留 7 天）', IDEM and n_idem > 0 and IDEM.purge(-1) == n_idem, n_idem)
 
 n_ok = sum(1 for _, x in results if x)
 print(f'\n{n_ok}/{len(results)} passed')

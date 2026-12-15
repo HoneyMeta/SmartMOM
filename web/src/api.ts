@@ -6,11 +6,37 @@ export const session = reactive<{ token: string; user: any; meta: any; now: stri
   token: localStorage.getItem('mes_token') || '', user: null, meta: null, now: '',
 });
 
+/** Idempotency-Key (IETF draft) for warehouse writes with quantities: the server lists them in /api/meta (idem, smartmom/idem.py).
+ *  One key per submission; it is sent again on every retry, so the server books the request once and returns the first result. */
+function idemKey(method: string, path: string): string | null {
+  const m = session.meta?.idem;
+  if (!m || method !== 'POST') return null;
+  const p = path.split('?')[0];
+  const a = p.match(/^\/api\/e\/([^/]+)\/\d+\/do\/([^/]+)$/), e = p.match(/^\/api\/e\/([^/]+)$/);
+  const hit = a ? (m.actions || []).includes(`${a[1]}.${a[2]}`) : e ? (m.creates || []).includes(e[1])
+    : (m.routes || []).some((r: string) => { const [rm, rp] = r.split(' '); return rm === method && new RegExp('^' + rp.replace(/[.]/g, '\\.').replace(/\*/g, '[^/]+') + '$').test(p); });
+  if (!hit) return null;
+  const c: any = (globalThis as any).crypto;
+  return 'ik-' + (c?.randomUUID ? c.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+}
+
 export async function call(method: string, path: string, body?: any, quiet = false) {
-  const r = await fetch(path, {
-    method, headers: { 'Content-Type': 'application/json', 'X-Lang': lang, ...(session.token ? { Authorization: 'Bearer ' + session.token } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const key = idemKey(method, path);
+  let r: Response | undefined;
+  for (let i = 0; ; i++) {
+    try {
+      r = await fetch(path, {
+        method, headers: { 'Content-Type': 'application/json', 'X-Lang': lang, ...(session.token ? { Authorization: 'Bearer ' + session.token } : {}), ...(key ? { 'Idempotency-Key': key } : {}) },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      // a gateway error may hide a request that reached the server: with a key it is safe to send again
+      if (!key || i >= 2 || ![502, 503, 504].includes(r.status)) break;
+    } catch (err) {
+      if (!key || i >= 2) throw err;          // network failure: retry with the same key (only requests the server deduplicates)
+    }
+    await new Promise((ok) => setTimeout(ok, 600 * (i + 1)));
+  }
+  if (!r) throw new Error($t('bizkit.networkUnavailable'));
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && !path.endsWith('/login')) {
     session.token = ''; localStorage.removeItem('mes_token');

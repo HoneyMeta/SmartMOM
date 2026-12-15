@@ -18301,5 +18301,9 @@
 "扫码动作不能用系统资料：{e}": "Hành động quét mã không được dùng dữ liệu hệ thống: {e}",
 "；这项变更需要重新提交 PPAP": "; thay đổi này yêu cầu nộp lại PPAP",
 "模板里只能写变量名，不能取属性或下标": "Mẫu chỉ được chứa tên biến, không được truy cập thuộc tính hay chỉ số",
-"已开通账号 {u}（角色 {r}），初始密码 {p}（只显示这一次，请转告本人尽快修改）": "Đã mở tài khoản {u} (vai trò {r}). Mật khẩu ban đầu: {p} (chỉ hiển thị một lần; hãy nhắc người dùng đổi sớm)"
+"已开通账号 {u}（角色 {r}），初始密码 {p}（只显示这一次，请转告本人尽快修改）": "Đã mở tài khoản {u} (vai trò {r}). Mật khẩu ban đầu: {p} (chỉ hiển thị một lần; hãy nhắc người dùng đổi sớm)",
+"单据已过账，不能重复过账": "Chứng từ đã ghi sổ, không thể ghi sổ lại",
+"调拨单已调出，不能重复调出": "Phiếu điều chuyển đã xuất đi, không thể xuất lại",
+"{h} 太长（最多 120 个字符）": "{h} quá dài (tối đa 120 ký tự)",
+"这个 {h} 已经用于另一个内容不同的请求，重新提交请换一个新的键": "{h} này đã được dùng cho một yêu cầu có nội dung khác; hãy dùng khóa mới cho lần gửi mới"
 }
