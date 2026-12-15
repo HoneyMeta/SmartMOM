@@ -169,7 +169,7 @@ import { newKey, submitReport } from '../components/biz/bizkit';
 const router = useRouter(), route = useRoute();
 const MAIN = [{ k: 'scan', l: $t('mobile.scanToReport'), i: 'Aim' }, { k: 'task', l: $t('mobile.myTasks'), i: 'List' }, { k: 'query', l: $t('common.search'), i: 'Search' }, { k: 'notice', l: $t('common.notifications'), i: 'Bell' }];
 const MORE = [{ k: 'daily', l: $t('mobile.myDailyReport'), i: 'Notebook' }, { k: 'repair', l: $t('common.requestRepair'), i: 'SetUp' }, { k: 'spot', l: $t('mobile.checks'), i: 'Checked' }, { k: 'fai', l: $t('common.firstArticle'), i: 'Stamp' },
-  ...(can('pack.station') ? [{ k: 'pack', l: $t('mobile.scanToPack'), i: 'Box' }] : [])];
+  ...(can('pack.station') ? [{ k: 'pack', l: $t('mobile.scanToPack'), i: 'Box' }] : []), ...(can('production.ps.run') ? [{ k: 'ps', l: $t('pstation.launcher'), i: 'Aim' }] : [])];
 const OS: Record<string, string> = { waiting: $t('common.waitingToStart'), ready: $t('common.readyToStart'), running: $t('common.inProgress'), done: $t('common.done') };
 const PST: Record<string, string> = { wip: $t('common.wip'), good: $t('mobile.passedInspection'), fg: $t('mobile.fgStored'), shipped: $t('common.shipped'), scrap: $t('common.scrapped'), raw_store: $t('common.rawCastingStore'), rework: $t('common.inRework'), hold: $t('common.held') };
 const KIND: Record<string, string> = { part: $t('common.part'), work_order: $t('common.workOrder'), equipment: $t('common.equipment') };
@@ -183,7 +183,10 @@ const defects = ref<any[]>([]), home = ref<any>({});
 const rep = reactive<any>({ equipment: null, fault: '', level: 'normal' });
 const fi = reactive<any>({ open: false, id: 0, items: [], busy: false });
 
-function setTab(k: string) { tab.value = k; router.replace({ query: { tab: k } }); loadTab(); }
+function setTab(k: string) {
+  if (k === 'ps') { router.push('/m/ps'); return; }          // scan stations (process engine) open full screen
+  tab.value = k; router.replace({ query: { tab: k } }); loadTab();
+}
 async function loadTab() {
   if (tab.value === 'task') tasks.value = (await get('/api/production/my_tasks')).map((o: any) => ({ ...o, _n: 1 }));
   if (tab.value === 'notice') notices.value = (await get('/api/notices')).items;

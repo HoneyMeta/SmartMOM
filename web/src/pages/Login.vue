@@ -32,6 +32,11 @@
         <el-form-item :label="$t('login.password')"><el-input v-model="p" type="password" size="large" show-password autocomplete="current-password" @keyup.enter="go" /></el-form-item>
         <el-button type="primary" size="large" class="go" :loading="busy" @click="go">{{ $t('adminAudit.signIn') }}</el-button>
       </el-form>
+      <div v-if="ssoList.length" class="sso" data-test="sso">
+        <div class="or"><span>{{ $t('login.orSso') }}</span></div>
+        <el-button v-for="s in ssoList" :key="s.code" size="large" class="go" :data-test="'sso-' + s.code" @click="sso(s)">{{ s.name }}</el-button>
+      </div>
+      <el-alert v-if="ssoErr" type="error" :closable="false" show-icon :title="ssoErr" class="ssoerr" />
       <div v-if="setup.demo !== false" class="demo">{{ $t('login.demoAccountsAdminAdministratorManage') }}</div>
       </template>
     </div>
@@ -55,6 +60,22 @@ onMounted(() => { call('GET', '/api/setup/admin', undefined, true).then((r: any)
   setup.value = r || {};
   if (setup.value.demo === false && u.value === 'admin') u.value = '';   // no demo accounts here (production): don't pre-fill admin
 }).catch(() => {}); });
+// Single sign-on: identity providers on the login page; the callback comes back as /login#sso_token=…&redirect=…
+// (after '#': never sent to the server or written to proxy logs). Read it once and wipe it from the address bar and history right away.
+const ssoList = ref<any[]>([]), ssoErr = ref(String(route.query.sso_error || ''));
+const ssoBack = new URLSearchParams(location.hash.slice(1));
+if (ssoBack.get('sso_token')) history.replaceState(history.state, '', location.pathname + location.search);
+onMounted(async () => {
+  call('GET', '/api/sso/providers', undefined, true).then((r: any) => { ssoList.value = r?.items || []; }).catch(() => {});
+  const t = ssoBack.get('sso_token');
+  if (t) {
+    session.token = t; localStorage.setItem('mes_token', t);
+    await loadSession();
+    const to = ssoBack.get('redirect') || '/';
+    router.replace(to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\') ? to : '/');
+  }
+});
+function sso(s: any) { location.href = `/api/sso/${encodeURIComponent(s.code)}/login?redirect=${encodeURIComponent((route.query.next as string) || '/')}`; }
 async function createAdmin() {
   const f = sa.value;
   if (!f.username || f.password.length < 8) { ElMessage.error($t('login.passwordMin8')); return; }
@@ -85,6 +106,9 @@ async function go() {
 .brand b { display: block; font-size: 20px; letter-spacing: .06em; } .brand small { color: var(--hm-text-3); letter-spacing: .2em; font-size: 11.5px; }
 h1 { font-size: clamp(26px, 3vw, 38px); line-height: 1.35; margin: 40px 0 22px; font-weight: 700; color: var(--hm-text); letter-spacing: .01em; }
 .ai { background: var(--hm-ai-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sso { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; } .sso .go { margin-left: 0; }
+.or { display: flex; align-items: center; gap: 8px; color: var(--hm-text-3); font-size: 12px; } .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--hm-border); }
+.ssoerr { margin-top: 10px; }
 .pts { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; color: var(--hm-text-2); font-size: 14px; }
 .pts li { display: flex; align-items: center; gap: 10px; } .pts i { width: 8px; height: 8px; border-radius: 2px; background: var(--hm-ai-grad); transform: rotate(45deg); flex: none; }
 .foot { margin-top: 20px; font-size: 12px; color: var(--hm-text-3); }

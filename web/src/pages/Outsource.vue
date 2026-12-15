@@ -41,7 +41,7 @@
         <el-table-column prop="material__label" :label="$t('common.material')" min-width="130" />
         <el-table-column prop="process__label" :label="$t('common.operation')" width="100" />
         <el-table-column prop="work_order__label" :label="$t('common.workOrder')" width="120" />
-        <el-table-column :label="$t('outsource.qtySentReturned')" width="130" align="right"><template #default="{ row }"><span class="hm-num">{{ fmtNum(row.qty, 0) }} · {{ fmtNum(row.qty_sent, 0) }}/{{ fmtNum(row.qty_back, 0) }}</span></template></el-table-column>
+        <el-table-column :label="$t('outsource.qtySentReturned')" width="130" align="right"><template #default="{ row }"><span class="hm-num">{{ fmtNum(row.qty, 0) }} · {{ fmtNum(row.qty_sent_eq ?? row.qty_sent, 0) }}/{{ fmtNum(row.qty_back, 0) }}</span></template></el-table-column>
         <el-table-column :label="$t('outsource.dueBack')" width="150"><template #default="{ row }"><span class="hm-num" :class="row.overdue ? 'bad' : ''">{{ fmtTime(row.due) || '—' }}</span><span v-if="row.overdue" class="bad small">{{ $t('outsource.overdue') }}</span></template></el-table-column>
         <el-table-column :label="$t('common.status')" width="100"><template #default="{ row }"><HmTag :tone="TONE[row.status] || 'neutral'">{{ ST[row.status] || row.status }}</HmTag></template></el-table-column>
       </el-table>
@@ -58,7 +58,7 @@
           <el-descriptions-item :label="$t('common.operation')">{{ dr.o.process__label || '—' }}</el-descriptions-item>
           <el-descriptions-item :label="$t('common.workOrder')">{{ dr.o.work_order__label || '—' }}</el-descriptions-item>
           <el-descriptions-item :label="$t('outsource.outsourcedQty')"><span class="hm-num">{{ fmtNum(dr.o.qty, 0) }}</span></el-descriptions-item>
-          <el-descriptions-item :label="$t('outsource.sentReturned')"><span class="hm-num">{{ fmtNum(dr.o.qty_sent, 0) }} / {{ fmtNum(dr.o.qty_back, 0) }}</span></el-descriptions-item>
+          <el-descriptions-item :label="$t('outsource.sentReturned')"><span class="hm-num">{{ fmtNum(sentEq, 0) }} / {{ fmtNum(dr.o.qty_back, 0) }}</span></el-descriptions-item>
           <el-descriptions-item :label="$t('outsource.goodScrapLost')"><span class="hm-num">{{ fmtNum(dr.o.qty_ok, 0) }} / {{ fmtNum(dr.o.qty_scrap, 0) }} / {{ fmtNum(dr.o.qty_lost, 0) }}</span></el-descriptions-item>
           <el-descriptions-item :label="$t('outsource.unitProcessingPrice')"><span class="hm-num">{{ dr.o.unit_price ?? '—' }}</span> {{ $t('common.cny') }}</el-descriptions-item>
           <el-descriptions-item :label="$t('outsource.allowedLoss')"><span class="hm-num">{{ dr.o.loss_pct ?? 0 }}</span>%</el-descriptions-item>
@@ -159,6 +159,8 @@ async function load() { data.value = await get('/api/outsource/summary'); loaded
 // ---------- Detail ----------
 const dr = reactive<any>({ open: false, o: null, lines: [] });
 const outQty = computed(() => (dr.o?.qty_sent || 0) - (dr.o?.qty_back || 0));
+// Sent to the supplier in pieces: for orders that send material (outsourcing with material issue) the issued material counted in pieces (/api/outsource/summary)
+const sentEq = computed(() => data.value.orders.find((o: any) => o.id === dr.o?.id)?.qty_sent_eq ?? dr.o?.qty_sent);
 const canSend = computed(() => !!dr.o && ['draft', 'sent', 'partial'].includes(dr.o.status) && (dr.o.qty_sent || 0) < dr.o.qty);
 const canRecv = computed(() => !!dr.o && ['sent', 'partial'].includes(dr.o.status) && outQty.value > 0);
 async function openOrder(id: number) {

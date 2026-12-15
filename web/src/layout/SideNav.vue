@@ -19,29 +19,45 @@
 
       <!-- Expanded -->
       <template v-else-if="!collapsed">
-        <section v-for="g in nav" :key="g.key" class="grp-sec" :class="{ open: openSet.has(g.key), cur: g.key === curGroup }">
+        <div v-if="sysMode && curSys" class="sys-h" data-test="nav-system">
+          <button class="sys-b" :title="$t('navSys.switchSystem')" data-test="nav-system-switch" @click.stop="navState.switcher = true">
+            <el-icon class="sys-i"><component :is="curSys.icon" /></el-icon><span class="sys-l">{{ curSys.label }}</span><el-icon class="sys-c"><Switch /></el-icon>
+          </button>
+          <a v-for="it in pinned" :key="it.path" class="item pin" :href="it.path" :class="{ active: isActive(it.path) }" @click.prevent="go(it)"><el-icon><House /></el-icon><span class="lbl">{{ it.label }}</span></a>
+        </div>
+        <section v-for="g in nav" :key="g.key" class="grp-sec" :class="{ open: openSet.has(g.key), cur: g.key === curGroup }" :data-grp="g.key">
           <button class="gh" :aria-expanded="openSet.has(g.key)" @click="toggle(g.key)">
             <el-icon class="gi"><component :is="g.icon" /></el-icon><span class="gl">{{ g.label }}</span>
             <el-icon class="chev"><ArrowRight /></el-icon>
           </button>
           <div v-show="openSet.has(g.key)" class="items">
-            <a v-for="it in g.items" :key="it.path" class="item" :href="it.path" :class="{ active: isActive(it.path), off: off(it) }" :title="off(it) ? offTitle(it) : ''" @click.prevent="go(it)">
-              <span class="lbl">{{ it.label }}</span><el-icon v-if="off(it)" class="lock"><Lock /></el-icon>
-            </a>
+            <template v-for="(it, i) in g.items" :key="it.path">
+              <div v-if="it.section && it.section !== g.items[i - 1]?.section" class="sec">{{ it.section }}</div>
+              <a class="item" :href="it.path" :data-path="it.path" :class="{ active: isActive(it.path), off: off(it), dyn: it.dyn }" :title="off(it) ? offTitle(it) : ''" @click.prevent="go(it)">
+                <span class="lbl">{{ it.label }}</span><el-icon v-if="off(it)" class="lock"><Lock /></el-icon>
+              </a>
+            </template>
           </div>
         </section>
       </template>
 
       <!-- Collapsed: icon rail + hover flyout -->
       <template v-else>
+        <template v-if="sysMode">
+          <button class="rail" :aria-label="$t('navSys.switchSystem')" :title="curSys?.label" @click="navState.switcher = true"><el-icon><component :is="curSys?.icon || 'Grid'" /></el-icon></button>
+          <button v-for="it in pinned" :key="it.path" class="rail" :class="{ cur: isActive(it.path) }" :aria-label="it.label" :title="it.label" @click="go(it)"><el-icon><House /></el-icon></button>
+        </template>
         <el-popover v-for="g in nav" :key="g.key" placement="right-start" :width="210" trigger="hover" :show-after="80" :hide-after="120" popper-class="hm-nav-pop" :offset="6">
           <template #reference>
             <button class="rail" :class="{ cur: g.key === curGroup }" :aria-label="g.label" @click="go(g.items[0])"><el-icon><component :is="g.icon" /></el-icon></button>
           </template>
           <div class="pop-h">{{ g.label }}</div>
-          <a v-for="it in g.items" :key="it.path" class="item" :href="it.path" :class="{ active: isActive(it.path), off: off(it) }" @click.prevent="go(it)">
-            <span class="lbl">{{ it.label }}</span><el-icon v-if="off(it)" class="lock"><Lock /></el-icon>
-          </a>
+          <template v-for="(it, i) in g.items" :key="it.path">
+            <div v-if="it.section && it.section !== g.items[i - 1]?.section" class="pop-sec">{{ it.section }}</div>
+            <a class="item" :href="it.path" :class="{ active: isActive(it.path), off: off(it) }" @click.prevent="go(it)">
+              <span class="lbl">{{ it.label }}</span><el-icon v-if="off(it)" class="lock"><Lock /></el-icon>
+            </a>
+          </template>
         </el-popover>
       </template>
     </el-scrollbar>
@@ -57,21 +73,31 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { aiOffText, aiOn } from '../ai';
 import { session } from '../api';
-import { ALL_NAV, findNav, navAllowed, visibleNav, type NavItem } from './nav';
+import { implState } from '../impl/state';
+import { sys } from '../sysadmin';
+import { allNav, bySystem, curSystem, findNav, navState, pinnedNav, setCurSystem, systemForRoute, visibleNav, visibleSystems, type NavItem } from './nav';
 
 const props = defineProps<{ collapsed: boolean }>();
-const nav = computed(() => (session.user, visibleNav()));       // Menu filtered by permissions
+// Menu filtered by permissions. System scheme: the current system's groups only, with the system name and the pinned home page on top
+const deps = () => [session.user, session.meta, navState.scheme, navState.cur, implState.modules, implState.packs, implState.content, sys.disabledNav];
+const nav = computed(() => (deps(), visibleNav()));
+const sysMode = computed(() => bySystem());
+const curSys = computed(() => (deps(), visibleSystems().find((s) => s.key === curSystem())));
+const pinned = computed(() => (deps(), sysMode.value ? pinnedNav() : []));
 const emit = defineEmits<{ toggle: []; navigate: [] }>();
 const route = useRoute(), router = useRouter();
 const q = ref(''), inp = ref<HTMLInputElement>();
 const K = 'hm_nav_open';
 const openSet = reactive(new Set<string>((() => { try { return JSON.parse(localStorage.getItem(K) || '["home","prod","quality","equip"]'); } catch { return ['home']; } })()));
-const curGroup = computed(() => findNav(route.path)?.groupKey || (route.path.startsWith('/agents') ? 'ai' : ''));
+const curGroup = computed(() => (deps(), findNav(bySystem() ? route.fullPath : route.path)?.groupKey || (route.path.startsWith('/agents') ? (bySystem() ? 'ai_auto' : 'ai') : '')));
 watch(curGroup, (g) => { if (g && !openSet.has(g)) { openSet.add(g); save(); } }, { immediate: true });
+// System scheme: a page of another system (Ctrl+K, a link) switches the menu to that system; a newly shown system opens its first group
+watch(() => [route.fullPath, navState.scheme], () => { if (bySystem()) { const s = systemForRoute(route.fullPath); if (s) setCurSystem(s); } }, { immediate: true });
+watch(() => (deps(), sysMode.value ? curSystem() : ''), (k) => { const gs = nav.value; if (k && gs.length && !gs.some((g) => openSet.has(g.key))) { openSet.add(gs[0].key); save(); } }, { immediate: true });
 function save() { try { localStorage.setItem(K, JSON.stringify([...openSet])); } catch { /* */ } }
 function toggle(k: string) { openSet.has(k) ? openSet.delete(k) : openSet.add(k); save(); }
 
-const isActive = (p: string) => route.path === p || (p === '/agents' && route.path.startsWith('/agents/'));
+const isActive = (p: string) => (p.includes('?') ? route.fullPath === p : route.path === p) || (p === '/agents' && route.path.startsWith('/agents/'));
 const off = (it: NavItem) => !!it.feature && !aiOn(it.feature);
 const offTitle = (it: NavItem) => aiOffText(it.feature);
 function go(it: NavItem) { q.value = ''; router.push(it.path); emit('navigate'); }
@@ -80,7 +106,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
 const hits = computed(() => {
   const k = norm(q.value);
   if (!k) return [];
-  return ALL_NAV.filter(navAllowed).map((it) => {
+  return (deps(), allNav()).map((it) => {
     const l = norm(it.label), kw = norm(it.kw || '') + norm(it.path) + norm(it.group);
     const score = l.startsWith(k) ? 3 : l.includes(k) ? 2 : kw.includes(k) ? 1 : 0;
     return { it, score };
@@ -138,6 +164,14 @@ kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(-
 .item.active::before { content: ''; position: absolute; left: -2px; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--hm-primary); }
 .item.off { color: var(--hm-text-3); } .item .lbl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lock { font-size: 12px; color: var(--hm-text-3); }
+.item.dyn .lbl { color: var(--hm-text-2); }
+.sys-h { margin: 2px 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--hm-border); }
+.sys-b { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; border-radius: var(--hm-r-md); padding: 8px; cursor: pointer;
+  font: inherit; font-size: var(--hm-fs-sm); font-weight: 700; color: var(--hm-text); text-align: left; }
+.sys-b:hover { background: var(--hm-surface-3); }
+.sys-i { color: var(--hm-text-2); font-size: 16px; } .sys-l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sys-c { color: var(--hm-text-3); font-size: 13px; }
+.item.pin { margin-top: 4px; padding-left: 8px; gap: 8px; }
+.sec { font-size: var(--hm-fs-2xs); color: var(--hm-text-3); padding: 6px 8px 2px 14px; letter-spacing: .04em; }
 .results .item { padding-left: 10px; flex-wrap: wrap; row-gap: 0; }
 .results .item .lbl { flex: 1 1 auto; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .results .grp { margin-left: auto; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--hm-fs-2xs); color: var(--hm-text-3); }
@@ -157,6 +191,7 @@ kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(-
 <style>
 .hm-nav-pop.el-popper { padding: 6px !important; border-radius: 10px !important; }
 .hm-nav-pop .pop-h { font-size: 11px; color: var(--hm-text-3); padding: 4px 8px 6px; letter-spacing: .06em; }
+.hm-nav-pop .pop-sec { font-size: 10px; color: var(--hm-text-3); padding: 6px 8px 2px; }
 .hm-nav-pop .item { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 5px; color: var(--hm-text-2); font-size: 13px; text-decoration: none; cursor: pointer; }
 .hm-nav-pop .item:hover { background: var(--hm-surface-3); color: var(--hm-text); }
 .hm-nav-pop .item.active { background: var(--hm-primary-soft); color: var(--hm-primary-press); font-weight: 600; }

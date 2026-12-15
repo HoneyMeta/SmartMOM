@@ -18,9 +18,13 @@ from . import core
 from .core import as_date, today, who
 
 router = APIRouter()
+CAPACITY_HOOKS: list = []     # fn(conn, 周一日期, 天数=7) -> 这一周每台设备的可用工时 | None：工厂日历（smartmom/mdm/calendar.py）；都 None 时按 班次工时 × 7
 P_RUN = perms.declare('mrp.run', '运行 MRP', '计划 MRP')
 P_RELEASE = perms.declare('mrp.release', '下达 MRP 建议（生成工单 / 请购 / 采购订单）', '计划 MRP')
 DEF_LEAD = {'make': 2, 'buy': 7}
+RUN_HOOKS: list = []       # fn(c, ctx)：净算前调用，可以增改供需（计划管理：主计划产出、确认锁定的计划订单、预测消耗规则）；ctx = demands / supplies / boms / onhand / now / end / mats
+SAVE_HOOKS: list = []      # fn(c, run_id, sugg, ids, last)：运算结果保存之后（同一事务；计划管理：供需明细、平衡表、例外消息）
+LAST: dict = {}            # 最近一次 run() 的供需和参数（给 SAVE_HOOKS 用）
 
 
 def make_or_buy(c, material) -> str:
@@ -162,8 +166,13 @@ def run(c, user=None, horizon=90, forecast=True, safety=True):
     rl, rt = TABLES['receipt_line'], TABLES['purchase_receipt']
     for r in c.execute(sa.select(rl.c.material, rl.c.qty, rt.c.code).join(rt, rt.c.id == rl.c.purchase_receipt).where(rl.c.status == 'inspecting')):
         supplies[r.material].append({'date': now, 'qty': r.qty or 0, 'kind': 'iqc', 'ref': r.code, 'label': _tr('收货 {code} 来料检验中', code=r.code), 'doc': None})
-    st = TABLES['stock']
-    onhand = {r[0]: max(0.0, float(r[1] or 0)) for r in c.execute(sa.select(st.c.material, sa.func.sum(st.c.qty)).group_by(st.c.material))}
+    # 现存只算合格可用（统一算法 wm/usable.py）：待检 / 不良 / 冻结不算，已预留扣掉；销售订单本身是上面的需求，给有效订单留的库存不再扣
+    from ..wm.usable import note as stock_note, usable
+    stock = usable(c, so_demand=True)
+    onhand = {m: x['avail'] for m, x in stock.items()}
+    ctx = {'demands': demands, 'supplies': supplies, 'boms': boms, 'onhand': onhand, 'now': now, 'end': end, 'mats': mats, 'forecast': forecast, 'safety': safety}
+    for h in RUN_HOOKS:
+        h(c, ctx)
     # 逐层净算
     sugg = []
     params = {}
@@ -219,6 +228,8 @@ def run(c, user=None, horizon=90, forecast=True, safety=True):
                 avail = onhand.get(m, 0.0)
                 why = _tr('；').join(parts) + (_tr(' 等 {len} 项', len=len(po_['peg'])) if len(po_['peg']) > 4 else '')
                 why += _tr('。现有库存 {avail:g}，在途 {sum:g}，都已分配完；', avail=avail, sum=sum(s['qty'] for s in supplies.get(m, [])))
+                if stock_note(stock.get(m)):
+                    why += _tr('{v}，不参与净算；', v=stock_note(stock.get(m)))
                 why += _tr('净需求 {sum:g}', sum=sum(x['qty'] for x in po_['peg'])) + (_tr('，按最小批量 / 批量倍数取 {qty:g}', qty=po_['qty']) if po_['qty'] - sum(x['qty'] for x in po_['peg']) > 1e-6 else '')
                 why += _tr('；提前期 {lead} 天，最晚 {rel} 下达', lead=p['lead'], rel=rel) + (_tr('（已经晚了，请加急）') if rel < now else '')
                 sugg.append({'kind': p['make_buy'], 'material': m, 'level': llc.get(m, 0), 'qty': po_['qty'], 'need_date': po_['date'], 'release_date': rel,
@@ -236,6 +247,8 @@ def run(c, user=None, horizon=90, forecast=True, safety=True):
                              'reason': _tr('{label} 预计 {date} 到，但 {v}{v2} 在 {to} 就要用 {qty:g}{unit}：建议提前到 {to}', label=s['label'], date=s['date'], v=e['for'][0], v2=_tr(' 等') if len(e['for']) > 1 else '', to=e['to'], qty=e['qty'], unit=p['unit']),
                              '_doc': s.get('doc')})
     cap = rough_cut(c, [s for s in sugg if s['kind'] == 'make'])
+    LAST.clear()
+    LAST.update(demands=demands, supplies=supplies, onhand=onhand, params=params, now=now, end=end, llc=llc)
     return sugg, cap
 
 
@@ -254,6 +267,17 @@ def _shift_hours(c) -> float:
             b += timedelta(days=1)
         h += (b - a).total_seconds() / 3600 - (s.get('break_min') or 0) / 60
     return h or 8.0
+
+
+def _week_hours(c, wk, day_h) -> float:
+    for h in CAPACITY_HOOKS:
+        try:
+            v = h(c, as_date(wk))
+        except Exception:      # noqa: BLE001
+            v = None
+        if v is not None:
+            return float(v)
+    return day_h * 7
 
 
 def rough_cut(c, makes):
@@ -292,7 +316,7 @@ def rough_cut(c, makes):
         per_sugg.append(mine)
     rows = []
     for (g, wk), v in sorted(load.items(), key=lambda kv: (str(kv[0][1]), kv[0][0])):
-        capacity = max(1, caps.get(g, 1)) * day_h * 7
+        capacity = max(1, caps.get(g, 1)) * _week_hours(c, wk, day_h)
         tot = v['existing'] + v['planned']
         rows.append({'group': g, 'week': str(wk), 'existing_h': round(v['existing'], 1), 'planned_h': round(v['planned'], 1), 'capacity_h': round(capacity, 1),
                      'load_pct': round(tot / capacity, 3) if capacity else None, 'over': tot > capacity * 1.0 + 1e-6, 'machines': caps.get(g, 0)})
@@ -324,6 +348,8 @@ def save_run(c, sugg, cap, user, horizon, opts):
         if doc:
             row['ref_doc'] = f'{doc[0]}:{doc[1]}'
         ids.append(db.insert(c, 'mrp_suggestion', {**row, 'run': rid, 'status': 'new'}, raw=True))
+    for h in SAVE_HOOKS:
+        h(c, rid, sugg, ids, LAST)
     return rid, ids
 
 

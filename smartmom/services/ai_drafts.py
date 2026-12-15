@@ -278,6 +278,8 @@ def _can_decide(user, op, p):
 
 
 def _assignee(user, op, p):
+    if (ops.OPS.get(op) or {}).get('assignee'):          # 操作指定了审批角色
+        return ops.OPS[op]['assignee']
     ent = _target_entity(op, p)
     for r in user.get('role_list') or []:
         if auth.can_write({**user, 'role_list': [r]}, ent):
@@ -368,6 +370,8 @@ def decide(did, decision, payload, reason, user):
             c.execute(approval_t.update().where(approval_t.c.id == did).values(status='rejected', decided_by=who, decided_at=now, reason=reason or '',
                                                                                result={'receipt': None}))
             ops.audit(c, user['username'], 'ai_draft_reject', f'ai_draft:{did}', {'op': op, 'reason': reason})
+            if (ops.OPS.get(op) or {}).get('on_reject'):          # 操作自己的驳回处理
+                ops.OPS[op]['on_reject'](c, a, reason)
             return draft_out(c, _get(c, did), user)
         edited = payload is not None and payload != a['payload']
         try:
@@ -391,6 +395,11 @@ def decide(did, decision, payload, reason, user):
         ops.audit(c, user['username'], 'ai_draft_approve', f'ai_draft:{did}', {'op': op, 'payload': p, 'edited': edited, 'original': a['payload'] if edited else None,
                                                                                'receipt': rec})
         out_ = draft_out(c, _get(c, did), user)
+    if (ops.OPS.get(op) or {}).get('after_commit'):          # 操作自己的提交后处理
+        try:
+            ops.OPS[op]['after_commit']()
+        except Exception:
+            pass
     if f.get('thread'):
         try:
             from .assistant import _save_msg

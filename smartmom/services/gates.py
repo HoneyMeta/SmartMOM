@@ -400,9 +400,13 @@ def submit_report(c, body, user):
     now = clock.now()
     src = body.get('source') if body.get('source') in SOURCES else ('mobile' if body.get('sn') or body.get('mobile') else 'manual')
     eq = int(body['equipment']) if body.get('equipment') else None
+    try:
+        xt = cf_pack('report', body)          # M3 自定义字段（如模穴号 x_cavity）
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
     rid = db.insert(c, 'report', {'work_order': op['work_order'], 'wo_op': op['id'], 'process': op['process'], 'employee': body.get('employee') or user.get('employee'),
                                   'equipment': eq, 'qty_good': g, 'qty_ng': n, 'defect': body.get('defect') or None, 'start': now, 'end': now, 'source': src,
-                                  'remark': body.get('remark'), 'idem_key': key, 'shift': current_shift_id(c, now)}, raw=True)
+                                  'remark': body.get('remark'), 'idem_key': key, 'shift': current_shift_id(c, now), 'ext': xt}, raw=True)
     opt = TABLES['wo_op']
     c.execute(opt.update().where(opt.c.id == op['id']).values(qty_good=sa.func.coalesce(opt.c.qty_good, 0) + g, qty_ng=sa.func.coalesce(opt.c.qty_ng, 0) + n,
                                                               act_start=sa.func.coalesce(opt.c.act_start, now), status='running', updated_at=now))
@@ -436,8 +440,31 @@ def current_shift_id(c, now):
     return None
 
 
+def cf_pack(entity, body):
+    from ..impl import cf
+    return cf.pack(entity, body)
+
+
 def report_endpoint(body, user):
     require_write(user, 'report', 'create')
+    from .. import crud
+    from ..impl import flows
+    if flows._bypass.get() is None and user is not None:
+        # M3：按角色必填 / 自定义字段必填 / 审批流程（如"单次报废超过 50 件要班长审批"）。挂了流程时先演练一遍闸门（不落库），
+        # 免得批完才发现跳序 / 超报 / 没首检；批完以申请人身份走这里真正报工（下面 register_action 登记的执行函数）。
+        if flows.flows_for('report', 'create'):
+            with _lock:
+                with db.engine.connect() as c:
+                    tx = c.begin()
+                    try:
+                        pre = submit_report(c, dict(body), user)
+                    finally:
+                        tx.rollback()
+            if pre.get('duplicate'):
+                return {'ok': True, **pre}
+        g = crud.guard('report', 'create', {k: v for k, v in body.items() if k not in ('idem_key', 'source', 'station', 'sn', 'mobile')}, user)
+        if g is not None:
+            return {**g, 'pending': True}
     with _lock:
         try:
             with db.engine.begin() as c:
@@ -476,3 +503,15 @@ def report_check(body: dict = Body(...), user=Depends(current_user)):
         blockers.append(_tr('批次 {lot} 已冻结', lot=hold['lot']))
     return {'wo_op': op['id'], 'work_order': wo['code'], 'max': min(x for x in (max_seq, max_plan) if x is not None), 'max_plan': max_plan, 'max_seq': max_seq,
             'fai_required': need, 'fai_ok': ok, 'fai': out([last])[0] if last else None, 'hold': out([hold])[0] if hold else None, 'blockers': blockers}
+
+
+def _report_exec(body, user, rid):
+    """审批流程批完（最后一步通过）：以申请人身份真正报工（闸门照常检查）。"""
+    return report_endpoint(body, user)
+
+
+try:
+    from ..impl import flows as _flows
+    _flows.register_action('report', 'create', '新建', executor=_report_exec)
+except ImportError:
+    pass

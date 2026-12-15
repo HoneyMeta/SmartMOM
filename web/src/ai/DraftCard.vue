@@ -39,7 +39,7 @@
       <div v-if="d.can_decide" class="btns">
         <template v-if="!rejecting">
           <el-button type="primary" size="small" :loading="busy" data-test="draft-approve" @click="approve">{{ editing ? $t('draftCard.approveWithEdits') : $t('draftCard.approveRun') }}</el-button>
-          <el-button v-if="!editing" size="small" data-test="draft-edit-btn" @click="startEdit">{{ $t('draftCard.edit') }}</el-button>
+          <el-button v-if="!editing && d.op !== 'config_apply'" size="small" data-test="draft-edit-btn" @click="startEdit">{{ $t('draftCard.edit') }}</el-button>
           <el-button v-else size="small" @click="editing = false">{{ $t('draftCard.discardEdits') }}</el-button>
           <el-button size="small" type="danger" plain data-test="draft-reject" @click="rejecting = true">{{ $t('common.reject') }}</el-button>
         </template>

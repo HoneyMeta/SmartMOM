@@ -1,4 +1,4 @@
-"""M5 ↔ 内置 ERP（M4，docs/dev/erp.md）的衔接：按表是否存在决定（外部 ERP 模式或 ERP 表还没建时全部跳过，按单号关联）。
+"""M5 ↔ 内置 ERP（M4）的衔接：按表是否存在决定（外部 ERP 模式或 ERP 表还没建时全部跳过，按单号关联）。
 
 - 发货单 delivery_order / delivery_line：装车单按发货单号关联（ship_load.delivery_code / delivery_id），装车时校验数量；
   发运确认时发货单还是草稿 → 代为执行 M4 的"发货过账"（扣库存、记发运记录、订单已发数量都由 M4 做），M5 不再重复出库。

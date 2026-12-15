@@ -34,7 +34,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { AI_OFF, aiContext, aiOffText, aiOn, aiState, askAi, openAiDock } from '../ai';
 import { get, session } from '../api';
-import { ALL_NAV as ALL_NAV0, navAllowed } from './nav';
+import { allNav } from './nav';
 import { searchNav } from './navSearch';
 import { GUIDES, guideForPath, openGuide } from '../tour';
 import { setNavCollapsed, shell } from './shell';
@@ -65,7 +65,7 @@ const hl = (s: string, k: string) => { const i = k ? s.toLowerCase().indexOf(k.t
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
 
 const sections = computed(() => {
-  const ALL_NAV = ALL_NAV0.filter(navAllowed);
+  const ALL_NAV = allNav();          // current menu scheme; the system scheme covers every system
   const k = q.value.trim(), nk = norm(k);
   let idx = 0;
   // Exact substring hits first, then fuzzy / synonym hits ("industry kit" → Industry Templates)

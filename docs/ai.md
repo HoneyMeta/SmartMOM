@@ -64,6 +64,7 @@ The master switch is off on a new installation. Features come in three kinds:
 | `automation` | background | one-sentence automation rules; agents running on events, schedules and webhooks (also needs `agents`) |
 | `daily_auto` | background | the scheduled daily report (Reports → Production daily report) with AI commentary |
 | `skills_schedule` | background | AI conclusions of scheduled skill runs |
+| `bg_jobs` | background | other scheduled jobs: AI notes for predictive maintenance, master-data checks, outsourcing, planning and purchasing analysis |
 | `tool_wear` | no LLM | tool-wear estimation from spindle load (off: tool life by count only) |
 | `charge_opt` | no LLM | least-cost charge optimization for melting |
 | `mcp` | no LLM | MCP endpoint for external AI tools (`/mcp`); off by default |
@@ -161,11 +162,29 @@ is off by default. Calls are audited and rate-limited per key (setting `mcp_rate
 requests are checked against `mcp_allowed_origins`. Client examples (Claude Desktop, Cursor, Dify, curl) are in
 `docs/MCP接入说明.md`.
 
+### Document search (RAG, optional)
+
+**Intelligence → Knowledge Q&A (RAG)** answers questions from uploaded documents and shows the passages it used. The
+search runs in a separate service, `rag/server.py`, on a machine with an NVIDIA GPU. Without it, the assistant and the
+agents search the knowledge base by keyword, and this page shows that the service is not running.
+
+1. Run Milvus 2.5 or later (default address `http://127.0.0.1:19530`).
+2. Install PyTorch with CUDA, then `pip install -r rag/requirements.txt`.
+3. Put the settings in `config/rag.local.json` (git-ignored) or in environment variables `RAG_<NAME>`:
+   `milvus_uri`, `embed_model` and `rerank_model` (Hugging Face name or local folder), `paddle_url` and `paddle_token`,
+   `port`. Answers use the model from `config/llm.local.json`.
+4. Start `python rag/server.py` and set `MOM_RAG_URL` for SmartMOM if the service is not at `http://127.0.0.1:8960`.
+   The service has no sign-in of its own: keep it on the local machine or a closed network.
+
+Markdown and text files are read directly. PDF files and images go through the PaddleOCR-VL service at `paddle_url`,
+which by default is a public cloud service; nothing is sent there until you set `paddle_token`.
+
 ## 4. Data protection
 
 - AI features send prompts to the endpoint you configure. Prompts contain plant data: query results, page context,
   selected records, knowledge-base excerpts. Choose a provider whose terms fit your data, or run a model on your own
   hardware.
+- With the optional document search service, uploaded PDF files and images go to the OCR service you configure.
 - The model never gets database credentials. Queries run in SmartMOM under the user's permissions and data scope.
 - Every model call ends with an instruction to answer in the user's UI language.
 - Model usage can be limited by turning individual features off.

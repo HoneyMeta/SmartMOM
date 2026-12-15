@@ -9,6 +9,12 @@ Rules (comments and docstrings are ignored):
   untranslated  a _tr() message id or a module-level Chinese label without an English entry in smartmom/locale/en.json
   data          demo/seed data (seed*.py, label_builtin.py, migrations/, packs/*.json) without an entry in locale/data-en.json
 Not checked: fixtures/ai_demo (recorded zh demo answers; English falls back with a note), locale/.
+
+Other UI languages (report after the scan):
+  vi            locale/vi.json, data-vi.json, phrases-vi.json against their English counterparts: missing entries fall back to
+                English (warning with the count); an entry whose {placeholders} differ from the English one, or that still
+                contains Chinese where the English does not, is a failure (python tools/translate_locale.py all --check drops them)
+  zh-TW         converted at run time (smartmom/zhtw.py): OpenCC must be installed and locale/zh-TW-terms.json must load
 """
 import ast
 import json
@@ -158,6 +164,45 @@ REASONS = {'hard-coded': 'matches Chinese input/stored values (keywords, regex, 
            'data': 'demo data value without English entry (stays Chinese in the en dataset)'}
 
 
+PH = re.compile(r'\{\{|\}\}|\{[^{}]*\}')
+HAN = re.compile(r'[\u3400-\u4dbf\u4e00-\u9fff]')
+
+
+def other_langs():
+    """vi / zh-TW report: returns the list of failures."""
+    bad = []
+    for src in ('en.json', 'data-en.json', 'phrases-en.json'):
+        en = load(src)
+        try:
+            vi = load(src.replace('en.json', 'vi.json'))
+        except FileNotFoundError:
+            bad.append('missing locale/' + src.replace('en.json', 'vi.json'))
+            continue
+        miss = [k for k in en if k not in vi]
+        for k, v in vi.items():
+            if k not in en:
+                continue
+            if sorted(PH.findall(v)) != sorted(PH.findall(en[k])):
+                bad.append(f'vi placeholder mismatch {k[:60]!r}: {v[:60]!r} / en {en[k][:60]!r}')
+            elif HAN.search(v) and not HAN.search(en[k]):
+                bad.append(f'vi still Chinese {k[:60]!r}: {v[:60]!r}')
+        print(f'vi {src.replace("en.json", "vi.json"):16} {len(en) - len(miss)}/{len(en)} translated'
+              + (f' | WARN {len(miss)} fall back to English: {", ".join(repr(k[:30]) for k in miss[:5])}' if miss else ''))
+    sys.path.insert(0, os.path.dirname(ROOT))
+    from smartmom import zhtw
+    if not zhtw.available():
+        bad.append('zh-TW: OpenCC not installed (pip install opencc-python-reimplemented)')
+    else:
+        sample = {'设备': '設備', '软件': '軟體', '质量': '品質', '数据': '資料'}
+        got = {k: zhtw.to_tw(k) for k in sample}
+        print('zh-TW conversion:', ', '.join(f'{k}→{v}' for k, v in got.items()))
+        if got != sample:
+            bad.append(f'zh-TW conversion unexpected: {got}')
+    for b in bad[:50]:
+        print('  FAIL', b)
+    return bad
+
+
 def main():
     found = scan()
     allow = {}
@@ -183,7 +228,8 @@ def main():
     for kind, rel, line, t in bad[:200]:
         print(f'  {kind:13} {rel}:{line}  {t[:90]!r}')
     print(f'{len(found) - len(bad)}/{len(found)} allowlisted')
-    return 1 if bad else 0
+    other = other_langs()
+    return 1 if bad or other else 0
 
 
 if __name__ == '__main__':

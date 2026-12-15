@@ -1,4 +1,4 @@
-"""工厂模型与接入中心的接口（docs/dev/factory-model.md 有完整说明）。
+"""工厂模型与接入中心的接口。
 
 工厂模型（/api/factory/…，查看权限 factory.model.read，所有登录用户和带 *.read 的 API 密钥都有）
   GET  tree | devices | device/{code} | points | catalog            层级树、设备（含布局）、单台设备（点位 + 最新值）、点位、AI 数据目录

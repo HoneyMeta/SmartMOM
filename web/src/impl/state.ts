@@ -2,8 +2,10 @@
 import { reactive } from 'vue';
 import { call, post, session, tok } from '../api';
 
-export const implState = reactive<{ loaded: boolean; at: number; pending: boolean; can_setup: boolean; modules: string[] | null; packs: string[]; company: string }>({
-  loaded: false, at: 0, pending: false, can_setup: false, modules: null, packs: [], company: '',
+// content: per applied industry template, links to the data it created (the system menu's kit "Template data" group, layout/nav.ts).
+export const implState = reactive<{ loaded: boolean; at: number; pending: boolean; can_setup: boolean; modules: string[] | null; packs: string[]; company: string;
+  content: Record<string, { kind: string; entity?: string; label?: string; count?: number; path: string }[]> }>({
+  loaded: false, at: 0, pending: false, can_setup: false, modules: null, packs: [], company: '', content: {},
 });
 
 /** Fetch /api/impl/setup/state (once per session; force re-fetches). If unavailable the menu is unaffected (modules=null = show all). */
@@ -12,7 +14,7 @@ export async function loadImplState(force = false) {
   if (implState.loaded && !force && Date.now() - implState.at < 60000) return implState;
   try {
     const s = await call('GET', '/api/impl/setup/state', undefined, true);
-    Object.assign(implState, { loaded: true, at: Date.now(), pending: !!s.pending, can_setup: !!s.can_setup, modules: s.modules || [], packs: s.packs || [], company: s.company || '' });
+    Object.assign(implState, { loaded: true, at: Date.now(), pending: !!s.pending, can_setup: !!s.can_setup, modules: s.modules || [], packs: s.packs || [], company: s.company || '', content: s.pack_content || {} });
   } catch { implState.loaded = true; implState.at = Date.now(); }
   return implState;
 }

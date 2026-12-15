@@ -39,8 +39,8 @@ const scanCjk = (page, full) => page.evaluate(({ full, re }) => {
   for (const s of sels) for (const el of document.querySelectorAll(s)) {
     if (!vis(el)) continue;
     // ignore data cells inside table bodies and record values; chrome only (unless full)
-    // language names in the switcher are allowed
-    const t = (el.innerText || '').split('\n').filter((x) => R.test(x) && !/^\s*(中|中文)\s*$/.test(x));
+    // language names in the switcher (English / 简体中文 / 繁體中文 / Tiếng Việt, compact 简 / 繁) are allowed
+    const t = (el.innerText || '').split('\n').filter((x) => R.test(x.replace(/\u7b80\u4f53\u4e2d\u6587|\u7e41\u9ad4\u4e2d\u6587|\u4e2d\u6587|EN\u7b80\u7e41VI/g, '')) && !/^\s*(\u4e2d|\u7b80|\u7e41)\s*$/.test(x));
     for (const x of t) out.push({ sel: s, text: x.slice(0, 80) });
   }
   for (const el of document.querySelectorAll('input[placeholder], textarea[placeholder]')) if (vis(el) && R.test(el.placeholder)) out.push({ sel: 'placeholder', text: el.placeholder });
@@ -80,7 +80,7 @@ const layoutIssues = (page) => page.evaluate(() => {
     await page.goto(BASE + '/login');
     await page.waitForSelector('[data-test=lang-switch]');
     const t0 = await page.locator('.box').innerText();
-    ok('login defaults to English', /Sign in/i.test(t0) && !CJK.test(t0.replace(/\u4e2d\u6587/g, '')), t0.slice(0, 60).replace(/\n/g, ' '));
+    ok('login defaults to English', /Sign in/i.test(t0) && !CJK.test(t0.replace(/\u7b80\u4f53\u4e2d\u6587|\u7e41\u9ad4\u4e2d\u6587|\u4e2d\u6587/g, '')), t0.slice(0, 60).replace(/\n/g, ' '));
     ok('login subtitle names MOM', (await page.locator('.brand').innerText()).includes('MOM'));
     await page.click('[data-test="lang-zh-CN"]');
     await page.waitForFunction(() => /\u767b\u5f55/.test(document.querySelector('.box')?.innerText || ''));

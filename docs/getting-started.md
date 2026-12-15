@@ -103,8 +103,8 @@ Open http://localhost:8900. Demo accounts (password `honey123` for all of them):
 
 The demo plant is the fictional "Northfield Castings": melting, molding, shot blasting, six machining centres, a
 deburring robot, inspection, an automated warehouse and AGVs. The demo language is English (`MOM_DEMO_LANG=en`);
-`MOM_DEMO_LANG=zh` seeds a Chinese dataset instead. The UI language can be switched at any time with **EN / 中** in the
-top bar.
+`MOM_DEMO_LANG=zh` seeds a Chinese dataset instead, `MOM_DEMO_LANG=vi` a Vietnamese one. The UI language (English,
+简体中文, 繁體中文, Tiếng Việt) can be switched at any time in the top bar.
 
 Within about a minute of starting, the replayer's data fills the cockpit, the plant map, the live monitor and OEE.
 The status bar at the bottom shows the data clock, collector status and machines online.

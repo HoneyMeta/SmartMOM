@@ -1,4 +1,4 @@
-import { $t, intlLocale, isZh } from '../i18n';
+import { $t, isZh, numLocale } from '../i18n';
 // Number formatting: unified digits, thousands separators, units, percent, durations. Don't hand-write toFixed in pages.
 export const DASH = '—';
 const isNil = (v: any) => v === null || v === undefined || v === '' || (typeof v === 'number' && !isFinite(v));
@@ -14,7 +14,7 @@ export function fmtNum(v: any, digits?: number): string {
   const n = Number(v);
   if (isNaN(n)) return String(v);
   const d = digits ?? (Number.isInteger(n) ? 0 : Math.abs(n) < 10 ? 2 : 1);
-  return n.toLocaleString(intlLocale, { minimumFractionDigits: d, maximumFractionDigits: d });
+  return n.toLocaleString(numLocale, { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 
 /** Ratio → percent: 0.873 → "87.3%". With ratio=false, v is already a percentage. */

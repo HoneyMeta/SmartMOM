@@ -15,6 +15,7 @@
 """
 from ..env import get as env_get
 from ..i18n import _tr
+from ..zhtw import to_cn
 import hashlib
 import json
 import os
@@ -39,6 +40,9 @@ _mem: dict = {}
 
 
 def _norm_str(s: str) -> str:
+    from .. import i18n
+    if i18n.lang() == 'zh-TW':          # zh-TW input is matched against the (Simplified) Chinese recordings
+        s = to_cn(s)
     s = unicodedata.normalize('NFKC', s).lower()
     s = re.sub(r'\s+', '', s)
     return s.rstrip('?？。.!！~～')
@@ -80,31 +84,38 @@ def similarity(a: str, b: str) -> float:
     return 2 * inter / (sum(ga.values()) + sum(gb.values()))
 
 
-def _rec_lang():
-    """Recordings are per UI language: <feature>.json = zh-CN (the shipped demo set), <feature>.en.json = English."""
+def _rec_langs():
+    """Recordings are per UI language: <feature>.json = zh-CN (the shipped demo set, also replayed in zh-TW, converted to
+    Traditional), <feature>.en.json = English, <feature>.vi.json = Vietnamese (falls back to the English recordings)."""
     from .. import i18n
-    return '' if i18n.is_zh() else '.en'
+    return {'zh-CN': ('',), 'zh-TW': ('',), 'vi': ('.vi', '.en')}.get(i18n.lang(), ('.en',))
+
+
+def _rec_lang():
+    return _rec_langs()[0]
 
 
 def _path(feature):
     return os.path.join(FIX_DIR, re.sub(r'[^a-z0-9_]', '_', feature.split('|')[0]) + feature.partition('|')[2] + '.json')
 
 
-DEMO_NOTE = 'Demo mode: no recorded English AI answer matches this request, so the built-in rule-based result is shown. '             'Configure a model (config/llm.local.json or MOM_LLM_* variables) and turn demo playback off for live AI answers.'
+def demo_note():
+    return _tr('演示模式：没有与这个请求匹配的本语言录制 AI 回答，显示的是内置规则版结果。要看实时的 AI 回答，请管理员配置大模型并关掉演示回放。')
 
 
 def recorded_texts(feature: str, ops=('chat',), limit=8) -> list:
     """录制过的提问原文（演示回放没有匹配时给用户点）：本语言的录制优先，去重，最多 limit 条。"""
     out = []
-    for it in _load(feature).values():
-        if it.get('op') not in ops:
-            continue
-        raw = it.get('raw_request') or {}
-        t = str(raw.get('text') or raw.get('q') or '').strip() if isinstance(raw, dict) else ''
-        if t and not (raw.get('context') if isinstance(raw, dict) else None) and t not in out:
-            out.append(t)
-        if len(out) >= limit:
-            break
+    for suffix in _rec_langs():
+        for it in _load(feature, suffix).values():
+            if it.get('op') not in ops:
+                continue
+            raw = it.get('raw_request') or {}
+            t = str(raw.get('text') or raw.get('q') or '').strip() if isinstance(raw, dict) else ''
+            if t and not (raw.get('context') if isinstance(raw, dict) else None) and t not in out:
+                out.append(t)
+            if len(out) >= limit:
+                return out
     return out
 
 
@@ -121,12 +132,12 @@ def miss_text(suggestions) -> str:
 def _note_missing(r):
     """English UI, no English recording: say so (the shipped recordings are Chinese)."""
     if _rec_lang() and isinstance(r, dict):
-        return {**r, 'demo_note': DEMO_NOTE}
+        return {**r, 'demo_note': demo_note()}
     return r
 
 
-def _load(feature) -> dict:
-    feature = feature + '|' + _rec_lang()
+def _load(feature, suffix=None) -> dict:
+    feature = feature + '|' + (_rec_lang() if suffix is None else suffix)
     with _lock:
         if feature not in _mem:
             p = _path(feature)
@@ -150,21 +161,24 @@ def _write(feature):
 def lookup(feature: str, op: str, payload, exact=False, accept=None):
     """exact=True：只认完全一致的请求（回答里有具体对象 / 数字、换个对象就不对的场景，如值守解读、草稿润色）。
     accept(录制的 request) → bool：相似匹配时额外的筛选（如"解释这个数"要求是同一个指标）。"""
-    items = _load(feature)
     k = key_of(op, payload)
-    if k in items:
-        return items[k]['response']
-    if exact:
-        return None
     want = _text_of(normalize(payload))
-    best, score = None, 0.0
-    for it in items.values():
-        if it.get('op') != op or (accept and not accept(it.get('raw_request') or it.get('request') or {})):
+    for suffix in _rec_langs():
+        items = _load(feature, suffix)
+        if k in items:
+            return items[k]['response']
+        if exact:
             continue
-        s = similarity(want, _text_of(it.get('request')))
-        if s > score:
-            best, score = it, s
-    return best['response'] if best and score >= FUZZY else None
+        best, score = None, 0.0
+        for it in items.values():
+            if it.get('op') != op or (accept and not accept(it.get('raw_request') or it.get('request') or {})):
+                continue
+            s = similarity(want, _text_of(it.get('request')))
+            if s > score:
+                best, score = it, s
+        if best and score >= FUZZY:
+            return best['response']
+    return None
 
 
 def save(feature: str, op: str, payload, response):
@@ -198,13 +212,13 @@ def run_stream(feature: str, op: str, payload, live_gen, fallback_gen=None, dela
     if ai_switch.demo():
         rec = lookup(feature, op, payload, accept=accept)
         if rec is not None:
-            for ev, data in rec:
+            for ev, data in rec:            # (texts are converted to the UI language by the SSE writer, assistant._demo_wrap)
                 if ev in ('progress', 'tool'):
                     time.sleep(delay)
                 yield ev, data
             return
         if _rec_lang() and fallback_gen is None:          # 有自己的"没有录制"回答（助手）时不再加这句（它说的是"显示规则版结果"）
-            yield 'note', {'text': DEMO_NOTE, 'demo_note': True}
+            yield 'note', {'text': demo_note(), 'demo_note': True}
         yield from (fallback_gen or live_gen)()
         return
     seq = []

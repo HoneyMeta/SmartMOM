@@ -65,7 +65,9 @@ const tableRows = computed(() => rows.value.map((r) => ({ ...r, down: lossOf(r.l
 const mean = (k: string) => { const v = rows.value.map((r) => r[k]).filter((x) => typeof x === 'number'); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const nInc = computed(() => rows.value.filter((r) => r.OEE === null || r.OEE === undefined).length);
 const avg = computed(() => ({ OEE: mean('OEE'), A: mean('A'), P: mean('P'), Q: mean('Q') }));
-const sum = computed(() => ({ good: rows.value.reduce((a, r) => a + (r.good || 0), 0), bad: rows.value.reduce((a, r) => a + (r.bad || 0), 0) }));
+// same machines as the averages: counters of buffers and PLCs (no OEE) are not parts
+const counted = computed(() => rows.value.filter((r) => r.OEE != null));
+const sum = computed(() => ({ good: counted.value.reduce((a, r) => a + (r.good || 0), 0), bad: counted.value.reduce((a, r) => a + (r.bad || 0), 0) }));
 const loss = computed<any>(() => { const o: any = { down: 0, setup: 0 }; for (const r of rows.value) for (const k of Object.keys(o)) o[k] += lossOf(r.loss, k) || 0; return o; });
 const lvl = (v: any) => (v === null || v === undefined ? '' : v < 0.6 ? 'bad' : v < 0.8 ? 'warn' : 'ok');
 

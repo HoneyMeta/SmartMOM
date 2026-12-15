@@ -79,7 +79,7 @@ async function load() {
 }
 function search() { page.value = 1; load(); }
 async function verify() { vbusy.value = true; try { vres.value = await get('/api/admin/audit/verify'); } finally { vbusy.value = false; } }
-function exportCsv() { const p = params(); p.set('token', session.token); p.set('lang', lang); location.href = '/api/admin/audit.csv?' + p; }
+function exportCsv() { location.href = '/api/admin/audit.csv?' + params() + '&token=' + tok(); }
 function openRow(r: any) { cur.value = r; drw.value = true; }
 function targetText(r: any) {
   if (r.entity) { const e = ent(r.entity); return `${e?.label || r.entity} #${r.entity_id ?? ''}`.trim(); }

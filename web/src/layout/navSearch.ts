@@ -4,7 +4,7 @@
 // - The assistant sends navCatalog() + the synonym groups with every chat message: its find_page / go_to_page tools then work on the
 //   real, permission-filtered menu instead of guessing URLs (backend: smartmom/services/nav_search.py uses the same scoring).
 import { $t } from '../i18n';
-import { ALL_NAV, MODULE_OF, navAllowed, visibleNav } from './nav';
+import { ALL_NAV, MODULE_OF, navAllowed, visibleNavAll } from './nav';
 
 export interface NavEntry { path: string; label: string; group: string; kw: string }
 
@@ -57,9 +57,10 @@ export function searchNav<T extends { label: string; group?: string; kw?: string
   return items.map((it) => ({ it, s: scoreEntry(terms, it) })).filter((x) => x.s >= min).sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.it);
 }
 
-/** Pages the current user can actually open (permission + enabled industry-template modules), for the assistant. */
+/** Pages the current user can actually open (permission + enabled industry-template modules), for the assistant.
+ * System menu scheme: every system, group = "System › Group" (layout/nav.ts visibleNavAll). */
 export const navCatalog = (): NavEntry[] =>
-  visibleNav().flatMap((g) => g.items.map((it) => ({ path: it.path, label: it.label, group: g.label, kw: it.kw || '' })));
+  visibleNavAll().flatMap((g) => g.items.map((it) => ({ path: it.path, label: it.label, group: g.label, kw: it.kw || '' })));
 
 /** Menus that belong to industry-template modules, also for modules that are not enabled yet ({module: [entry]}), so the assistant can
  *  answer "which menus does template X add" (backend: smartmom/services/assistant_nav.py pack_changes). Permission-filtered. */

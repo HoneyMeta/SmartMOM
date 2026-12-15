@@ -578,6 +578,13 @@ def labor_hours(frm: str = '', to: str = '', by: str = 'worker', user=Depends(cu
 
 
 # ---------------- 手机端查询 ----------------
+def _st(entity, value) -> str:
+    """状态编码 → 显示名（按界面语言），手机端查询结果里不出现 in_progress / offline 这类编码。"""
+    from ..schema import BY_NAME
+    f = next((x for x in BY_NAME[entity].fields if x.name == 'status'), None)
+    return _tr(f.enum[value]) if f is not None and f.enum and value in f.enum else (value or '')
+
+
 @router.get('/api/m/search')
 def m_search(q: str, user=Depends(current_user)):
     """查询：工单号、零件码、设备编号/名称（扫码或手输）。"""
@@ -589,19 +596,19 @@ def m_search(q: str, user=Depends(current_user)):
         p = db.get(c, 'part', sn=q)
         if p:
             attach_labels(c, 'part', [p])
-            items.append({'kind': 'part', 'id': p['id'], 'title': p['sn'], 'sub': f"{p.get('product__label') or ''} · {p['status']} · {p['station'] or ''}",
+            items.append({'kind': 'part', 'id': p['id'], 'title': p['sn'], 'sub': f"{p.get('product__label') or ''} · {_st('part', p['status'])} · {p['station'] or ''}",
                           'link': f"/trace?sn={p['sn']}", 'data': out([p])[0]})
         wt, et, pt = TABLES['work_order'], TABLES['equipment'], TABLES['part']
         for w in db.rows(c, 'work_order', wt.c.code.ilike(f'%{q}%'), order=wt.c.id.desc(), limit=5):
             attach_labels(c, 'work_order', [w])
-            items.append({'kind': 'work_order', 'id': w['id'], 'title': w['code'], 'sub': f"{w.get('product__label') or ''} · {w['qty_done'] or 0}/{w['qty']} · {w['status']}",
+            items.append({'kind': 'work_order', 'id': w['id'], 'title': w['code'], 'sub': f"{w.get('product__label') or ''} · {w['qty_done'] or 0}/{w['qty']} · {_st('work_order', w['status'])}",
                           'link': f"/e/work_order?id={w['id']}", 'data': out([w])[0]})
         for e in db.rows(c, 'equipment', sa.or_(et.c.code.ilike(f'%{q}%'), et.c.name.ilike(f'%{q}%')), order=et.c.code, limit=5):
-            items.append({'kind': 'equipment', 'id': e['id'], 'title': f"{e['code']} {e['name']}", 'sub': _tr('状态 {v}', v=e['status'] or '—'), 'link': f"/e/equipment?id={e['id']}",
+            items.append({'kind': 'equipment', 'id': e['id'], 'title': f"{e['code']} {e['name']}", 'sub': _tr('状态 {v}', v=_st('equipment', e['status']) or '—'), 'link': f"/e/equipment?id={e['id']}",
                           'data': {'code': e['code'], 'name': e['name'], 'status': e['status']}})
         if not p and len(q) >= 4:
             for x in db.rows(c, 'part', pt.c.sn.ilike(f'%{q}%'), order=pt.c.id.desc(), limit=5):
-                items.append({'kind': 'part', 'id': x['id'], 'title': x['sn'], 'sub': f"{x['status']} · {x['station'] or ''}", 'link': f"/trace?sn={x['sn']}", 'data': out([x])[0]})
+                items.append({'kind': 'part', 'id': x['id'], 'title': x['sn'], 'sub': f"{_st('part', x['status'])} · {x['station'] or ''}", 'link': f"/trace?sn={x['sn']}", 'data': out([x])[0]})
     return {'items': items}
 
 

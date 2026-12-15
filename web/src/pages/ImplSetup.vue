@@ -8,11 +8,7 @@
     </el-steps>
 
     <HmCard v-if="step === 0" :title="$t('implSetup.n1ChooseIndustryTemplate')" :sub="$t('implSetup.multipleSelectionAllowedEG')">
-      <div class="packs">
-        <div v-for="p in d.packs" :key="p.code" class="pk" :class="{ on: p.applied }"><b>{{ p.name }}</b><HmTag v-if="p.applied" tone="ok">{{ $t('packPreview.applied2') }}</HmTag>
-          <div class="small muted">{{ p.industry }}</div></div>
-      </div>
-      <PackPreview :packs="d.packs" :initial="d.applied?.filter((x: string) => x !== 'common')" can-apply @applied="reload" />
+      <PackPreview tiles :packs="d.packs" :initial="d.applied?.filter((x: string) => x !== 'common')" can-apply @applied="reload" />
       <div class="foot"><el-button type="primary" data-test="setup-next-0" @click="step = 1">{{ $t('common.next') }}</el-button></div>
     </HmCard>
 
@@ -79,7 +75,5 @@ onMounted(reload);
 .steps { margin: 4px 0 16px; }
 .steps :deep(.el-step__head.is-wait) { color: var(--hm-text-2); border-color: var(--hm-text-2); }
 .steps :deep(.el-step__title.is-wait) { color: var(--hm-text-2); }
-.packs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-bottom: 12px; }
-.pk { border: 1px solid var(--hm-border); border-radius: var(--hm-r-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; } .pk.on { border-color: rgba(21, 163, 74, .4); }
 .foot, .bar { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 </style>

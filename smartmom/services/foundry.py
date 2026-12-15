@@ -41,6 +41,7 @@ def backflush(c, heat_code, kg):
     """炉次结束按最近一次配料方案倒冲炉料消耗（没有方案用默认配比）。"""
     if not kg:
         return
+    from ..wm import stockops
     from .warehouse import move
     wh = db.get(c, 'warehouse', wtype='raw')
     if not wh:
@@ -53,7 +54,8 @@ def backflush(c, heat_code, kg):
             continue
         mat = db.get(c, 'material', code=m['code'])
         if mat:
-            move(c, 'out', mat['id'], round(kg * pct / 100 / 1000, 3), wh['id'], ref=heat_code, who=_tr('系统倒冲'), reason=_tr('炉次炉料消耗'))
+            with stockops.observed():
+                move(c, 'out', mat['id'], round(kg * pct / 100 / 1000, 3), wh['id'], ref=heat_code, who=_tr('系统倒冲'), reason=_tr('炉次炉料消耗'))
         t = TABLES['charge_material']
         c.execute(t.update().where(t.c.id == m['id']).values(stock_t=sa.func.coalesce(t.c.stock_t, 0) - kg * pct / 100 / 1000))
 

@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 import sqlalchemy as sa
 
-from .. import context, crud, db, perms
+from .. import context, crud, db, perms, secretfields
 from ..schema import BY_NAME, TABLES
 from . import ops
 from .ai_tools import GEN_HIDDEN, HIDDEN as TOOL_HIDDEN, ToolError, coerce_value
@@ -92,6 +92,8 @@ def clean_values(c, e, vals) -> dict:
             out[k] = v
             continue
         f = by.get(k)
+        if f and secretfields.keep(e.name, f.name, v):          # 读出来的遮盖值原样带回 = 不改
+            continue
         if not f or f.name in crud.HASH_FIELDS:
             errs.append(_tr('{label}没有字段 {name}', label=e.label, name=k))
             continue

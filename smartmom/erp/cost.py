@@ -61,7 +61,14 @@ def _std(c, material) -> float | None:
     return float(r['total']) if r and r.get('total') else None
 
 
+PRICE_HOOKS: list = []        # fn(conn, 出入库记录) -> (单价, 计价依据) | None：别的模块给入库指定计价单价（仓储覆盖：其他入库 / 期初 / 盘盈按单据单价）
+
+
 def _ref_price(c, t) -> tuple[float | None, str]:
+    for h in PRICE_HOOKS:
+        r = h(c, t)
+        if r and r[0] is not None:
+            return r
     from ..services.warehouse import strip_posted
     reason = strip_posted(t.get('reason'))
     ref = t.get('ref_doc') or ''

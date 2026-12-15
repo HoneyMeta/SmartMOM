@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from . import db
 from .db import clock
+from .i18n import _tr
 from .seed import ensure
 
 AIAG_GRR = {   # AIAG MSA 第 4 版 GR&R 示例数据（3 人 × 3 次 × 10 件），演示里换算到缸孔尺寸：40.0125 + 值 × 0.004 mm
@@ -77,7 +78,7 @@ def run(c):
         st = 'overdue' if nd < today else 'due' if nd <= today + timedelta(days=30) else 'active'
         gid = db.insert(c, 'gauge', {'code': code, 'name': name, 'gtype': gt, 'spec': spec, 'cal_interval_days': iv, 'last_cal': last, 'next_due': nd, 'status': st,
                                      'location': loc, 'owner': '孙敏', 'cert_no': f'JL{last:%y%m}{code[-2:]}',
-                                     'lock_reason': f'校准过期（到期 {nd}），已自动锁定' if st == 'overdue' else None, 'released_by': '孙敏', 'released_at': now}, raw=True)
+                                     'lock_reason': _tr('校准过期（到期 {nd}），已自动锁定', nd=nd) if st == 'overdue' else None, 'released_by': '孙敏', 'released_at': now}, raw=True)
         db.insert(c, 'gauge_cal', {'gauge': gid, 'cal_date': last, 'result': 'pass', 'agency': 'external' if gt in ('cmm', 'spectro', 'hardness') else 'internal',
                                    'provider': '省计量院' if gt in ('cmm', 'spectro', 'hardness') else '计量室', 'cert_no': f'JL{last:%y%m}{code[-2:]}', 'next_due': nd,
                                    'by': '孙敏'}, raw=True)

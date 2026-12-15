@@ -97,10 +97,10 @@ def after_import(c):
 
 def run(blank=None):
     """Seed. In demo mode the dataset language is MOM_DEMO_LANG (default en): the Chinese demo data is the source and every
-    value is written through locale/data-en.json (smartmom/i18n.py seed_translation)."""
+    value is written through locale/data-<lang>.json (smartmom/i18n.py seed_translation; MOM_DEMO_LANG=vi writes Vietnamese, zh / zh-TW the Chinese source)."""
     from . import i18n
-    en = i18n.demo_lang() == 'en' if not blank_install(blank) else i18n.default_lang() == 'en'
-    with i18n.seed_translation(en), i18n.use('en' if en else 'zh-CN'):
+    dl = i18n.data_lang(i18n.demo_lang() if not blank_install(blank) else i18n.default_lang())     # en / vi; None = Chinese source (zh-CN, zh-TW)
+    with i18n.seed_translation(dl), i18n.use(dl or 'zh-CN'):
         _run(blank)
     if i18n.SEED_MISSES:
         import json
@@ -122,6 +122,62 @@ def _run(blank=None):
         if db.rows(c, 'equipment', limit=1) and not db.rows(c, 'gauge', limit=1):
             from . import seed_exec
             seed_exec.run(c)
+    # 生产执行的演示数据（只在演示库、第一次：还没有排班计划）
+    with db.engine.begin() as c:
+        if db.setting(c, 'demo_seed') == '1' and db.rows(c, 'equipment', limit=1) and not db.rows(c, 'shift_plan', limit=1):
+            from .mes_ext import seed_mes
+            seed_mes.run(c)
+    with db.engine.begin() as c:
+        from .qms_ext import seed_qms      # 质量体系（qms）：标准预置 + 演示数据（只在演示库、只补一次）
+        seed_qms.run(c)
+    with db.engine.begin() as c:
+        from .eam_ext import seed_eam      # 设备运维与健康：演示数据（只在演示库、只补一次）
+        seed_eam.run(c)
+    # 委外管理覆盖的演示数据（只在演示库、第一次：还没有委外用料清单）
+    with db.engine.begin() as c:
+        if db.setting(c, 'demo_seed') == '1' and not db.rows(c, 'os_bom', limit=1):
+            from .out import seed_out
+            seed_out.run(c)
+    # 计划管理覆盖的演示数据（只在演示库、第一次：还没有主生产计划）
+    with db.engine.begin() as c:
+        if db.setting(c, 'demo_seed') == '1' and not db.rows(c, 'mps', limit=1):
+            from .plan import seed_plan
+            seed_plan.run(c)
+    from .mdm import seed_mdm      # 主数据中心（mdm）：标准预置（国家 / 币种 / 时区 / 语言 / 证件类型 / 行业 …）+ 演示数据（只在演示库、只补一次）
+    seed_mdm.run()
+    # 仓储物流（wms）：标准预置（库存状态、收发类型）+ 演示数据（只在演示库、第一次：还没有其他入库单）
+    with db.engine.begin() as c:
+        from .wm import presets, seed_wm
+        presets.run(c)
+        if db.setting(c, 'demo_seed') == '1' and not db.rows(c, 'wm_misc_in', limit=1):
+            seed_wm.run(c)
+    # 客户与销售覆盖的演示数据（只在演示库、第一次：还没有客户经营档案）
+    with db.engine.begin() as c:
+        if db.setting(c, 'demo_seed') == '1' and not db.rows(c, 'sd_cust_profile', limit=1):
+            from .sd import seed_sd
+            seed_sd.run(c)
+    # 研发与工艺覆盖的演示数据（只在演示库、第一次：还没有设计 BOM）
+    with db.engine.begin() as c:
+        if db.setting(c, 'demo_seed') == '1' and not db.rows(c, 'plm_ebom', limit=1):
+            from .plm import seed_plm
+            seed_plm.run(c)
+    # 采购与供应商：标准预置（任何安装）+ 演示数据（只在演示库、第一次：还没有供应商地点）
+    with db.engine.begin() as c:
+        from .pu import seed_pu
+        if db.setting(c, 'demo_seed') == '1' and not db.rows(c, 'pu_site', limit=1):
+            seed_pu.run(c)
+        else:
+            seed_pu.presets(c)
+    # 制造运营基础平台补齐（bp）：预置（控制图系数、判异规则、组织策略项；任何安装）+ 演示数据（只在演示库、第一次：还没有产前准备项类型）
+    with db.engine.begin() as c:
+        from .bp import seed_bp
+        seed_bp.presets(c)
+        if db.setting(c, 'demo_seed') == '1' and not db.rows(c, 'bp_prep_type', limit=1):
+            seed_bp.run(c)
+    # 物联网平台（自有）：演示产品 / 设备 / 分组 / 固件与升级记录 / 场景联动 / 组态大屏 / 视频通道（只在演示库、只补一次：系统参数 iot_demo）
+    with db.engine.begin() as c:
+        from .iot import seed_iot
+        seed_iot.run(c)
 
 
 # 示范工厂的协议端点（虚拟工厂默认端口）；测试副本用别的端口时，导入交付包时选"用交付包里的端点"或改数据源

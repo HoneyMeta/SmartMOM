@@ -9,8 +9,12 @@
   kpis / reports   默认 KPI、报表集（应用时建成共享报表）
   config           配置数据（工序、缺陷代码、检验模板、SOP…）：步骤列表，每步走通用导入框架
   demo             演示数据（demo.json：steps + after_equipment）
+  publisher / license / sku   发布方（缺省 SmartMOM）、授权（free | commercial，缺省 free）、商品编码（可选）：只是元数据，列表 / 预览里带出
 应用 = 一个事务：依赖的包（requires）先、配置数据、（可选）演示数据、报表、导入设备后的数据；已有的不覆盖（"只新增"），
 预览 = 同样跑一遍再回滚，报告每一步新增 / 跳过多少。应用记录在 pack_applied。
+变化清单（report['changes']，预览和应用都有，应用时存进 pack_applied.summary）：出现哪些可选模块（菜单）、哪些字段加了哪些选项、
+每一步建了哪个实体多少条（带列表链接 data_link）、报表 / KPI / 设备模板 / 点检保养模板、演示数据建了什么。界面：web/src/impl/PackChanges.vue。
+nav_content()：已应用模板建的数据链接，给"按系统"菜单里行业套件的"模板带来的数据"一组。
 """
 from ..env import get as env_get
 from ..i18n import _tr
@@ -21,6 +25,8 @@ import os
 import re
 import threading
 import time
+import urllib.parse
+import uuid
 from datetime import datetime, timedelta
 
 import sqlalchemy as sa
@@ -29,6 +35,7 @@ from fastapi import HTTPException
 from .. import audit, context, db
 from ..schema import BY_NAME, TABLES
 
+LICENSES = ('free', 'commercial')                 # pack.json 的 license：free 开源免费 / commercial 商业授权（缺省 free）；publisher 缺省 SmartMOM；sku 可选
 PACK_DIR = env_get('MOM_PACKS') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'packs')
 DEMO_PACKS = ['foundry', 'machining']           # 演示（seed）用的行业模板：示范工厂 = 铸造 + 机加
 _lock = threading.Lock()
@@ -43,21 +50,43 @@ class PackError(Exception):
 _packs: dict = {}
 
 
+LOCAL_DIR = os.path.join(db.DATA, 'packs')       # 本企业自己的模板：<数据目录>/packs/<编码>/pack.json
+OFFICIAL = ('smartmom', 'honeymeta', 'official')
+
+
 def load_all(refresh=False) -> dict:
     if _packs and not refresh:
         return _packs
     out = {}
-    if os.path.isdir(PACK_DIR):
-        for d in sorted(os.listdir(PACK_DIR)):
-            p = os.path.join(PACK_DIR, d, 'pack.json')
+    for root, local in ((PACK_DIR, False), (LOCAL_DIR, True)):
+        if not os.path.isdir(root):
+            continue
+        for d in sorted(os.listdir(root)):
+            p = os.path.join(root, d, 'pack.json')
             if os.path.isfile(p):
-                with open(p, encoding='utf-8') as f:
-                    pk = json.load(f)
-                pk['_dir'] = os.path.join(PACK_DIR, d)
+                try:
+                    with open(p, encoding='utf-8') as f:
+                        pk = json.load(f)
+                except (OSError, ValueError):
+                    continue
+                if local and pk.get('code') in out:          # 本企业包不能顶替内置包
+                    continue
+                pk['_dir'] = os.path.join(root, d)
+                pk['_local'] = local
                 out[pk['code']] = pk
     _packs.clear()
     _packs.update(out)
     return _packs
+
+
+def tier_of(pk) -> str:
+    """官方 / 伙伴 / 本企业：本企业 = 数据目录里的包；包头写了 tier 就用它；否则发布者是 SmartMOM / 蜂元（或没写）= 官方，别的 = 伙伴。"""
+    if pk.get('_local'):
+        return 'local'
+    if pk.get('tier') in ('official', 'partner', 'local'):
+        return pk['tier']
+    pub = str(pk.get('publisher') or '').strip().lower()
+    return 'official' if not pub or any(x in pub for x in OFFICIAL) or '蜂元' in pub else 'partner'
 
 
 def get(code) -> dict:
@@ -68,9 +97,10 @@ def get(code) -> dict:
 
 
 def _localized(p):
-    """Packs are authored in Chinese; in English (UI language or English seeding) their texts come from locale/data-en.json."""
+    """Packs are authored in Chinese; in a catalogue language (UI language en / vi, or seeding in one) their texts come from
+    locale/data-<lang>.json (vi falls back to English per string)."""
     from .. import i18n
-    if i18n.seeding_en() or i18n.lang() == 'en':
+    if i18n.seeding_en() or i18n.data_lang(i18n.lang()):
         return i18n.seed_value(p)
     return p
 
@@ -373,6 +403,118 @@ def after_equipment(conn=None) -> dict:
     return {'maint_plans': n, 'steps': steps}
 
 
+# ───────────────────────── 变化清单 ─────────────────────────
+IMPORT_ENTITY = {'opening_stock': 'stock', 'route': 'route', 'insp_template': 'insp_template'}     # 导入器没写目标实体的：列表页用哪个实体
+
+
+def step_entity(step) -> str | None:
+    """一步配置 / 演示数据写进哪个实体（列表链接用）：实体步骤 / 导入器的实体；附件进知识库；系统参数没有列表。"""
+    from . import importer as I
+    if 'entity' in step:
+        return step['entity']
+    if 'import' in step:
+        imp = I.get(step['import'])
+        return imp.entity or IMPORT_ENTITY.get(step['import']) or (step['import'] if step['import'] in BY_NAME else None)
+    if 'files' in step:
+        return 'kb_doc'
+    return None
+
+
+def _owned_values() -> dict:
+    """'实体.字段' → {选项值或它的中文名: 选项值}：包自带的选项（模板文件里的行可能写选项名而不是值）。"""
+    out: dict = {}
+    for pk in load_all().values():
+        for path, opts in (pk.get('enums') or {}).items():
+            m = out.setdefault(path, {})
+            for k, v in opts.items():
+                m[k] = k
+                m.setdefault(v, k)
+    return out
+
+
+def data_link(entity, rows) -> str:
+    """模板这一步建的数据在哪看：/e/<实体>，能收窄就收窄——这些行共用一个模板自带的选项（?f_<字段>=…），或者编码 / 标题有共同前缀、
+    标签有共同的词（?q=…，列表页把它填进搜索框）。"""
+    if not entity or entity not in BY_NAME:
+        return ''
+    base = '/e/' + entity
+    rows = [r for r in rows or [] if isinstance(r, dict)]
+    if not rows:
+        return base
+    owned = _owned_values()
+    for f in BY_NAME[entity].fields:
+        own = owned.get(f'{entity}.{f.name}')
+        if not own:
+            continue
+        vals = {own.get(r.get(f.name), r.get(f.name)) for r in rows}
+        if len(vals) == 1 and next(iter(vals)) in own:
+            return f'{base}?f_{f.name}={urllib.parse.quote(str(next(iter(vals))))}'
+    key = next((k for k in ('code', 'tpl_code', 'title') if all(r.get(k) for r in rows)), None)
+    vals = [str(r[key]) for r in rows] if key else []
+    pre = vals[0] if len(set(vals)) == 1 else os.path.commonprefix(vals).rstrip('0123456789')
+    if len(pre.strip()) < 2:
+        tags = [{t.strip() for t in re.split(r'[,;\s]+', str(r.get('tags') or '')) if t.strip()} for r in rows]
+        common = set.intersection(*tags) if tags and all(tags) else set()
+        pre = sorted(common, key=lambda t: (-len(t), t))[0] if common else ''
+    pre = pre.strip()
+    return f'{base}?q={urllib.parse.quote(pre)}' if len(pre) >= 2 else base
+
+
+def _annotate(r, step) -> dict:
+    ent = step_entity(step)
+    r['entity'] = ent
+    r['path'] = data_link(ent, step.get('rows') or []) if ent else ''
+    return r
+
+
+def demo_info(d) -> dict:
+    """演示数据一句话说清：另建哪个示范工厂、多少条主数据、几张工单（行数按演示文件，已有的不会重复建）。"""
+    plant, master, wo = '', 0, 0
+    for st in (d.get('steps') or []) + (d.get('after_equipment') or []):
+        rows = st.get('rows') or []
+        ent = step_entity(st)
+        if ent == 'plant' and rows and not plant:
+            plant = rows[0].get('name') or rows[0].get('code') or ''
+        if ent == 'work_order':
+            wo += len(rows)
+        elif ent and 'files' not in st:
+            master += len(rows)
+    return {'pack': d.get('_from'), 'name': d.get('name') or '', 'plant': plant, 'master_rows': master, 'work_orders': wo, 'description': d.get('description') or ''}
+
+
+def _changes(c, order, report, demos, new_enums, fresh) -> dict:
+    """这次应用（或预览）会改变什么：给人看的清单（界面 PackChanges.vue 组织成句子和链接）。
+    fresh：这次新应用或点名要应用的模板（已应用过的依赖如"通用"不算，它的步骤只在真建了数据时列出）。"""
+    from ..schema_impl import T as _T
+    rt = _T['report_def']
+    data = []
+    for s in report['steps']:
+        if not s.get('entity') or not (s.get('demo') or s.get('pack_code') in fresh or s.get('create')):
+            continue
+        data.append({k: s.get(k) for k in ('pack', 'pack_code', 'demo', 'step', 'entity', 'path', 'rows', 'create', 'update', 'skip', 'deferred')})
+    order = [code for code in order if code in fresh]
+    reps = []
+    for code in order:
+        raw = load_all()[code].get('reports') or []           # 报表按包里的名字建（_install_reports），界面语言的名字可能不同：按位置对应
+        have = {r['name']: r['id'] for r in c.execute(sa.select(rt.c.id, rt.c.name).where(rt.c.source == f'pack:{code}')).mappings()}
+        for i, r in enumerate(get(code).get('reports') or []):
+            rid = have.get(raw[i]['name']) if i < len(raw) else None
+            reps.append({'pack': code, 'name': r['name'], 'dataset': r.get('dataset'), 'id': rid or have.get(r['name'])})
+    return {
+        'packs': order, 'modules': report.get('modules') or [],
+        'enums': [{'path': p, 'options': opts} for p, opts in new_enums.items()],
+        'data': data, 'reports': reps,
+        'kpis': [{'pack': code, 'key': k.get('key'), 'label': k.get('label'), 'target': k.get('target'), 'unit': k.get('unit'), 'dir': k.get('dir')}
+                 for code in order for k in get(code).get('kpis') or []],
+        'device_templates': [{'pack': t['pack'], 'code': t.get('code'), 'name': t.get('name'), 'etype': t.get('etype'), 'installed': t.get('installed')}
+                             for t in device_templates_status(order)],
+        'maint_templates': [{'pack': code, 'key': m.get('key'), 'name': m.get('name') or '', 'types': list((m.get('items_by_type') or {}).keys()) or list(m.get('types') or [])}
+                            for code in order for m in get(code).get('maint_templates') or []],
+        'demo': [demo_info(d) for d in demos],
+        'after_equipment': report.get('after_equipment') or None,
+    }
+
+
 # ───────────────────────── 应用 / 预览 ─────────────────────────
 def _apply(c, codes, demo, user) -> dict:
     allp = load_all()
@@ -392,11 +534,21 @@ def _apply(c, codes, demo, user) -> dict:
                 demos.append(d)
     report = {'packs': order, 'steps': [], 'reports': 0, 'enums': {}, 'modules': []}
     now = db.clock_wall()
+    new_enums: dict = {}         # 这次真正新出现的选项（应用前字段里还没有的）
+    for code in order:
+        for path, opts in (allp[code].get('enums') or {}).items():
+            f = _field(path)
+            cur = set(f.enum or {}) if f else set()
+            for k, v in (get(code).get('enums') or {}).get(path, opts).items():
+                if k not in cur:
+                    new_enums.setdefault(path, {})[k] = v
+    inserted = []                # 这次插入的 pack_applied 行（应用完把变化清单写进 summary）
     for code in order:
         pk = allp[code]
-        if code not in have:
-            c.execute(T().insert().values(pack=code, version=pk.get('version'), demo=False, summary=None, applied_by=(user or {}).get('username') or 'system',
-                                          applied_at=now))
+        if code not in have or code in codes:      # 再次应用已应用的模板也记一行：应用记录里能看到每次变了什么
+            res = c.execute(T().insert().values(pack=code, version=pk.get('version'), demo=False, summary=None, applied_by=(user or {}).get('username') or 'system',
+                                                applied_at=now))
+            inserted.append(res.inserted_primary_key[0])
         for path, opts in (pk.get('enums') or {}).items():
             report['enums'].setdefault(path, {}).update(opts)
         report['modules'] += [m for m in pk.get('modules') or [] if m not in report['modules']]
@@ -406,22 +558,35 @@ def _apply(c, codes, demo, user) -> dict:
         pk = allp[code]
         for st in pk.get('config') or []:
             r = run_step(c, st, pk['_dir'])
-            r['pack'] = code
-            report['steps'].append(r)
+            r.update(pack=code, pack_code=code, demo=False)
+            report['steps'].append(_annotate(r, st))
     for d in demos:
         for st in d.get('steps') or []:
             r = run_step(c, st, d['_dir'])
-            r['pack'] = d['_from'] + _tr('·演示')
-            report['steps'].append(r)
-        c.execute(T().insert().values(pack=d['_from'], version=allp[d['_from']].get('version'), demo=True, summary={'demo': d.get('name')},
-                                      applied_by=(user or {}).get('username') or 'system', applied_at=now))
+            r.update(pack=d['_from'] + _tr('·演示'), pack_code=d['_from'], demo=True)
+            report['steps'].append(_annotate(r, st))
+        res = c.execute(T().insert().values(pack=d['_from'], version=allp[d['_from']].get('version'), demo=True, summary={'demo': d.get('name')},
+                                            applied_by=(user or {}).get('username') or 'system', applied_at=now))
+        inserted.append(res.inserted_primary_key[0])
         for r in d.get('requires') or []:
             if not any(x['pack'] == r and x['demo'] for x in applied(c)):
-                c.execute(T().insert().values(pack=r, version=allp[r].get('version'), demo=True, summary={'demo': d.get('name'), 'via': d['_from']},
-                                              applied_by=(user or {}).get('username') or 'system', applied_at=now))
+                res = c.execute(T().insert().values(pack=r, version=allp[r].get('version'), demo=True, summary={'demo': d.get('name'), 'via': d['_from']},
+                                                    applied_by=(user or {}).get('username') or 'system', applied_at=now))
+                inserted.append(res.inserted_primary_key[0])
     report['reports'] = _install_reports(c, order, user)
     if db.rows(c, 'equipment', limit=1):
         report['after_equipment'] = after_equipment(c)
+    report['new_enums'] = new_enums
+    report['changes'] = _changes(c, order, report, demos, new_enums, [x for x in order if x not in have or x in codes])
+    # 应用记录：这次插入的行带同一个批次号，第一行存整次的变化清单（预览在回滚的事务里，不留痕）
+    batch = uuid.uuid4().hex[:12]
+    for i, rid in enumerate(inserted):
+        row = c.execute(sa.select(T().c.summary).where(T().c.id == rid)).first()
+        summ = {**(row[0] or {}), 'batch': batch, 'requested': list(codes), 'with_demo': bool(demo)}
+        if i == 0:
+            summ['changes'] = report['changes']
+        c.execute(T().update().where(T().c.id == rid).values(summary=summ))
+    report['batch'] = batch
     _cache['at'] = 0.0
     return report
 
@@ -445,7 +610,7 @@ def _install_reports(c, codes, user) -> int:
 def apply(codes, demo=False, user=None, conn=None) -> dict:
     """应用行业模板（一个事务；conn 给了就用调用方的事务）。"""
     from .. import i18n
-    if not i18n.seeding_en() and i18n.lang() == 'en':     # templates are written in the UI language (English data from locale/data-en.json)
+    if not i18n.seeding_en() and i18n.data_lang(i18n.lang()):     # templates are written in the UI language (data from locale/data-<lang>.json)
         with i18n.seed_translation():
             return apply(codes, demo, user, conn)
     if conn is not None:
@@ -536,12 +701,44 @@ def pack_out(code, have=None) -> dict:
                 demo_info.append({'what': BY_NAME[st['entity']].label, 'rows': len(st.get('rows') or [])})
     rec = next((r for r in applied() if r['pack'] == code), None)
     return {'code': code, 'name': pk['name'], 'version': pk.get('version'), 'kind': pk.get('kind'), 'industry': pk.get('industry'),
+            'publisher': pk.get('publisher') or 'SmartMOM', 'license': pk.get('license') if pk.get('license') in LICENSES else 'free', 'sku': pk.get('sku') or None,
             'description': pk.get('description'), 'requires': pk.get('requires') or [], 'modules': pk.get('modules') or [], 'enums': pk.get('enums') or {},
             'kpis': pk.get('kpis') or [], 'reports': [{'name': r['name'], 'dataset': r['dataset'], 'chart': r.get('chart')} for r in pk.get('reports') or []],
             'device_templates': device_templates_status([code]), 'maint_templates': pk.get('maint_templates') or [], 'config': step_info,
             'demo': {'name': d.get('name'), 'description': d.get('description'), 'requires': d.get('requires') or [], 'steps': demo_info} if d else None,
             'applied': code in have, 'applied_at': db.jsonable(rec['applied_at']) if rec else None, 'applied_version': rec['version'] if rec else None,
-            'applied_demo': bool(rec and rec['demo'])}
+            'applied_demo': bool(rec and rec['demo']),
+            # 包头（包市场）：发布者 / 授权（free | commercial）/ SKU，可能缺省；tier = official | partner | local
+            'publisher': pk.get('publisher') or '', 'license': pk.get('license') or 'free', 'sku': pk.get('sku') or '', 'tier': tier_of(pk)}
+
+
+def nav_content(codes=None) -> dict:
+    """已应用的行业模板建了哪些数据（配置数据 + 它的报表），每条带列表链接：{模板编码: [{kind, entity, label, count, path}]}。
+    "按系统"菜单里行业套件的"模板带来的数据"一组用它（web/src/layout/nav.ts kitContent）。"""
+    from ..schema_impl import T as _T
+    rt = _T['report_def']
+    out: dict = {}
+    codes = applied_codes() if codes is None else codes
+    try:
+        with db.engine.connect() as c:
+            reps = [dict(r) for r in c.execute(sa.select(rt.c.id, rt.c.name, rt.c.source).where(rt.c.source.like('pack:%'))).mappings()]
+    except Exception:   # noqa: BLE001
+        reps = []
+    for code in codes:
+        if code not in load_all() or code == 'common':
+            continue
+        pk = get(code)
+        items = []
+        for st in pk.get('config') or []:
+            ent = step_entity(st)
+            if not ent or ent not in BY_NAME:
+                continue
+            items.append({'kind': 'data', 'entity': ent, 'label': BY_NAME[ent].label, 'count': len(st.get('rows') or []), 'path': data_link(ent, st.get('rows') or [])})
+        for r in reps:
+            if r['source'] == f'pack:{code}':
+                items.append({'kind': 'report', 'label': r['name'], 'path': f"/impl/reports?id={r['id']}"})
+        out[code] = items
+    return out
 
 
 def list_packs() -> list:

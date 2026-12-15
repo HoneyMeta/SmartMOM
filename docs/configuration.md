@@ -17,8 +17,9 @@ scripts need no change; when both are set, the new name wins. Empty values count
 | Variable | Old name | Default | Meaning |
 |---|---|---|---|
 | `MOM_DEMO` | – | off | `1` / `true` / `yes` / `on`: demo mode. Demo accounts (`admin`, `manager`, `planner`, `leader`, `operator`, `qc`, `maint`, `wh`, `engineer`, password `honey123`) and the demo plant are created when the database is first seeded, and the demo autopilot releases work orders. Off: production install without accounts or demo data; the first start asks for the administrator. |
-| `MOM_DEMO_LANG` | – | `en` | Language of the demo dataset: `en` (fictional plant "Northfield Castings") or `zh`. Only used when the database is first seeded. |
+| `MOM_DEMO_LANG` | – | `en` | Language of the demo dataset: `en` (fictional plant "Northfield Castings"), `zh` or `vi` (`zh-TW` seeds the `zh` dataset; the UI shows it in Traditional Chinese). Only used when the database is first seeded. |
 | `MOM_LANG` | – | demo language in demo mode, else `en` | Server default language (`en` or `zh-CN`) for requests that do not send one and for texts created in the background (notifications, AI watch, reports). The web UI sends `X-Lang` (or `?lang=`). |
+| `MOM_NAV_SCHEME` | – | – | Menu scheme written into the settings when the server starts: `system` = "by system" (systems → groups → pages, an "All systems" switcher in the top bar), `domain` = the default "by domain" menu. Administrators can also switch it under System › Interface Settings › Menu Scheme (lasts until the next restart when the variable is set). |
 | `MOM_BLANK` | `MES_BLANK` | off | `1` forces a blank install even with `MOM_DEMO=1`. |
 | `MOM_ADMIN_PASSWORD` | – | – | Password used by `python -m smartmom create-admin` instead of prompting. |
 
@@ -47,7 +48,10 @@ scripts need no change; when both are set, the new name wins. Empty values count
 | `MOM_LLM_BASE_URL` | `MES_LLM_BASE_URL` | – | OpenAI-compatible endpoint, e.g. `https://api.example.com/v1`. |
 | `MOM_LLM_MODEL` | `MES_LLM_MODEL` | – | Model name. |
 | `MOM_LLM_API_KEY` | `MES_LLM_API_KEY` | – | API key for the endpoint. |
+| `MOM_LLM_VISION` | – | – | `1`: the model accepts images, so pictures attached in the assistant are sent to it. `0` or unset: only the recognized text is used. |
 | `MOM_AI_FIXTURES` | `HM_AI_FIXTURES` | `smartmom/fixtures/ai_demo` | Directory of recorded answers for AI demo mode. |
+| `MOM_RAG_URL` | – | `http://127.0.0.1:8960` | Address of the optional document search service (`rag/server.py`, see [ai.md](ai.md)). |
+| `MOM_OCR_URL` | – | – | Text recognition service for pictures attached in the assistant: `POST` `{name, data}` (base64) → `{text}`. Unset: pictures are not recognized. |
 | `MOM_API_KEY` | `HONEYMOM_API_KEY`, `HONEYMES_API_KEY` | – | API key for `python -m smartmom mcp` (stdio MCP) when `--key` is not given. |
 
 There are no built-in model defaults. AI calls a model only when base URL, model and key are all set (here or in

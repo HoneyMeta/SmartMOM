@@ -1,8 +1,12 @@
 <template>
-  <div v-if="tour.on && tour.def" class="vt-root" data-test="tour-overlay" :data-guide="tour.key" :data-step="tour.i" :data-step-id="cur?.id || 'end'" :data-found="rect ? 1 : 0" :data-busy="tour.busy ? 1 : 0">
+  <div v-if="tour.on && tour.def" class="vt-root" :class="{ present: isPresent }" data-test="tour-overlay" :data-guide="tour.key" :data-step="tour.i" :data-step-id="cur?.id || 'end'"
+    :data-found="rect ? 1 : 0" :data-busy="tour.busy ? 1 : 0" :data-spot="tour.spot">
     <!-- Spotlight: target lit, the rest slightly dimmed; the layer ignores the mouse so users can still click -->
     <div v-if="rect && showSpot" class="vt-spot" :class="{ ok: tour.ok }" :style="spotStyle" data-test="tour-spot" />
-    <button v-if="tour.min" class="vt-pill" data-test="tour-pill" @click="tour.min = false">
+    <!-- Presentation mode: the current point as a caption next to the spotlight; the text panel is the presenter panel (tour/present) -->
+    <div v-if="isPresent && rect && showSpot && caption" class="vt-cap" :style="capStyle" data-test="tour-caption">{{ caption }}</div>
+    <template v-if="isPresent" />
+    <button v-else-if="tour.min" class="vt-pill" data-test="tour-pill" @click="tour.min = false">
       <span class="sp" aria-hidden="true" />{{ $t('tourOverlay.tour012', [Math.min(tour.i + 1, n), n, cur?.title || $t('common.done')]) }}
     </button>
     <div v-else ref="card" class="vt-card" :style="cardStyle" role="dialog" aria-live="polite" :aria-label="tour.def.title" data-test="tour-card" @keydown="onKey">
@@ -47,19 +51,21 @@ import { $t } from '../i18n';
 // Target position is re-found every frame; the card sits next to the target (right → left → below → above → corner) and can be dragged away; the layer is pointer-events: none, only the card is clickable.
 // Keyboard: ← / → in the card for Back / Next, Esc to collapse.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { exitTour, next, prev, resolveTarget, stopTour, tour } from './engine';
+import { activeTarget, exitTour, next, prev, resolveTarget, stopTour, tour } from './engine';
 
 const KIND: Record<string, string> = { welcome: $t('common.welcome'), module: $t('common.guidedTour'), task: $t('tourOverlay.taskWalkthroughs') };
 const card = ref<HTMLElement | null>(null), nextBtn = ref<HTMLButtonElement | null>(null);
 const rect = ref<DOMRect | null>(null);
 const n = computed(() => tour.def?.steps?.length || 1);
 const cur = computed<any>(() => tour.def?.steps?.[tour.i] || null);
-const showSpot = computed(() => !tour.min && !tour.finished && !tour.busy);
+const isPresent = computed(() => tour.def?.kind === 'present');
+const showSpot = computed(() => !tour.finished && !tour.busy && (isPresent.value ? !tour.pause : !tour.min));
+const caption = computed(() => (isPresent.value && tour.spot >= 0 ? cur.value?.points?.[tour.spot]?.text || '' : ''));
 const scale = () => { try { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hm-scale')) || 1; } catch { return 1; } };
 let raf = 0;
 const ch = ref(220), vw = ref(innerWidth), vh = ref(innerHeight), k = ref(scale());
 function frame() {
-  const t = cur.value && !tour.finished ? cur.value.target : null;
+  const t = isPresent.value ? activeTarget() : cur.value && !tour.finished ? cur.value.target : null;
   const hit = t ? resolveTarget(t) : null;
   const r = hit ? hit.rect : null, o = rect.value;
   if (!r) { if (o) rect.value = null; }
@@ -92,6 +98,14 @@ const place = computed(() => {
   const hit = (x: number, y: number) => Math.max(0, Math.min(x + cw, t.right + 8) - Math.max(x, t.left - 8)) * Math.max(0, Math.min(y + hh, t.bottom + 8) - Math.max(y, t.top - 8));
   const corners = [[W - cw - 24, H - hh - 48], [24, H - hh - 48], [W - cw - 24, 70], [24, 70]];
   return corners.map(([x, y]) => ({ x, y, c: hit(x, y) })).sort((a, b) => a.c - b.c)[0];
+});
+/** Presentation caption: below the spotlight, else above it, else inside its top edge; kept on screen. */
+const capStyle = computed(() => {
+  const r = rect.value!, W = vw.value, H = vh.value, w = Math.min(Math.round(460 * k.value), W - 2 * M);
+  const x = Math.max(M, Math.min(W - w - M, r.x + r.width / 2 - w / 2));
+  const room = H - (r.bottom + PAD + 10);
+  const y = room > 90 ? r.bottom + PAD + 10 : r.top - PAD - 10 > 90 ? r.top - PAD - 10 : r.top + PAD + 8;
+  return { left: x + 'px', top: y + 'px', width: w + 'px', transform: room > 90 || r.top - PAD - 10 <= 90 ? '' : 'translateY(-100%)' };
 });
 const moved = ref<{ x: number; y: number } | null>(null);
 watch(() => tour.i, () => { moved.value = null; });
@@ -128,6 +142,11 @@ function exit() {
 .vt-root { position: fixed; inset: 0; z-index: 3150; pointer-events: none; font-family: var(--hm-font); font-size: var(--hm-fs-sm); color: var(--hm-text); }
 .vt-spot { position: fixed; border-radius: 10px; border: 2px solid var(--hm-primary); box-shadow: 0 0 0 9999px rgba(15, 27, 45, .22), 0 0 0 5px rgba(20, 99, 214, .18);
   transition: left .18s var(--hm-ease), top .18s var(--hm-ease), width .18s var(--hm-ease), height .18s var(--hm-ease); }
+.present .vt-spot { border-width: 3px; border-color: #f59e0b; box-shadow: 0 0 0 9999px rgba(15, 27, 45, .18), 0 0 0 6px rgba(245, 158, 11, .25); animation: vt-glow 1.6s ease-in-out 2; }
+@keyframes vt-glow { 50% { box-shadow: 0 0 0 9999px rgba(15, 27, 45, .18), 0 0 0 12px rgba(245, 158, 11, .12); } }
+.vt-cap { position: fixed; pointer-events: none; display: flex; justify-content: center; }
+.vt-cap { background: #1f2937; color: #fff; border-radius: 10px; padding: 8px 14px; font-size: calc(17px * var(--hm-scale, 1)); line-height: 1.5; font-weight: 600;
+  box-shadow: var(--hm-e3); text-align: center; transition: left .18s var(--hm-ease), top .18s var(--hm-ease); }
 .vt-spot.ok { border-color: var(--hm-run); box-shadow: 0 0 0 9999px rgba(15, 27, 45, .16), 0 0 0 5px rgba(21, 163, 74, .18); }
 .vt-card { position: fixed; pointer-events: auto; background: var(--hm-glass-strong); backdrop-filter: var(--hm-glass-blur); -webkit-backdrop-filter: var(--hm-glass-blur);
   border: 1px solid var(--hm-hairline); border-radius: var(--hm-r-lg); box-shadow: var(--hm-e3); display: flex; flex-direction: column; overflow: hidden;
@@ -162,5 +181,5 @@ h4 { margin: var(--hm-sp-2) 0 6px; font-size: var(--hm-fs-lg); font-weight: 600;
   box-shadow: var(--hm-e2); font: inherit; font-size: var(--hm-fs-xs); max-width: 60vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vt-pill .sp { width: 8px; height: 8px; border-radius: 2px; transform: rotate(45deg); background: var(--hm-ai-grad); flex: none; }
 .grow { flex: 1; }
-@media (prefers-reduced-motion: reduce) { .vt-spot, .vt-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .vt-spot, .vt-card, .vt-cap { transition: none; animation: none; } }
 </style>

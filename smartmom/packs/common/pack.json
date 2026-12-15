@@ -3,6 +3,8 @@
  "name": "通用",
  "version": "1.0.0",
  "kind": "base",
+ "publisher": "SmartMOM",
+ "license": "free",
  "industry": "通用",
  "description": "所有行业都用的基础：来料收货、成品入库两道工序，通用 SOP（设备故障停机处置、安灯响应），报工汇总参数，设备通用点检保养模板，通用报表与 KPI。选任何行业模板时都会先应用它。",
  "requires": [],

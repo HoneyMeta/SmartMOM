@@ -295,7 +295,7 @@ def record_context(rec):
     e = BY_NAME[rec['entity']]
     d = {}
     for f in e.fields:
-        if f.name in ('password_hash',):
+        if f.name not in r:          # 哈希列（attach_labels 已去掉）
             continue
         v = r.get(f.name + '__label', r.get(f.name))
         if v not in (None, ''):
@@ -560,6 +560,8 @@ def _demo_wrap(gen, tid, title, user=None, ctx_items=None):
                             b['items'] = [r for r in (ai_blocks.resolve_ref(c, x.get('entity'), x.get('code')) for x in b['items']) if r]
                 data['blocks'] = ai_blocks.enrich([b for b in data.get('blocks') or [] if b.get('type') != 'refs' or b.get('items')])
                 blocks_ev = data
+        if ev in SSE_DISPLAY and _i18n.lang() in _i18n.FILTER_LANGS:     # SSE is not JSON-filtered: labels / units / replayed texts in the UI language
+            data = _i18n.tr_obj(data, _i18n.FILTER_SKIP)
         yield sse(ev, data)
     if not done:
         cards = ([{'kind': 'blocks', 'blocks': blocks_ev.get('blocks') or [], 'refs': blocks_ev.get('refs') or []}] if blocks_ev else []) + [{'kind': 'draft', 'draft': d} for d in drafts]

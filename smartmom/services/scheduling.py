@@ -26,6 +26,7 @@ from ..schema import TABLES
 
 router = APIRouter()
 HORIZON_D = 45
+WINDOW_HOOKS: list = []       # fn(conn, 开始, 天数, 班次) -> [(开始, 结束, 班次编码)] | None：工厂日历的可用时段（smartmom/mdm/calendar.py）；都返回 None 时按班次每天排
 REASON_CN = {'shortage': '缺料', 'machine_down': '设备停机', 'no_skill': '无合格操作工', 'mould_busy': '模具被占用', 'mould_maint': '模具保养中',
              'mould_life': '模具寿命不足', 'no_mould': '没有可用模具', 'changeover': '换型', 'shift_off': '非工作班次', 'late': '预计逾期', 'outsource': '委外'}
 SEV = {'shortage': 'error', 'machine_down': 'warn', 'no_skill': 'error', 'mould_busy': 'warn', 'mould_maint': 'warn', 'mould_life': 'warn', 'no_mould': 'error',
@@ -123,6 +124,14 @@ def load_context(c, now, overrides=None):
     shifts = [s for s in db.rows(c, 'shift') if s.get('active') is not False]
     ctx['shifts'] = shifts
     ctx['windows'] = shift_windows(shifts, now) if shifts else [(now - timedelta(days=1), now + timedelta(days=HORIZON_D), '*')]
+    for h in WINDOW_HOOKS:
+        try:
+            w = h(c, now, HORIZON_D, shifts)
+        except Exception:      # noqa: BLE001
+            w = None
+        if w is not None:
+            ctx['windows'] = w or [(now, now, '*')]
+            break
     # 设备（按工位组）
     eqs = {e['id']: e for e in db.rows(c, 'equipment')}
     ctx['eqs'] = eqs
@@ -626,13 +635,17 @@ def gantt2(user=Depends(current_user)):
 
 @router.post('/api/production/kitting/refresh')
 def kitting_refresh(body: dict = Body(default={}), user=Depends(current_user)):
-    """按 BOM 和库存刷新物料齐套（已下达/生产中的工单；手填的到料时间保留）。"""
+    """按 BOM 和库存刷新物料齐套（已下达/生产中的工单；手填的到料时间保留）。
+    库存只算合格可用（wm/usable.py：待检 / 不良 / 冻结不算，扣已预留）；没齐套又有不可用库存的行，备注写“库存 X，其中不可用 Y（…）”，接口也返回分项。"""
+    from ..wm.usable import note, usable
     require_write(user, 'wo_kitting', 'update')
-    wot, st = TABLES['work_order'], TABLES['stock']
+    wot = TABLES['work_order']
     n = 0
     with db.engine.begin() as c:
         wos = db.rows(c, 'work_order', wot.c.status.in_(('released', 'in_progress', 'draft')), order=(wot.c.priority, wot.c.due))
-        avail = {r[0]: float(r[1] or 0) for r in c.execute(sa.select(st.c.material, sa.func.sum(st.c.qty)).group_by(st.c.material)).all()}
+        stock = usable(c)
+        avail = {m: x['avail'] for m, x in stock.items()}
+        used = set()
         mats = {m['id']: m for m in db.rows(c, 'material')}
         kt = TABLES['wo_kitting']
 
@@ -659,13 +672,25 @@ def kitting_refresh(body: dict = Body(default={}), user=Depends(current_user)):
                 ready = min(need, have)
                 avail[b['component']] = have - ready
                 status = 'ready' if ready + 1e-9 >= need else 'partial' if ready > 0 else 'short'
+                used.add(comp)
                 ex = db.get(c, 'wo_kitting', work_order=wo['id'], material=b['component'])
+                vals = {'qty_need': need, 'qty_ready': ready, 'status': status}
+                txt = note(stock.get(comp)) if status != 'ready' else ''
+                old = (ex or {}).get('remark') or ''
+                if not old or old.startswith(AUTO_NOTE):       # 手填的备注不覆盖
+                    vals['remark'] = (AUTO_NOTE + ' ' + txt) if txt else None
                 if ex:
-                    db.update(c, 'wo_kitting', ex['id'], {'qty_need': need, 'qty_ready': ready, 'status': status}, raw=True)
+                    db.update(c, 'wo_kitting', ex['id'], vals, raw=True)
                 else:
-                    db.insert(c, 'wo_kitting', {'work_order': wo['id'], 'material': b['component'], 'qty_need': need, 'qty_ready': ready, 'status': status}, raw=True)
+                    db.insert(c, 'wo_kitting', {'work_order': wo['id'], 'material': b['component'], **vals}, raw=True)
                 n += 1
-    return {'ok': True, 'lines': n}
+        info = [{'material': m, 'code': (mats.get(m) or {}).get('code'), 'name': (mats.get(m) or {}).get('name'),
+                 **{k: stock[m][k] for k in ('onhand', 'avail', 'unusable', 'qc', 'ng', 'frozen', 'reserved')}, 'note': note(stock[m])}
+                for m in sorted(used) if m in stock and stock[m]['unusable'] > 1e-9]
+    return {'ok': True, 'lines': n, 'stock': info}
+
+
+AUTO_NOTE = '※'      # 齐套刷新自动写的备注以它开头（下次刷新会更新；手填的备注不动）
 
 
 @router.get('/api/production/constraints')

@@ -292,13 +292,15 @@ def check(c, datasource=None, device=None, user=None) -> dict:
 
 
 def collector_status(c) -> list[dict]:
+    from .. import context, secretfields
     from ..collector import COLLECTOR
     out = []
+    hide = secretfields.masked('datasource', context.actor())          # 地址、选项里可能带密码
     for d in db.rows(c, 'datasource', order=db.metadata.tables['datasource'].c.code):
         seen = LIVE.ds_seen.get(d['id'])
-        out.append({'id': d['id'], 'code': d['code'], 'name': d['name'], 'protocol': d['protocol'], 'endpoint': d['endpoint'], 'prefix': d['prefix'],
+        out.append({'id': d['id'], 'code': d['code'], 'name': d['name'], 'protocol': d['protocol'], 'endpoint': secretfields.value(d['endpoint']), 'prefix': d['prefix'],
                     'enabled': d['enabled'], 'status': COLLECTOR.status.get(d['id']) or d['status'], 'detail': COLLECTOR.status.detail(d['id']),
                     'values': LIVE.ds_count.get(d['id'], 0),
                     'last_seen_s': round(time.time() - seen, 1) if seen else None, 'discovering': COLLECTOR.discovering(d['id']),
-                    'options': {k: v for k, v in (d.get('options') or {}).items() if not k.startswith('_')}})
+                    'options': {} if 'options' in hide else {k: v for k, v in (d.get('options') or {}).items() if not k.startswith('_')}})
     return out

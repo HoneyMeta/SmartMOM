@@ -24,7 +24,7 @@
         <span class="grow" />
         <span v-if="d?.shift" class="sh">{{ d.shift.name }} {{ d.shift.start }}–{{ d.shift.end }}</span>
         <span class="clk hm-num">{{ (d?.now || '').slice(11, 16) }}</span>
-        <button class="who" :class="{ on: !!d?.attendance }" data-test="station-clock" @click="clockDlg = true">
+        <button class="who" :class="{ on: !!d?.attendance }" data-test="station-clock" @click="emp ? ms?.openMe() : ms?.openLogin()">
           <el-icon><User /></el-icon><span>{{ emp ? emp.name : $t('station.notClockedIn') }}</span><small>{{ d?.attendance ? $t('station.onShiftClockOut') : $t('station.clockIn') }}</small>
         </button>
         <button class="lnk" :title="$t('station.changeStation')" @click="reset"><el-icon><Setting /></el-icon></button>
@@ -47,6 +47,12 @@
               <div class="cw"><b class="hm-mono">{{ m.current.work_order_code }}</b><span>{{ m.current.seq }} {{ m.current.process_name }}</span></div>
               <div class="pb"><b :style="{ width: Math.min(100, (m.current.qty_good / (m.current.qty_plan || 1)) * 100) + '%' }" /></div>
               <div class="muted hm-num">{{ m.current.qty_good }} / {{ m.current.qty_plan }} · {{ (m.current.product || '').split(' ')[0] }}</div>
+              <div class="mes-acts" data-test="mc-mes-acts">
+                <button v-if="m.current.status !== 'running'" class="sm2 pri" data-test="mc-start" @click="ms?.openPrecheck(m)">{{ $t('mesStation.start') }}</button>
+                <button v-if="m.current.dispatch === 'paused'" class="sm2 pri" @click="ms?.resume(m)">{{ $t('mesStation.resume') }}</button>
+                <button v-else class="sm2" data-test="mc-pause" @click="ms?.openPause(m)">{{ $t('mesStation.pause') }}</button>
+                <button v-if="m.current.status !== 'running'" class="sm2" data-test="mc-reject" @click="ms?.openReject(m)">{{ $t('mesStation.reject') }}</button>
+              </div>
               <div v-if="m.current.fai_required" class="fai" :class="m.current.fai_ok ? 'ok' : 'no'" data-test="mc-fai">
                 <el-icon><component :is="m.current.fai_ok ? 'CircleCheckFilled' : 'WarningFilled'" /></el-icon>
                 {{ m.current.fai_ok ? $t('reports.firstArticleReleased') : m.current.fai?.status === 'pending' ? $t('station.firstArticlePendingJudgment0', [m.current.fai.code]) : $t('station.firstArticleNotReleasedProduction') }}
@@ -90,8 +96,14 @@
         <button v-if="can('pack.station')" class="big" data-test="act-pack" @click="openPack"><el-icon><Box /></el-icon>{{ $t('station.packing') }}</button>
         <button class="big" data-test="act-docs" @click="openDocs"><el-icon><Document /></el-icon>{{ $t('common.file') }}</button>
         <button class="big" @click="clockDlg = true"><el-icon><Timer /></el-icon>{{ d?.attendance ? $t('station.clockOut') : $t('station.clockIn') }}</button>
+        <button class="big" data-test="act-login" @click="ms?.openLogin()"><el-icon><Avatar /></el-icon>{{ $t('mesStation.onDutyLogin') }}</button>
+        <button class="big" data-test="act-handover" @click="ms?.openHandover()"><el-icon><Switch /></el-icon>{{ $t('mesStation.handover') }}</button>
+        <button class="big" data-test="act-esop" @click="ms?.openEsop()"><el-icon><Reading /></el-icon>{{ $t('mesStation.esop') }}</button>
       </footer>
     </template>
+
+    <StationMes v-if="wsCodes.length" ref="ms" :ws-codes="wsCodes" :d="d" :employees="opts?.employees || []" :emp-id="empId"
+      @employee="(id: number | null) => { empId = id; write(K_EMP, id ? String(id) : ''); }" @reload="load" />
 
     <!-- Clock in/out -->
     <el-dialog v-model="clockDlg" :title="d?.attendance ? $t('station.clockOut') : $t('station.clockIn')" width="min(560px, 96vw)" class="tdlg" append-to-body>
@@ -123,6 +135,7 @@
         <div class="q"><label>{{ $t('common.defective') }}</label><div class="st"><button @click="rp.ng = Math.max(0, rp.ng - 1)">−</button><input v-model.number="rp.ng" type="number" min="0" data-test="report-ng" /><button @click="rp.ng++">{{ $t('mobile.k4008') }}</button></div></div>
       </div>
       <el-select v-if="rp.ng" v-model="rp.defect" :placeholder="$t('common.defect')" size="large" style="width:100%; margin-top: 10px"><el-option v-for="x in defects" :key="x.id" :label="`${x.code} ${x.name}`" :value="x.id" /></el-select>
+      <CfInputs ref="cfRef" v-model="rp.cf" entity="report" big />
       <template #footer>
         <button class="big" @click="rp.open = false">{{ $t('common.cancel') }}</button>
         <button class="big primary" :disabled="rp.busy || !rp.m || rp.good + rp.ng <= 0" data-test="report-submit" @click="doReport">{{ rp.busy ? $t('mobile.submitting') : $t('station.submitReport') }}</button>
@@ -189,6 +202,8 @@ import { can } from '../perm';
 import { newKey, submitReport } from '../components/biz/bizkit';
 import InstructionPanel from '../components/biz/InstructionPanel.vue';
 import ScanInput from '../components/biz/ScanInput.vue';
+import CfInputs from '../impl/CfInputs.vue';
+import StationMes from '../components/mes/StationMes.vue';          // production execution: on-duty login, pre-check, reject / pause, handover, my performance, terminal agent          // custom fields on reports (e.g. cavity number added in AI Studio), role-based required
 import { fmtNum } from '../design';
 
 const router = useRouter(), route = useRoute();
@@ -203,7 +218,9 @@ const pick = ref<string[]>([]), opts = ref<any>(null), d = ref<any>(null), defec
 const empId = ref<number | null>(Number(read(K_EMP)) || session.user?.employee || null), empCode = ref('');
 const emp = computed(() => d.value?.employee || null);
 const clockDlg = ref(false), repDlg = ref(false), spotDlg = ref(false);
-const rp = reactive<any>({ open: false, m: null, good: 1, ng: 0, defect: null, busy: false, key: '', chk: null });
+const rp = reactive<any>({ open: false, m: null, good: 1, ng: 0, defect: null, busy: false, key: '', chk: null, cf: {} });
+const cfRef = ref<any>(null);
+const ms = ref<any>(null);
 const rep = reactive<any>({ equipment: null, fault: '', level: 'normal' });
 let timer = 0;
 
@@ -238,16 +255,18 @@ async function selectM(m: any) {
   try { rp.chk = await post('/api/production/report/check', { wo_op: m.current.id }); } catch { /* */ }
 }
 function openReport(m?: any) {
-  Object.assign(rp, { open: true, good: 1, ng: 0, defect: null, busy: false, key: newKey('term'), chk: null, m: null });
+  Object.assign(rp, { open: true, good: 1, ng: 0, defect: null, busy: false, key: newKey('term'), chk: null, m: null, cf: {} });
   const first = m || d.value?.machines.find((x: any) => x.current);
   if (first) selectM(first);
 }
 async function doReport() {
   if (rp.busy) return;               // Double click: the second is ignored; network retries reuse the same idempotency key
+  const miss = cfRef.value?.missing() || [];
+  if (miss.length) { ElMessage.warning($t('common.required') + miss.join($t('common.k42'))); return; }
   rp.busy = true;
   try {
     const r = await submitReport({ wo_op: rp.m.current.id, qty_good: rp.good, qty_ng: rp.ng, defect: rp.defect, equipment: rp.m.equipment?.id, source: 'terminal',
-      employee: empId.value || undefined, station: rp.m.equipment?.code }, rp.key);
+      employee: empId.value || undefined, station: rp.m.equipment?.code, ...rp.cf }, rp.key);
     if (r) { rp.open = false; await load(); }
   } finally { rp.busy = false; }
 }
@@ -325,6 +344,9 @@ onUnmounted(() => { clearInterval(timer); document.documentElement.classList.rem
 .pb { height: 8px; border-radius: 4px; background: var(--hm-surface-3); margin: 6px 0 4px; overflow: hidden; } .pb b { display: block; height: 100%; background: var(--hm-primary); }
 .fai { margin-top: 8px; padding: 8px 10px; border-radius: var(--hm-r-sm); display: flex; align-items: center; gap: 6px; font-weight: 500; }
 .fai.ok { background: var(--hm-run-soft); color: var(--hm-run-ink); } .fai.no { background: var(--hm-idle-soft); color: var(--hm-idle-ink); }
+.mes-acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.sm2 { border: 1px solid var(--hm-border-strong); background: var(--hm-surface); border-radius: var(--hm-r-sm); padding: 8px 14px; font: inherit; cursor: pointer; }
+.sm2.pri { background: var(--hm-primary); border-color: var(--hm-primary); color: #fff; }
 .sm { margin-left: auto; border: 1px solid currentColor; background: var(--hm-surface); color: inherit; border-radius: var(--hm-r-sm); padding: 6px 12px; font: inherit; cursor: pointer; }
 .tool { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--hm-hairline); font-size: var(--hm-fs-sm); flex-wrap: wrap; }
 .tool.warn { background: var(--hm-idle-soft); } .tool .due { color: var(--hm-fault-ink); font-weight: 600; }

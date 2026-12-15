@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+from .. import __version__
 from ..i18n import _tr
 import base64
 import hashlib
@@ -40,7 +41,7 @@ PERM_WRITE = perms.declare('mcp.write', 'MCP 写工具：起草动作草稿（�
 
 VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 LATEST = VERSIONS[0]
-SERVER_INFO = {'name': 'smartmom', 'title': '智能 MOM', 'version': '5.0.0'}
+SERVER_INFO = {'name': 'smartmom', 'title': '智能 MOM', 'version': __version__}
 INSTRUCTIONS = ('智能 MOM 的只读数据接口（铸造 + 机加工厂）。建议的用法：先读资源 mes://factory-model 或调用 factory_model / search 找到产线、设备、单据，'
                 '再用 query_*（工单、产量、质量、OEE、保养、能耗）、ts_*（设备时序：原始值、汇总、最新值、开关量事件）、cycle_analysis（动作级节拍：瓶颈工位 → 瓶颈动作 → 损失）、'
                 'trace（一件一码追溯）、run_skill / skill_*（已保存的技能）。时间参数 period 可以是 today / yesterday / shift / last_shift / 8h / 3d，或 day=YYYY-MM-DD，或 start/end。'

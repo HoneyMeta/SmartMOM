@@ -107,8 +107,9 @@ def create(kind='manual', note='', user='system') -> dict:
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
         name = f'mes-{stamp}-{kind}.zip'
         dst = os.path.join(backup_dir(), name)
-        tmp = tempfile.mkdtemp(prefix='hm_bk_', dir=backup_dir())
         dialect = db.engine.dialect.name
+        _check_space(dialect)
+        tmp = tempfile.mkdtemp(prefix='hm_bk_', dir=backup_dir())
         try:
             files = []
             if dialect == 'sqlite':
@@ -116,8 +117,10 @@ def create(kind='manual', note='', user='system') -> dict:
                 src = db.engine.raw_connection()
                 try:
                     out = sqlite3.connect(dbf)
-                    src.driver_connection.backup(out)            # 在线备份 API：一次拷完（WAL 下不挡写入）
-                    out.close()
+                    try:
+                        src.driver_connection.backup(out)        # 在线备份 API：一次拷完（WAL 下不挡写入）
+                    finally:
+                        out.close()                              # 失败也要关：不关的话 Windows 上临时库一直被占用，删不掉
                 finally:
                     src.close()
                 eng2 = sa.create_engine('sqlite:///' + dbf.replace('\\', '/'))
@@ -151,6 +154,12 @@ def create(kind='manual', note='', user='system') -> dict:
                 for f in files:
                     z.write(os.path.join(db.DATA, f['path']), 'files/' + f['path'])
             os.replace(dst + '.part', dst)
+        except BaseException:
+            try:
+                os.remove(dst + '.part')                         # 失败（如磁盘满）时不留半截的 .zip.part
+            except OSError:
+                pass
+            raise
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         ms = int((time.time() - t0) * 1000)
@@ -162,6 +171,25 @@ def create(kind='manual', note='', user='system') -> dict:
         log.info(_tr('备份完成 %s（%d MB，%d ms）'), name, os.path.getsize(dst) // (1 << 20), ms)
         prune()
         return get(rid)
+
+
+class NoSpace(RuntimeError):
+    pass
+
+
+def _check_space(dialect):
+    """备份前看磁盘空间：SQLite 要先拷一份库（和库一样大）再压缩，至少要 库大小 × 1.5 + 1 GB；不够就不开始（不把磁盘写满）。"""
+    if dialect != 'sqlite':
+        return
+    try:
+        size = os.path.getsize(db.engine.url.database)
+        free = shutil.disk_usage(backup_dir()).free
+    except (OSError, TypeError):
+        return
+    need = int(size * 1.5) + (1 << 30)
+    if free < need:
+        raise NoSpace(_tr('磁盘空间不够，备份没有开始：需要约 {need} GB，备份目录所在磁盘只剩 {free} GB。请清理磁盘或在系统设置里把备份目录改到空间大的盘。',
+                          need=round(need / (1 << 30), 1), free=round(free / (1 << 30), 1)))
 
 
 def _setting(key, default=None):

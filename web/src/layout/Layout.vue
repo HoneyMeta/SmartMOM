@@ -10,13 +10,14 @@
       <div class="crumbs" :aria-label="$t('layout.youAreHere')" data-test="breadcrumbs">
         <template v-for="(c, i) in crumbs" :key="i">
           <span v-if="i" class="sl" aria-hidden="true">/</span>
-          <a v-if="c.to && i < crumbs.length - 1" :href="c.to" @click.prevent="router.push(c.to)">{{ c.label }}</a>
+          <a v-if="c.to && i < crumbs.length - 1" :href="c.to" @click.prevent="c.sys && setCurSystem(c.sys); router.push(c.to)">{{ c.label }}</a>
           <span v-else :class="{ last: i === crumbs.length - 1 }">{{ c.label }}</span>
         </template>
         <span class="grow" />
         <span v-if="aiOn('ask')" class="hint"><kbd>Ctrl</kbd>{{ $t('layout.clickToHandDataTo') }}</span>
         <HelpButton v-if="!tour.heads" tour-id="shell-help" :label="$t('common.guidedTour')" />
       </div>
+      <AnnouncementBar />
       <FeatureOff v-if="blockedFeature" :feature="blockedFeature" />
       <!-- Pages needing an AI feature: don't render until the switches are fetched (otherwise the page calls APIs and gets 403) -->
       <router-view v-else-if="!route.meta.feature || aiState.switches" :key="route.fullPath" />
@@ -41,11 +42,13 @@ import { ent } from '../api';
 import AiDock from './AiDock.vue';
 import CommandPalette from './CommandPalette.vue';
 import FeatureOff from './FeatureOff.vue';
-import { findNav, NAV } from './nav';
+import { bySystem, findNav, findSys, loadNavScheme, NAV, setCurSystem, visibleSystems } from './nav';
 import { setNavCollapsed, shell, startShellPolling, stopShellPolling } from './shell';
 import SideNav from './SideNav.vue';
 import StatusStrip from './StatusStrip.vue';
 import TopBar from './TopBar.vue';
+import AnnouncementBar from './AnnouncementBar.vue';
+import { loadSys } from '../sysadmin';
 import HelpButton from '../tour/HelpButton.vue';
 import { tour } from '../tour/engine';
 
@@ -67,19 +70,34 @@ const blockedFeature = computed(() => {
   return aiOn(f) ? '' : f;
 });
 
+type Crumb = { label: string; to?: string; sys?: string };
+/** Menu crumbs of a page (system / group / page, or group / page); null when the page is not in the menu. */
+function navCrumbs(p: string, full: string): Crumb[] | null {
+  if (bySystem()) {          // System scheme: system / group / page
+    const s = findSys(full);
+    if (s && s.sys) {
+      const first = visibleSystems().find((x) => x.key === s.sys)?.first;
+      return [{ label: s.sysLabel, to: first, sys: s.sys }, { label: s.groupLabel }, { label: s.label, to: s.path }];
+    }
+  }
+  const n = findNav(p);
+  if (!n) return null;
+  const g = NAV.find((x) => x.key === n.groupKey)!;
+  return [{ label: g.label, to: g.items[0].path }, { label: n.label, to: n.path }];
+}
 const crumbs = computed(() => {
   const p = route.path;
   if (p === '/') return [{ label: $t('common.home') }];
-  const n = findNav(p);
-  if (n) {
-    const g = NAV.find((x) => x.key === n.groupKey)!;
-    const out: { label: string; to?: string }[] = [{ label: g.label, to: g.items[0].path }, { label: n.label, to: n.path }];
-    if (route.query.id) out.push({ label: $t('common.details2') });
-    return out;
-  }
+  const out = navCrumbs(p, route.fullPath);
+  if (out) return route.query.id ? [...out, { label: $t('common.details2') }] : out;
   const m = p.match(/^\/e\/(\w+)/);
   if (m) return [{ label: $t('layout.data') }, { label: ent(m[1])?.label || m[1] }];
   if (p.startsWith('/agents/')) return [{ label: $t('layout.intelligence'), to: '/agents' }, { label: $t('common.agents'), to: '/agents' }, { label: $t('common.edit') }];
+  // A record page under a menu page (/iot/products/3, /iot/devices/6, /eam/scada/5…): that page's crumbs, then "Details" — never the raw path
+  for (let up = p.replace(/\/[^/]*$/, ''); up; up = up.replace(/\/[^/]*$/, '')) {
+    const o = navCrumbs(up, up);
+    if (o) return [...o, { label: $t('common.details2') }];
+  }
   return [{ label: p }];
 });
 
@@ -87,12 +105,14 @@ function onKey(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); shell.paletteOpen = !shell.paletteOpen; }
 }
 watch(() => route.fullPath, () => { shell.navDrawer = false; document.getElementById('hm-main')?.scrollTo?.({ top: 0 }); });
+onMounted(() => { loadSys(); loadNavScheme(); });
 onMounted(() => { loadAiSwitches(); startShellPolling(); document.addEventListener('keydown', onKey); });
 onUnmounted(() => { stopShellPolling(); document.removeEventListener('keydown', onKey); });
 </script>
 
 <style scoped>
-.hm-shell { display: grid; height: 100vh; height: 100dvh; overflow: hidden;
+/* --hm-present-h: height of the presenter panel docked below the shell (presentation mode, tour/present) */
+.hm-shell { display: grid; height: calc(100vh - var(--hm-present-h, 0px)); height: calc(100dvh - var(--hm-present-h, 0px)); overflow: hidden;
   grid-template-areas: "top top top" "nav main dock" "status status status";
   grid-template-rows: var(--hm-top-h) minmax(0, 1fr) var(--hm-status-h);
   grid-template-columns: var(--nav-col) minmax(0, 1fr) var(--dock-col);
@@ -112,7 +132,7 @@ kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); margin-inlin
 .hm-main :deep(.page) { padding-top: 2px; }
 
 /* AI panel overlay (tablet) */
-.overlay :deep(.dock.open) { position: fixed; top: var(--hm-top-h); bottom: var(--hm-status-h); right: 0; width: min(420px, 100vw); height: auto; box-shadow: var(--hm-e3); }
+.overlay :deep(.dock.open) { position: fixed; top: var(--hm-top-h); bottom: calc(var(--hm-status-h) + var(--hm-present-h, 0px)); right: 0; width: min(420px, 100vw); height: auto; box-shadow: var(--hm-e3); }
 .overlay :deep(.dock.open .panel) { background: var(--hm-surface); backdrop-filter: none; }
 
 /* Phone: menu drawer, AI panel full-screen overlay, collapsed strip hidden (use the AI button in the top bar) */

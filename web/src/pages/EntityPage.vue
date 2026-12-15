@@ -1,6 +1,6 @@
 <template>
   <div class="page" v-if="E">
-    <HmPageHead :title="E.label" :sub="`${E.module_label || E.module}${E.internal ? $t('entityPage.recordedAutomatically') : ''}`">
+    <HmPageHead :title="navTitle || E.label" :sub="`${E.module_label || E.module}${E.internal ? $t('entityPage.recordedAutomatically') : ''}`">
       <template #meta><HmTag tone="neutral" class="hm-num" data-test="ent-total">{{ $t('entityPage.n0Records', [total]) }}</HmTag></template>
     </HmPageHead>
     <HmToolbar data-tour="ent-toolbar">
@@ -11,12 +11,43 @@
       <el-button v-if="hasFilter" link type="primary" @click="clearFilters">{{ $t('entityPage.clearFilters') }}</el-button>
       <template #right>
         <el-tooltip :content="$t('common.refresh')" placement="bottom"><el-button :aria-label="$t('common.refresh')" @click="load()"><el-icon><Refresh /></el-icon></el-button></el-tooltip>
-        <el-button data-tour="ent-export" @click="exportCsv"><el-icon><Download /></el-icon>{{ $t('common.export') }}</el-button>
-        <el-button v-if="!E.internal && canDo('create')" type="primary" data-tour="ent-add" @click="openForm()"><el-icon><Plus /></el-icon>{{ $t('entityPage.new') }}</el-button>
+        <el-dropdown trigger="click" data-test="ent-views" @command="onView">
+          <el-button>{{ curView ? curView.name : $t('entityPage.views') }}<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+          <template #dropdown><el-dropdown-menu>
+            <el-dropdown-item v-for="v in views" :key="v.id" :command="v">{{ v.name }}<span v-if="v.shared" class="muted small"> · {{ $t('entityPage.shared') }}</span></el-dropdown-item>
+            <el-dropdown-item :divided="!!views.length" command="__save">{{ $t('entityPage.saveView') }}</el-dropdown-item>
+            <el-dropdown-item v-if="curView" command="__clear">{{ $t('entityPage.clearView') }}</el-dropdown-item>
+            <el-dropdown-item v-if="curView" command="__delete">{{ $t('entityPage.deleteView') }}</el-dropdown-item>
+          </el-dropdown-menu></template>
+        </el-dropdown>
+        <template v-if="!sysScheme">
+          <el-button v-if="!E.internal && canDo('update') && picked.length" data-test="ent-batch" @click="openBatch">{{ $t('entityPage.batchEdit0', [picked.length]) }}</el-button>
+          <el-button v-for="t in tools" :key="t.key" :data-test="'ent-tool-' + t.key" @click="runTool(t)">{{ t.label }}</el-button>
+          <el-button data-tour="ent-export" @click="exportCsv"><el-icon><Download /></el-icon>{{ $t('common.export') }}</el-button>
+          <el-button v-if="!E.internal && canDo('create')" type="primary" data-tour="ent-add" @click="openForm()"><el-icon><Plus /></el-icon>{{ $t('entityPage.new') }}</el-button>
+        </template>
+        <!-- "By system" scheme: its own toolbar order (query / add / copy / edit / delete / import / export / print), acting on the ticked rows -->
+        <template v-else>
+          <el-button data-test="ent-sys-query" @click="load(1)"><el-icon><Search /></el-icon>{{ $t('docWord.query') }}</el-button>
+          <el-button v-if="!E.internal && canDo('create')" type="primary" data-tour="ent-add" data-test="ent-sys-add" @click="openForm()"><el-icon><Plus /></el-icon>{{ $t('docWord.add') }}</el-button>
+          <el-button v-if="!E.internal && canDo('create')" :disabled="picked.length !== 1" data-test="ent-sys-copy" @click="copyRow(picked[0])">{{ $t('docWord.copy') }}</el-button>
+          <el-button v-if="!E.internal && canDo('update')" :disabled="picked.length !== 1" data-test="ent-sys-edit" @click="openForm(picked[0])"><el-icon><Edit /></el-icon>{{ $t('docWord.edit') }}</el-button>
+          <el-button v-if="!E.internal && canDo('delete')" :disabled="!picked.length" data-test="ent-sys-delete" @click="removePicked"><el-icon><Delete /></el-icon>{{ $t('docWord.delete') }}</el-button>
+          <el-button v-if="importer" data-test="ent-sys-import" @click="router.push('/impl/import?importer=' + importer)">{{ $t('docWord.import') }}</el-button>
+          <el-button data-tour="ent-export" data-test="ent-sys-export" @click="exportCsv"><el-icon><Download /></el-icon>{{ $t('docWord.export') }}</el-button>
+          <el-button v-if="!E.internal" :disabled="picked.length !== 1" data-test="ent-sys-print" @click="printRow(picked[0])"><el-icon><Printer /></el-icon>{{ $t('docWord.print') }}</el-button>
+          <el-button v-if="!E.internal && canDo('update') && picked.length > 1" data-test="ent-batch" @click="openBatch">{{ $t('entityPage.batchEdit0', [picked.length]) }}</el-button>
+          <el-button v-for="t in tools" :key="t.key" :data-test="'ent-tool-' + t.key" @click="runTool(t)">{{ t.label }}</el-button>
+        </template>
       </template>
     </HmToolbar>
+    <div v-if="E.tabs?.length" class="ent-tabs" role="tablist" data-test="ent-tabs">
+      <button v-for="t in E.tabs" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key" :class="{ on: tab === t.key }" :data-test="'ent-tab-' + t.key"
+        @click="pickTab(t.key)">{{ t.label }}<span v-if="tabN[t.key] !== undefined" class="n hm-num">{{ tabN[t.key] }}</span></button>
+    </div>
     <div class="hm-card ent-card" data-tour="ent-table">
-      <el-table :data="rows" v-loading="loading" v-ai-rows="aiRows" stripe highlight-current-row @row-click="openDetail" @sort-change="onSort" style="width:100%" :height="tableH">
+      <el-table :data="rows" v-loading="loading" v-ai-rows="aiRows" stripe highlight-current-row @row-click="openDetail" @sort-change="onSort" @selection-change="(v: any[]) => (picked = v)" style="width:100%" :height="tableH">
+        <el-table-column v-if="!E.internal && (canDo('update') || sysScheme)" type="selection" width="38" fixed="left" />
         <template #empty><HmEmpty compact :icon="hasFilter ? 'search' : 'data'" :title="hasFilter ? $t('adminAudit.noMatchingRecords') : $t('entityPage.no0Yet', [E.label])" :desc="hasFilter ? $t('entityPage.tryAnotherKeywordOrClear') : (!E.internal && canDo('create') ? $t('entityPage.clickNewAtTheTop') : '')" /></template>
         <el-table-column v-for="f in cols" :key="f.name" :prop="f.name" :label="f.label" :sortable="'custom'" :min-width="colWidth(f)" :align="f.t === 'int' || f.t === 'float' ? 'right' : undefined"
           :class-name="f.t === 'int' || f.t === 'float' ? 'is-num' : ''" :show-overflow-tooltip="f.t === 'str' || f.t === 'ref' || f.t === undefined">
@@ -39,6 +70,14 @@
           <el-button v-if="E.name === 'work_order'" size="small" @click="router.push('/production/gantt')">{{ $t('entityPage.schedulingGantt') }}</el-button>
           <el-button v-if="E.name === 'equipment'" size="small" @click="router.push('/equipment/oee?eid=' + detail.item.id)">OEE</el-button>
           <el-button v-if="aiOn('ask')" size="small" @click="askAI" data-test="ask-ai"><el-icon><MagicStick /></el-icon>{{ $t('entityPage.askAi') }}</el-button>
+          <DocFlow v-if="!E.internal" :entity="E.name" :id="detail.item.id" @changed="refreshDetail" />
+          <el-dropdown trigger="click" data-test="ent-print" @command="(t: any) => printIt(t)">
+            <el-button size="small"><el-icon><Printer /></el-icon>{{ $t('entityPage.print') }}</el-button>
+            <template #dropdown><el-dropdown-menu>
+              <el-dropdown-item v-for="t in printTpls" :key="t.id" :command="t">{{ t.name }}<span v-if="t.is_default" class="muted small"> · {{ $t('entityPage.default') }}</span></el-dropdown-item>
+              <el-dropdown-item :divided="!!printTpls.length" :command="null">{{ $t('entityPage.printPlain') }}</el-dropdown-item>
+            </el-dropdown-menu></template>
+          </el-dropdown>
           <span class="grow" />
           <el-button v-if="!E.internal && canDo('create')" size="small" data-test="ent-copy" @click="copyRow(detail.item)"><el-icon><CopyDocument /></el-icon>{{ $t('common.copy') }}</el-button>
           <el-button v-if="!E.internal && canDo('update')" size="small" @click="openForm(detail.item)"><el-icon><Edit /></el-icon>{{ $t('entityPage.edit') }}</el-button>
@@ -95,13 +134,29 @@
       <template #footer><el-button @click="formOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" @click="save">{{ $t('common.save') }}</el-button></template>
     </el-dialog>
 
+    <!-- Batch edit: one field for all selected rows (each goes through the normal update: permissions, validation rules, approval flows, audit) -->
+    <el-dialog v-model="batchOpen" :title="$t('entityPage.batchEdit0', [picked.length])" width="min(480px, 96vw)" destroy-on-close>
+      <el-form label-width="96px">
+        <el-form-item :label="$t('entityPage.field')"><el-select v-model="batch.field" filterable style="width:100%"><el-option v-for="f in batchFields" :key="f.name" :label="f.label" :value="f.name" /></el-select></el-form-item>
+        <el-form-item v-if="batchF" :label="$t('entityPage.newValue')">
+          <el-select v-if="batchF.t === 'enum'" v-model="batch.value" clearable style="width:100%"><el-option v-for="(v, k) in batchF.enum" :key="k" :label="v" :value="k" /></el-select>
+          <RefSelect v-else-if="batchF.t === 'ref'" v-model="batch.value" :entity="batchF.ref" />
+          <el-input-number v-else-if="batchF.t === 'int' || batchF.t === 'float'" v-model="batch.value" :controls="false" style="width:100%" />
+          <el-switch v-else-if="batchF.t === 'bool'" v-model="batch.value" />
+          <el-date-picker v-else-if="batchF.t === 'date'" v-model="batch.value" type="date" value-format="YYYY-MM-DD" style="width:100%" />
+          <el-input v-else v-model="batch.value" />
+        </el-form-item>
+      </el-form>
+      <template #footer><el-button @click="batchOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :loading="batch.busy" :disabled="!batch.field" data-test="ent-batch-ok" @click="runBatch">{{ $t('common.ok') }}</el-button></template>
+    </el-dialog>
+
     <!-- Action parameters -->
     <el-dialog v-model="actOpen" :title="act.label" width="min(480px, 96vw)">
       <el-form label-width="96px">
         <el-form-item v-for="f in act.fields" :key="f.name" :label="f.label">
           <RefSelect v-if="f.t === 'ref'" v-model="act.body[f.name]" :entity="f.ref" />
           <el-select v-else-if="f.t === 'enum'" v-model="act.body[f.name]" style="width:100%"><el-option v-for="(v, k) in f.enum" :key="k" :label="v" :value="k" /></el-select>
-          <el-input v-else v-model="act.body[f.name]" :type="f.t === 'text' ? 'textarea' : 'text'" />
+          <el-input v-else v-model="act.body[f.name]" :type="f.t === 'text' ? 'textarea' : 'text'" :placeholder="f.hint" />
         </el-form-item>
       </el-form>
       <template #footer><el-button @click="actOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :loading="act.busy" @click="runAction">{{ $t('common.ok') }}</el-button></template>
@@ -137,19 +192,24 @@ import PickSelect from '../components/PickSelect.vue';   // text fields with mas
 import CfFile from '../impl/CfFile.vue';                    // M3: file type for custom fields
 import { hiddenFor, layoutGroups, missingRequired } from '../impl/forms';    // M3: form config (groups, role-based required / hidden / read-only)
 import InspGaugeSelect from '../components/exec/InspGaugeSelect.vue';
+import DocFlow from '../components/DocFlow.vue';          // document conversion: push / pull / upstream-downstream links (smartmom/docflow)
+import { ALL_NAV, bySystem } from '../layout/nav';
+import { worded } from '../layout/docWording';          // "by system" scheme: document wording (drafting → submit → approve → close order / return)
 import './aiActions';
 
 const props = defineProps<{ entity: string }>();
 const route = useRoute(), router = useRouter();
-const E = computed(() => ent(props.entity));
+const E = computed(() => worded(ent(props.entity)));
+const sysScheme = computed(() => bySystem());
+const navTitle = computed(() => (route.fullPath.includes('?') ? ALL_NAV.find((x) => x.path === route.fullPath.split('&id=')[0].split('&new=')[0])?.label : '') || '');   // filtered menu links (/e/check_item?f_kind=spot) show the menu label
 const writable = computed(() => E.value && canWrite(E.value.module));
 // 5.0: show buttons by entity permission (create / edit / delete / each action), consistent with backend crud checks
 const canDo = (op: string) => !!E.value && can(entPerm(E.value.name, op));
-const rows = ref<any[]>([]), total = ref(0), page = ref(1), size = ref(20), loading = ref(false), q = ref('');
+const rows = ref<any[]>([]), total = ref(0), page = ref(1), size = ref(20), loading = ref(false), q = ref(String(route.query.q || ''));   // ?q= deep links (industry template data)
 const filters = reactive<Record<string, any>>({}), sort = ref('');
 const drawer = ref(false), detail = ref<any>(null);
 const formOpen = ref(false), form = reactive<any>({}), formEntity = ref('');
-const actOpen = ref(false), act = reactive<any>({ fields: [], body: {}, label: '', entity: '', row: null, name: '', busy: false });
+const actOpen = ref(false), act = reactive<any>({ fields: [], body: {}, label: '', entity: '', row: null, name: '', tool: '', busy: false });
 const valOpen = ref(false), valItems = ref<any[]>([]);
 const drawerSize = innerWidth < 800 ? '100%' : '62%';
 // Table fills the remaining height (shell + page header + toolbar + pagination, varies with density --hm-scale)
@@ -181,10 +241,13 @@ const formFields = computed(() => (ent(formEntity.value)?.fields || []).filter((
 const formGroups = computed(() => layoutGroups(ent(formEntity.value), formFields.value));
 const detailTitle = computed(() => detail.value?.item ? $t('common.n012', [E.value?.label || '', labelOf(detail.value.item)]) : '');
 const labelOf = (r: any) => !r ? '' : r.code ? `${r.code}${r.name ? ' ' + r.name : ''}` : r.sn || r.name || r.title || r.username || '#' + r.id;
-const colWidth = (f: any) => (f.t === 'datetime' ? 150 : f.t === 'ref' ? 140 : f.name === 'code' || f.name === 'sn' ? 130 : f.t === 'enum' || f.t === 'bool' ? 90 : 110);
+// Column width: by field type, widened for long header labels (Vietnamese / English) so the label and the sort caret fit
+const labelPx = (s: string) => Array.from(String(s || '')).reduce((w, c) => w + (c.charCodeAt(0) >= 0x2e80 ? 13 : 7.2), 0);
+const colWidth = (f: any) => Math.max(f.t === 'datetime' ? 150 : f.t === 'ref' ? 140 : f.name === 'code' || f.name === 'sn' ? 130 : f.t === 'enum' || f.t === 'bool' ? 90 : 110,
+  Math.min(200, Math.ceil(labelPx(f.label)) + 46));
 const childCols = (c: string) => {
   const fk = (E.value?.children || []).find((x: any) => x[0] === c)?.[1], h = hiddenFor(ent(c));
-  return (ent(c)?.fields || []).filter((f: any) => f.list !== false && !['text', 'json'].includes(f.t) && f.name !== fk && !h.has(f.name)).slice(0, 10);
+  return (worded(ent(c))?.fields || []).filter((f: any) => f.list !== false && !['text', 'json'].includes(f.t) && f.name !== fk && !h.has(f.name)).slice(0, 10);
 };
 
 const Cell = defineComponent({
@@ -210,13 +273,45 @@ const Cell = defineComponent({
   },
 });
 
+// Tabs (/api/meta tabs: [{key, label, filter?, view?}]): a tab adds its filter / named view to the list query; counts per tab
+const tab = ref(String(route.query.tab || 'all')), tabN = reactive<Record<string, number>>({});
+const tabDef = (k: string) => (E.value?.tabs || []).find((t: any) => t.key === k);
+function tabQuery(qs: URLSearchParams, k: string) {
+  const t = tabDef(k);
+  if (!t) return qs;
+  for (const [f, v] of Object.entries(t.filter || {})) qs.set('f_' + f, String(v));
+  if (t.view) qs.set('view', t.view);
+  return qs;
+}
+function baseQuery(qs: URLSearchParams) {
+  for (const [k, v] of Object.entries(filters)) if (v !== '' && v !== null && v !== undefined) qs.set('f_' + k, v);
+  for (const [k, v] of Object.entries(route.query)) if (k.startsWith('f_') && !qs.has(k)) qs.set(k, String(v));
+  return qs;
+}
+async function loadCounts() {
+  if (!E.value?.tabs?.length) return;
+  await Promise.all(E.value.tabs.map(async (t: any) => {
+    const qs = tabQuery(baseQuery(new URLSearchParams({ page: '1', size: '1', q: q.value })), t.key);
+    try { tabN[t.key] = (await get(`/api/e/${props.entity}?${qs}`, true)).total; } catch { /* the tab still works without its count */ }
+  }));
+}
+function pickTab(k: string) { tab.value = k; load(1); }
 async function load(p?: number) {
   if (p) page.value = p;
   loading.value = true;
-  const qs = new URLSearchParams({ page: String(page.value), size: String(size.value), q: q.value, sort: sort.value });
-  for (const [k, v] of Object.entries(filters)) if (v !== '' && v !== null && v !== undefined) qs.set('f_' + k, v);
-  for (const [k, v] of Object.entries(route.query)) if (k.startsWith('f_') && !qs.has(k)) qs.set(k, String(v));
+  const qs = tabQuery(baseQuery(new URLSearchParams({ page: String(page.value), size: String(size.value), q: q.value, sort: sort.value })), tab.value);
+  if (route.query.view && !qs.has('view')) qs.set('view', String(route.query.view));          // named views (crud.view) from a menu link, e.g. /e/repair_order?view=requests
   try { const r = await get(`/api/e/${props.entity}?${qs}`); rows.value = r.items; total.value = r.total; } finally { loading.value = false; }
+  if (p) loadCounts();
+}
+// List tools (/api/meta tools: [{key, label, form, perm}]) -> POST /api/mdm/tool/<entity>/<key>
+const tools = computed(() => (E.value?.tools || []).filter((t: any) => can(t.perm)));
+async function runTool(t: any) {
+  Object.assign(act, { entity: props.entity, row: null, name: '', tool: t.key, label: t.label, fields: t.form || [], body: {}, busy: false });
+  for (const f of t.form || []) if (f.default) act.body[f.name] = f.default;
+  if (t.form?.length) { actOpen.value = true; return; }
+  await ElMessageBox.confirm($t('entityPage.confirm0', [t.label]), E.value.label);
+  await runAction();
 }
 function onSort({ prop, order }: any) { sort.value = order ? (order === 'descending' ? '-' : '') + prop : ''; load(1); }
 async function openDetail(row: any) {
@@ -230,6 +325,7 @@ function openForm(row?: any, entity?: string) {
   const fe = ent(formEntity.value);
   if (row) Object.assign(form, row);
   else for (const f of fe.fields) if (f.default !== undefined) form[f.name] = f.default;
+  if (!row && !entity) for (const [k, v] of Object.entries(route.query)) if (k.startsWith('f_') && fe.fields.some((f: any) => f.name === k.slice(2))) form[k.slice(2)] = v;   // new record from a filtered menu link (/e/check_item?f_kind=spot) starts with that value
   for (const k of Object.keys(jsonOrig)) delete jsonOrig[k];
   for (const f of fe.fields) if (f.t === 'json' && !f.ro && form[f.name] != null) { jsonOrig[f.name] = form[f.name]; form[f.name] = jsonToText(form[f.name]); }
   formOpen.value = true;
@@ -243,10 +339,10 @@ const jsonToText = (v: any) => (typeof v === 'string' ? v : flatObj(v) ? Object.
 function textToJson(s: any, orig?: any) {
   if (typeof s !== 'string' || !s.trim() || /^\s*[[{"]/.test(s)) return s;          // empty or JSON text: the server parses and checks it
   const lines = s.split('\n').map((l) => l.trim()).filter(Boolean);
-  if (!lines.every((l) => /[:\uFF1A]/.test(l))) return s;          // ":" or the full-width colon
+  if (!lines.every((l) => /[:\uff1a]/.test(l))) return s;          // ":" or the full-width colon
   const o = orig && typeof orig === 'object' ? orig : {};
   return Object.fromEntries(lines.map((l) => {
-    const i = l.search(/[:\uFF1A]/), k = l.slice(0, i).trim(), x = l.slice(i + 1).trim();
+    const i = l.search(/[:\uff1a]/), k = l.slice(0, i).trim(), x = l.slice(i + 1).trim();
     return [k, x === '' ? null : typeof o[k] === 'string' ? x : /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x === 'true' ? true : x === 'false' ? false : x];
   }));
 }
@@ -275,6 +371,44 @@ async function save() {
   if (src && r?.id) { copyFrom.value = null; openDetail({ id: r.id }); return; }          // show the new copy with its lines
   if (drawer.value && detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
 }
+// Print: templates of this document type; "plain" = generated from the fields
+const printTpls = ref<any[]>([]);
+watch(() => drawer.value, async (v) => { if (v && E.value) { try { printTpls.value = (await get('/api/cfg/print/templates?entity=' + E.value.name, true)).items; } catch { printTpls.value = []; } } });
+function printIt(t: any) { window.open(`/api/cfg/print/${props.entity}/${detail.value.item.id}?${t ? 'tpl=' + t.id + '&' : ''}token=${tok()}`, '_blank'); }
+// Batch edit
+const picked = ref<any[]>([]), batchOpen = ref(false), batch = reactive<any>({ field: '', value: null, busy: false });
+const batchFields = computed(() => (E.value?.fields || []).filter((f: any) => !f.ro && !f.auto && f.name !== 'code' && !['json', 'file', 'text'].includes(f.t)));
+const batchF = computed(() => batchFields.value.find((f: any) => f.name === batch.field));
+function openBatch() { Object.assign(batch, { field: '', value: null, busy: false }); batchOpen.value = true; }
+async function runBatch() {
+  batch.busy = true;
+  try {
+    const r = await post('/api/cfg/batch/' + props.entity, { ids: picked.value.map((x) => x.id), values: { [batch.field]: batch.value } });
+    (r.failed?.length ? ElMessage.warning : ElMessage.success)(r.msg + (r.failed?.length ? ': ' + r.failed.map((f: any) => f.error).slice(0, 3).join('; ') : ''));
+    batchOpen.value = false; load();
+  } finally { batch.busy = false; }
+}
+// Saved list views (filters, sort, keyword; personal or shared)
+const views = ref<any[]>([]), curView = ref<any>(null);
+async function loadViews() { try { views.value = (await get('/api/cfg/views?entity=' + props.entity, true)).items; } catch { views.value = []; } }
+async function onView(cmd: any) {
+  if (cmd === '__clear') { curView.value = null; clearFilters(); return; }
+  if (cmd === '__delete') { await del('/api/cfg/views/' + curView.value.id); curView.value = null; loadViews(); return; }
+  if (cmd === '__save') {
+    const { value } = await ElMessageBox.prompt($t('entityPage.viewName'), $t('entityPage.saveView'));
+    if (!value) return;
+    await post('/api/cfg/views', { entity: props.entity, name: value, config: { filters: { ...filters }, sort: sort.value, q: q.value } });
+    ElMessage.success($t('common.saved')); loadViews(); return;
+  }
+  curView.value = cmd;
+  const c = cmd.config || {};
+  for (const k of Object.keys(filters)) filters[k] = '';
+  Object.assign(filters, c.filters || {}); sort.value = c.sort || ''; q.value = c.q || ''; load(1);
+}
+async function refreshDetail() {
+  load();
+  if (detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
+}
 // Copy a record into a new form: no id, code, unique, read-only or generated fields; status / result start from their defaults (a copy of an approved or closed record is new).
 // copyFrom: the record being copied; saving the form copies its detail lines too (crud.copy_children)
 const copyFrom = ref<number | null>(null);
@@ -288,6 +422,19 @@ function copyRow(row: any) {
     if (row[f.name + '__label']) form[f.name + '__label'] = row[f.name + '__label'];
   }
 }
+// System scheme toolbar: print / delete the ticked rows, import through the data import wizard when there is an importer for this entity.
+function printRow(row: any) { if (row) window.open(`/api/cfg/print/${props.entity}/${row.id}?token=${tok()}`, '_blank'); }
+async function removePicked() {
+  await ElMessageBox.confirm($t('docWord.deleteN', [picked.value.length]), E.value.label, { type: 'warning' });
+  for (const r of picked.value) await del(`/api/e/${props.entity}/${r.id}`);
+  ElMessage.success($t('common.deleted')); load();
+}
+const importer = ref('');
+watch(() => [sysScheme.value, props.entity], async () => {
+  importer.value = '';
+  if (!sysScheme.value) return;
+  try { const l = await get('/api/impl/importers', true); importer.value = (l.items || l || []).find((i: any) => i.key === props.entity || i.entity === props.entity)?.key || ''; } catch { /* no import button */ }
+}, { immediate: true });
 async function remove(row: any) {
   await del(`/api/e/${props.entity}/${row.id}`); ElMessage.success($t('common.deleted')); drawer.value = false; load();
 }
@@ -312,10 +459,15 @@ const ACTION_WHEN: Record<string, (r: any) => boolean> = {
   'andon.respond': (r) => r.status === 'open', 'andon.close': (r) => r.status !== 'closed',
   'material_request.issue': (r) => r.status === 'submitted', 'material_request.reject': (r) => r.status === 'submitted',
   'schedule_proposal.accept': (r) => r.status === 'pending', 'schedule_proposal.reject': (r) => r.status === 'pending',
+  // base platform (smartmom/bp): start production from released; exception pre-close / reopen; downtime confirmation
+  'work_order.start': (r) => r.status === 'released', 'work_order.bp_reqs': (r) => ['draft', 'released', 'in_progress'].includes(r.status),
+  'work_order.fqc': (r) => ['in_progress', 'completed'].includes(r.status), 'work_order.to_prod_in': (r) => ['in_progress', 'completed'].includes(r.status),
+  'andon.pre_close': (r) => ['open', 'responding'].includes(r.status), 'andon.reopen': (r) => r.status === 'pre_closed', 'op_pause.confirm': (r) => !r.confirmed,
 };
 function acts(entity: string, row: any) {
-  const all = ent(entity)?.actions || {};
-  return Object.fromEntries(Object.entries(all).filter(([a]) => (ACTION_WHEN[`${entity}.${a}`] || (() => true))(row)));
+  const e = worded(ent(entity)), all = e?.actions || {};
+  const when = (a: string) => ACTION_WHEN[`${entity}.${a}`] || (() => true);
+  return Object.fromEntries(Object.entries(all).filter(([a]) => when(a)(row)));
 }
 const ACTION_FORM: Record<string, any[]> = {
   'wo_op.dispatch': [{ name: 'assignee', label: $t('entityPage.assignTo'), t: 'ref', ref: 'employee' }],
@@ -330,8 +482,8 @@ const ACTION_FORM: Record<string, any[]> = {
   'tool.change': [{ name: 'reason', label: $t('common.reason'), t: 'enum', enum: { manual: $t('common.manual2'), ai: $t('entityPage.aiEarlyWarning'), broken: $t('entityPage.toolBreakage') }, default: 'manual' }],
 };
 async function doAction(entity: string, row: any, name: string, label: any) {
-  const fields = ACTION_FORM[`${entity}.${name}`];
-  Object.assign(act, { entity, row, name, label: $t('common.n012', [label, labelOf(row)]), fields: fields || [], body: {}, busy: false });
+  const fields = ACTION_FORM[`${entity}.${name}`] || ent(entity)?.action_forms?.[name];          // action_forms: parameter forms declared by backend packages in /api/meta
+  Object.assign(act, { entity, row, name, tool: '', label: $t('common.n012', [label, labelOf(row)]), fields: fields || [], body: {}, busy: false });
   for (const f of fields || []) if (f.default) act.body[f.name] = f.default;
   if (fields) { actOpen.value = true; return; }
   await ElMessageBox.confirm($t('entityPage.confirm0', [label]), labelOf(row));
@@ -340,9 +492,14 @@ async function doAction(entity: string, row: any, name: string, label: any) {
 async function runAction() {
   act.busy = true;
   try {
-    const r = await post(`/api/e/${act.entity}/${act.row.id}/do/${act.name}`, act.body);
-    (r.pending_approval ? ElMessage.warning : ElMessage.success)(r.msg || $t('common.completed')); actOpen.value = false; load();
-    if (detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
+    const r = act.tool ? await post(`/api/mdm/tool/${act.entity}/${act.tool}`, act.body) : await post(`/api/e/${act.entity}/${act.row.id}/do/${act.name}`, act.body);
+    if (r.secret) ElMessageBox.alert(r.msg, $t('entityPage.secretOnce'), { type: 'warning' });          // shown once (open platform client secret)
+    else if (r.text) ElMessageBox.alert(h('div', { style: 'white-space: pre-wrap; line-height: 1.6' }, r.text), act.label);          // long text results (AI analysis, checks)
+    else (r.pending_approval ? ElMessage.warning : ElMessage.success)(r.msg || $t('common.completed'));
+    actOpen.value = false; load(); loadCounts();
+    const page = r.url || r.open;          // actions that produce a page to open (labels, cards, printable reports)
+    if (page) window.open(page + (page.includes('?') ? '&' : '?') + 'token=' + tok(), '_blank');
+    if (detail.value && !act.tool) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
   } finally { act.busy = false; }
 }
 async function openValues() {
@@ -379,8 +536,9 @@ function askAI() {
   askAssistant(prompt, { entity: props.entity, id: it.id, label: what });
 }
 onMounted(() => {
+  loadViews();
   for (const [k, v] of Object.entries(route.query)) if (k.startsWith('f_') && enumFilters.value.some((f: any) => 'f_' + f.name === k)) filters[k.slice(2)] = v;
-  load();
+  load(); loadCounts();
   if (route.query.id) openDetail({ id: route.query.id });
   // Create a linked document: /e/<entity>?new=1&d_<field>=<value> (used by right-click actions like "Request Repair", "Start 8D")
   if (route.query.new && !E.value?.internal && canDo('create')) {
@@ -395,6 +553,10 @@ onMounted(() => {
 .child-h { margin: 18px 0 6px; font-size: var(--hm-fs-md); display: flex; align-items: center; gap: 8px; } .child-h small { color: var(--hm-text-3); font-weight: 400; font-size: var(--hm-fs-xs); }
 .ent-q { width: calc(220px * var(--hm-scale)); } .ent-f { width: calc(132px * var(--hm-scale)); }
 .ent-card { margin-top: var(--hm-gap); padding: 0; overflow: hidden; }
+.ent-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--hm-gap); }
+.ent-tabs button { border: 1px solid var(--hm-border); background: var(--hm-surface); color: var(--hm-text-2); border-radius: 999px; padding: 3px 12px; font: inherit; font-size: var(--hm-fs-sm); cursor: pointer; }
+.ent-tabs button.on { background: var(--hm-text); color: var(--hm-surface); border-color: var(--hm-text); }
+.ent-tabs .n { margin-left: 6px; opacity: .75; }
 .ent-card :deep(.el-table) { --el-table-border-color: var(--hm-border); }
 .ent-card :deep(.el-table__inner-wrapper::before) { display: none; }
 .ent-card :deep(td.is-num .cell) { font-family: var(--hm-font-num); font-variant-numeric: tabular-nums; }

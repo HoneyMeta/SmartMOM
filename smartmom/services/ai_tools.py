@@ -1062,10 +1062,10 @@ def call(name: str, args: dict, user=None):
         raise ToolError(_tr('没有这个工具：{name}', name=name))
     if t.write and not write_tools_enabled():
         raise ToolError(_tr('写操作工具没有开启（系统参数 mcp_write_tools）'))
-    if user is not None and user is not actor():
-        with context.acting(user, context.current_source() if context.current_source() != 'system' else 'ai'):
-            return jsonable(t.fn(dict(args or {})))
-    return jsonable(t.fn(dict(args or {})))
+    other = user is not None and user is not actor()
+    with context.acting(user if other else actor(), 'ai' if other and context.current_source() == 'system' else None):
+        context.get()['to_model'] = True          # 结果给模型看：密钥类字段一律遮住（smartmom/secretfields.py）
+        return jsonable(t.fn(dict(args or {})))
 
 
 def phrase(name, args):

@@ -1,5 +1,5 @@
 // Config for the built-in ERP document page (pages/ErpDocs.vue): list columns, header form, line columns and status-dependent actions per document type.
-// Backend API: /api/erp/doc/<type> (list / detail / create / edit draft), status actions /api/e/<type>/<id>/do/<action> (docs/dev/erp.md).
+// Backend API: /api/erp/doc/<type> (list / detail / create / edit draft), status actions /api/e/<type>/<id>/do/<action>.
 import { $t } from '../i18n';
 import { session } from '../api';
 

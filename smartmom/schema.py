@@ -333,19 +333,85 @@ _factory_extend(ENTITIES)
 # 5.0 实施工具与可配置（M3）：计量单位、单位换算、客户、供应商、实施任务（schema_impl.py）
 from .schema_impl import extend as _impl_extend  # noqa: E402
 _impl_extend(ENTITIES)
-# 5.0 内置 ERP（M4）：销售 / 采购 / MRP / 成本 / 应收应付 / 凭证（schema_erp.py，docs/dev/erp.md）；要在 M3 之后（扩展它的客户 / 供应商）
+# 5.0 内置 ERP（M4）：销售 / 采购 / MRP / 成本 / 应收应付 / 凭证（schema_erp.py）；要在 M3 之后（扩展它的客户 / 供应商）
 from .schema_erp import extend as _erp_extend  # noqa: E402
 _erp_extend(ENTITIES)
+# 质量记录与移模：SCAR、分层审核、客户特殊要求、4M 变更、移模记录；模具补模穴数 / 客户资产（schema_quality.py）
+from .schema_quality import extend as _quality_extend  # noqa: E402
+_quality_extend(ENTITIES)
+# 单据转换（选单 / 下推 / 反写 / 单据关系 / 自动生单）：单据关系、生单异常、转换规则参数（schema_docflow.py）
+from .schema_docflow import extend as _docflow_extend  # noqa: E402
+_docflow_extend(ENTITIES)
+# 业务配置中心 · 流程与规则：公式、校验规则、字段默认值矩阵、SLA、预警规则、代理与委托（schema_rules.py）
+from .schema_rules import extend as _rules_extend  # noqa: E402
+_rules_extend(ENTITIES)
+# 系统管理中心：消息通道、特性开关、公告、登录日志 / 会话 / 终端、角色互斥、权限交接、脱敏、同意、留存、健康检查、应用中心、翻译、日程（schema_sysadmin.py）
+from .schema_sysadmin import extend as _sysadmin_extend  # noqa: E402
+_sysadmin_extend(ENTITIES)
+# 业务配置中心：编码规则、打印模板、字典、列表视图、统一身份认证（schema_cfgcenter.py）
+from .schema_cfgcenter import extend as _cfgcenter_extend  # noqa: E402
+_cfgcenter_extend(ENTITIES)
+# 开放服务中心 + 集成服务中心：开放应用、API / 事件目录、订阅、调用日志；连接器、操作、证书、映射、作业、消息追踪、编排（schema_openplat.py）
+from .schema_openplat import extend as _openplat_extend  # noqa: E402
+_openplat_extend(ENTITIES)
+# 生产执行（mes）：排班、交接、派工暂停、流转、批次、计划、用料、入库退料、防错、安灯路由、料箱、终端、环境监测…（schema_mes_ext.py）
+from .schema_mes_ext import extend as _mes_ext_extend  # noqa: E402
+_mes_ext_extend(ENTITIES)
+# 质量体系（qms）：检验标准 / 抽样 AQL / 严重度与处置 / 时限与让步会签 / 审核 / 培训 / 指标与成本 …（schema_qms_ext.py，smartmom/qms_ext）
+from .schema_qms_ext import extend as _qms_extend  # noqa: E402
+_qms_extend(ENTITIES)
+# 主数据中心（mdm）：档案生命周期、应用设置、班制 / 节假日 / 工厂日历 / 日历例外、组织 / 岗位、工作中心、库区、制造 BOM、替代方案、标准工时、
+# 检具 / 刀具类型分类、停机原因、文档类型、客商分类、参考数据、分发 / 交叉引用 / 对账 / 结构同步、查重 / 合并 / 治理任务 / 例外 / 完整性（schema_mdm.py，smartmom/mdm）
+from .schema_mdm import extend as _mdm_extend  # noqa: E402
+_mdm_extend(ENTITIES)
+# 设备运维与健康（eam）：EAM 基础设置、点检 / 巡检 / 保养、故障与领用、工装模具、安全作业、资产、物联网 FastBee、评估规则、PHM（schema_eam_ext.py）
+from .schema_eam_ext import extend as _eam_ext_extend  # noqa: E402
+_eam_ext_extend(ENTITIES)
 
+# 委外管理（out）：用料清单、发料补料退料、供应商库存、委外入库与倒冲、损耗台账、超耗扣款、价目、资格、结算、进度催货、齐套、处置退货返工、变更（schema_out.py）
+from .schema_out import extend as _out_extend  # noqa: E402
+_out_extend(ENTITIES)
+# 计划管理（plan）：主生产计划、模拟、下达冻结、产能负荷、可承诺、供需明细与平衡、例外、预测消耗、计划订单（schema_plan.py）
+from .schema_plan import extend as _plan_extend  # noqa: E402
+_plan_extend(ENTITIES)
+# 仓储物流（wms）：入库 / 出库 / 调拨调整 / 盘点 / 收货上架拣货发货补货 / 设备作业 / 序列号 / 查询报表；补库存 / 仓库 / 库区 / 库位 / 载具 / 一件一码等的仓储字段（schema_wm.py，smartmom/wm）
+from .schema_wm import extend as _wm_extend  # noqa: E402
+_wm_extend(ENTITIES)
+# 客户与销售（sd）：经营档案、信用、黑名单、价格策略、询价与价格 BOM、合同、预留、签收、补发、变更、催收（schema_sd.py）
+from .schema_sd import extend as _sd_extend  # noqa: E402
+_sd_extend(ENTITIES)
+# 研发与工艺（plm）：设计 BOM、物料版本、特殊特性、工序资源、模具开发、产品配置、物质合规、认证、研发项目与需求（schema_plm.py）
+from .schema_plm import extend as _plm_extend  # noqa: E402
+_plm_extend(ENTITIES)
+# 采购与供应商（pu）：供应商库 / 准入 / 证照 / 寻源比价 / 价目表 / 合同 / 变更 / 到货通知 / 容差 / 付款申请 / 评估与记分卡 / 调级 / 冻结 / 黑名单（schema_pu.py）
+from .schema_pu import extend as _pu_extend  # noqa: E402
+_pu_extend(ENTITIES)
+# 制造运营基础平台补齐（bp）：产前准备 / 标签与 LPN / 异常维护 / 工艺段策略 / 工艺与工单扩展 / 品质维护 / SPC 基础 / 物料与供需扩展（schema_bp.py，smartmom/bp）
+from .schema_bp import extend as _bp_extend  # noqa: E402
+_bp_extend(ENTITIES)
+# 过程管理引擎（扫码工位的过程 / 步骤 / 行为 / 工位绑定 / 执行记录）与看板定义（schema_process.py，impl/procengine.py）
+from .schema_process import extend as _process_extend  # noqa: E402
+_process_extend(ENTITIES)
+# 物联网平台（自有）：产品与物模型 / 设备 / 分组 / 事件 / 指令 / 授权 / 固件 / 升级任务 / 视频通道；评估规则补场景联动字段（schema_iot.py，smartmom/iot）
+from .schema_iot import extend as _iot_extend  # noqa: E402
+_iot_extend(ENTITIES)
 BY_NAME = {e.name: e for e in ENTITIES}
 
 # 有基础数据的文本字段：表单里从下拉里选，不手填（计量单位取「计量单位」，币别取 ISO 币种代码，角色取角色）；存的值不变（单位编码 / 币种代码 / 角色编码，
 # 多选用英文逗号连起来），读这些字段的代码不用改。下拉的数据来自 /api/pick/<类型>（crud.py），列表和详情里角色显示成角色名（attach_labels）。
 # 质检、工艺参数、采集点这类测量单位（℃、MPa、%）不在这里：计量单位表里没有，仍然手填。
 PICKS = {
-    ('uom', False): ['material.unit', 'bom.unit', 'uom_conv.from_unit', 'uom_conv.to_unit', 'spare_part.unit'],
-    ('currency', False): ['customer.currency', 'price_list.currency', 'sales_order.currency', 'purchase_order.currency'],
-    ('role', True): ['sys_user.roles'],
+    ('uom', False): ['material.unit', 'material.buy_unit', 'material.stock_unit', 'material.weight_unit', 'material.volume_unit', 'material.sales_unit',
+                     'bom.unit', 'uom_conv.from_unit', 'uom_conv.to_unit', 'production_plan.unit', 'wo_bom.unit', 'mbom.base_unit', 'mbom_line.unit',
+                     'spare_part.unit', 'equip_bom_line.unit', 'os_price.unit', 'wm_barcode.unit', 'sd_mat_sales.sales_unit', 'plm_ebom_line.unit',
+                     'bp_spec_line.unit', 'location.cap_unit'],
+    ('currency', False): [f'{e.name}.{f.name}' for e in ENTITIES if not e.internal for f in e.fields      # 所有能填的币别字段
+                          if f.t == 'str' and not f.ro and (f.name == 'currency' or f.name.endswith('_currency'))],
+    ('role', True): ['sys_user.roles', 'announcement.roles', 'login_terminal.roles', 'mask_rule.exempt_roles', 'open_app.roles', 'sso_provider.default_roles',
+                     'andon_route_step.roles', 'bp_exc_notify.roles', 'bp_notice_doc.roles'],
+    ('role', False): ['role_conflict.role_a', 'role_conflict.role_b', 'validation_rule.notify_role', 'alert_rule.notify_role', 'alert_rule.escalate_role',
+                      'eval_rule.notify_role', 'int_job.notify_role', 'int_cert.owner_role', 'sd_complaint_policy.notify_role', 'sd_complaint_policy.escalate_role',
+                      'pu_report_sub.to_role', 'thing_grant.role', 'job_post.role'],
 }
 for (_kind, _many), _names in PICKS.items():
     for _n in _names:
@@ -441,7 +507,7 @@ ai_finding_t = _t('ai_finding', sa.Column('key', sa.String(200), index=True),
                   sa.Column('first_seen', sa.DateTime), sa.Column('last_seen', sa.DateTime), sa.Column('acked_by', sa.String(80)), sa.Column('acked_at', sa.DateTime),
                   sa.Column('draft_id', sa.Integer))
 
-# ---------------- 5.0 数据底座（docs/dev/foundation.md）：迁移版本、角色权限、审计、API 密钥、备份、时序、采集去重 ----------------
+# ---------------- 5.0 数据底座：迁移版本、角色权限、审计、API 密钥、备份、时序、采集去重 ----------------
 # 迁移版本记录（smartmom/migrations 维护）
 schema_migration_t = sa.Table('schema_migration', metadata, sa.Column('rev', sa.String(40), primary_key=True), sa.Column('title', sa.String(200)),
                               sa.Column('applied_at', sa.DateTime), sa.Column('ms', sa.Integer), sa.Column('dialect', sa.String(20)), sa.Column('ops', sa.Integer))
@@ -540,6 +606,18 @@ IMPL_TABLES = _impl_tables(metadata)
 # 5.0 内置 ERP（M4）：Webhook、事件与投递、中间库、外部编码映射、对接器、同步日志（schema_erp.py）
 from .schema_erp import tables as _erp_tables  # noqa: E402
 ERP_TABLES = _erp_tables(metadata)
+# 集成中心的去重表（作业 × 记录 → 最近一次推送内容的摘要）
+from .schema_openplat import tables as _openplat_tables  # noqa: E402
+_openplat_tables(metadata)
+# 过程管理引擎：扫码会话（schema_process.py）
+from .schema_process import define_tables as _process_tables  # noqa: E402
+_process_tables(metadata)
+# 讲解模式：每个用户的讲解状态（schema_present.py）
+from .schema_present import define_tables as _present_tables  # noqa: E402
+_present_tables(metadata)
+# 物联网平台：设备接入凭证（只存哈希，schema_iot.py）
+from .schema_iot import define_tables as _iot_tables  # noqa: E402
+IOT_TABLES = _iot_tables(metadata)
 SPEC_HOOKS: list = []          # fn(spec_list)：给 /api/meta 的实体说明加东西（M3：自定义字段、表单配置、行业模板的枚举）
 
 

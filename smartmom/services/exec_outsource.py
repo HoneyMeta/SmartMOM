@@ -198,6 +198,20 @@ def _os_cancel(c, o, body, user):
     return {'msg': _tr('已取消')}
 
 
+def sent_qty(c, o) -> float:
+    """发到供应商的件数。工序委外 / 这里建的委外单发出的是零件本身 = 已发出。
+    发料委外（委外管理里的发料 / 买断 / 直发模式）走“委外发料”把料发给供应商，委外单的“已发出”一直是 0、回货却会累计：
+    按用料清单里本方提供组件的已发数量折成件数（不超过委外数量）。在外数量 = 这个 − 已收回（不为负）。"""
+    sent = o['qty_sent'] or 0
+    if (o.get('mode') or 'oper') != 'oper' and 'os_bom_line' in TABLES:
+        bt, lt = TABLES['os_bom'], TABLES['os_bom_line']
+        b = c.execute(sa.select(bt.c.id).where((bt.c.order == o['id']) & (bt.c.status != 'void')).order_by(bt.c.id.desc())).scalar()
+        sets = [(x['qty_issued'] or 0) / x['unit_qty'] for x in c.execute(sa.select(lt).where(lt.c.bom == b)).mappings()
+                if x['supply'] != 'supplier' and (x['unit_qty'] or 0) > 0] if b else []
+        sent = min([o['qty'] or 0] + sets) if sets else 0
+    return sent
+
+
 @router.get('/api/outsource/summary')
 def os_summary(user=Depends(perms.require('outsource.outsource_order.read'))):
     t = TABLES['outsource_order']
@@ -205,7 +219,8 @@ def os_summary(user=Depends(perms.require('outsource.outsource_order.read'))):
     with db.engine.connect() as c:
         rows = attach_labels(c, 'outsource_order', db.rows(c, 'outsource_order', t.c.status != 'cancelled', order=t.c.id.desc(), limit=300))
         for r in rows:
-            r['out_qty'] = (r['qty_sent'] or 0) - (r['qty_back'] or 0)
+            r['qty_sent_eq'] = sent_qty(c, r)
+            r['out_qty'] = max(0.0, r['qty_sent_eq'] - (r['qty_back'] or 0))
             r['overdue'] = bool(r['due'] and r['due'] < now and r['status'] in ('sent', 'partial'))
             r['cost_detail'] = cost_of(r, c)
         sup = {}

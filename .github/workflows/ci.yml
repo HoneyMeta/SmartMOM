@@ -101,6 +101,62 @@ jobs:
       - name: Built-in ERP and ERP integration
         run: python tests/erp_check.py
 
+  checks-modules:
+    name: Python checks, modules (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MOM_DEMO: '1'
+      MOM_DEMO_LANG: zh
+      E2E_LANG: zh-CN
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            replayer/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r replayer/requirements.txt
+
+      - name: Secret fields (credentials masked in pages, export, SQL, audit)
+        run: python tests/secret_fields_check.py
+
+      - name: Agent HTTP node targets, replayed data, backup space
+        run: |
+          python tests/agent_http_check.py
+          python tests/ingest_replay_check.py
+          python tests/backup_space_check.py
+
+      - name: Menus (by domain / by system) and presentation mode
+        run: |
+          python tests/nav_scheme_check.py
+          python tests/present_check.py
+
+      - name: Platform (document flow, rules, system administration, configuration center, open platform, IoT, base platform)
+        run: |
+          python tests/docflow_check.py
+          python tests/rules_check.py
+          python tests/sysadmin_check.py
+          python tests/cfgcenter_check.py
+          python tests/openplat_check.py
+          python tests/iot_platform_check.py
+          python tests/bp_check.py
+
+      - name: Business modules (master data, production, planning, purchasing, subcontracting, sales, warehouse, quality, product data)
+        run: |
+          python tests/cov_mdm_check.py
+          python tests/cov_mes_check.py
+          python tests/cov_plan_check.py
+          python tests/cov_purchase_check.py
+          python tests/cov_out_check.py
+          python tests/cov_sales_check.py
+          python tests/cov_wms_check.py
+          python tests/cov_qms_check.py
+          python tests/cov_plm_check.py
+
   checks-postgres:
     name: Python checks (PostgreSQL)
     runs-on: ubuntu-24.04   # postgresql-client-16 is available here; ubuntu-latest moves to 26.04

@@ -237,20 +237,21 @@ For front-end work run `npm run dev` in `web/` (Vite on port `5190`, `/api` is p
 
 ## Full feature list
 
-Grouped by the ISA-95 (IEC 62264) activity areas; the left-hand menu of the web UI uses the same structure.
+Grouped by the ISA-95 (IEC 62264) activity areas; the left-hand menu of the web UI uses the same structure by default.
+It can be switched to a "by system" menu, which is the one in the screenshots above.
 
 <details>
 <summary><b>Show the feature matrix for all seven areas</b></summary>
 
 | Area | Main functions |
 |---|---|
-| **Production operations** | • **Master data**: plants, workshops, lines, workstations, materials, BOMs, routings, shifts and teams<br>• **Scheduling and reporting**: finite-capacity scheduling (marks material, downtime, skill, mold and changeover conflicts; what-if analysis), dispatching; reporting from PC, workstation terminal (`/station`) and mobile PWA (`/m`) with gates against duplicate, over-quantity and out-of-sequence reports, missing first-article release and held lots<br>• **Traceability and shop floor**: serialized parts and lots with two-way traceability and reconciliation, andon, clock-in/out and labor hours, team-leader daily reports with approval, cycle-time baselines down to machine actions with drift detection<br>• **Foundry and machining**: heat and nodularization records, least-cost charge optimization, NC program approval and release, tool life and wear estimation from spindle load, casting-to-machining defect trace-back, coordinated scheduling<br>• **Packing and shipping**: ZPL/TSPL/SVG/PDF labels and laser marking, packing and palletizing, shipping notices (JSON, Excel, flat file, EDIFACT), subcontracting |
-| **Quality operations** | • Incoming, in-process, first-article and final inspection templates; nonconformance disposition, rework and re-inspection, 8D reports, SPC and process capability<br>• AIAG-VDA 2019 PFMEA → control plan → inspection templates; gauge calibration (release by electronic signature) and MSA (GR&R, bias, linearity)<br>• Controlled documents, engineering changes (ECN) with impact analysis, customer complaints, containment of affected stock and recall simulation |
-| **Maintenance and inventory** | • Equipment register, live monitor and alarms, inspection and preventive maintenance plans, repair orders, spare parts, hourly energy<br>• Receipts and issues, stocktaking, lot hold and release, material requests and kitting, AGV transport tasks |
-| **Planning and business**<br>*(built-in ERP)* | • Sales (price lists, delivery schedules, credit checks, quotations, returns, statements); purchasing (approved suppliers, requisitions, orders, receiving with inspection, supplier ratings)<br>• Multi-level MRP (rough-cut capacity, one-click release of work orders and purchase orders); costing (moving average, actual, standard cost roll-up, variances, period close), receivables and payables, accounting vouchers<br>• External ERP mode: REST API, signed webhooks with retries, staging database |
-| **Equipment connectivity** | • MQTT (UNS), Sparkplug B, OPC UA (subscribe or poll, address-space browsing), Modbus TCP, HTTP push, staging database<br>• Delivery package import (`points.xlsx` point table, `layout.dxf` floor plan, `*.glb` 3D models): validation preview, tag-by-tag check and acceptance report<br>• Time series for every tag (raw values and 1 min / 1 h rollups, TimescaleDB when available), store-and-forward during database outages, 2D/3D live plant map |
+| **Production operations** | • **Master data**: plants, workshops, lines, workstations, materials, BOMs, routings, shifts and teams<br>• **Scheduling and reporting**: finite-capacity scheduling (marks material, downtime, skill, mold and changeover conflicts; what-if analysis), dispatching; reporting from PC, workstation terminal (`/station`) and mobile PWA (`/m`) with gates against duplicate, over-quantity and out-of-sequence reports, missing first-article release and held lots<br>• **Traceability and shop floor**: serialized parts and lots with two-way traceability and reconciliation, andon, clock-in/out and labor hours, team-leader daily reports with approval, cycle-time baselines down to machine actions with drift detection<br>• **Execution**: parameter packs and electronic work instructions, loading checks for materials, line-side material, transfers and lot genealogy, shift handover and roster, piece rates, pre-production readiness checks, process engine for scan stations (`/ps`)<br>• **Foundry and machining**: heat and nodularization records, least-cost charge optimization, NC program approval and release, tool life and wear estimation from spindle load, casting-to-machining defect trace-back, coordinated scheduling<br>• **Packing and shipping**: ZPL/TSPL/SVG/PDF labels and laser marking, packing and palletizing, shipping notices (JSON, Excel, flat file, EDIFACT), subcontracting; label rules and label pool for raw materials and output |
+| **Quality operations** | • Incoming, in-process, first-article and final inspection templates; nonconformance disposition, rework and re-inspection, 8D reports, SPC and process capability<br>• AIAG-VDA 2019 PFMEA → control plan → inspection templates; gauge calibration (release by electronic signature) and MSA (GR&R, bias, linearity)<br>• Controlled documents, engineering changes (ECN) with impact analysis, customer complaints, containment of affected stock and recall simulation<br>• Sampling plans with switching rules, skip-lot, concessions; system, process and product audits, management review, quality objectives and cost of poor quality; laboratory and retained samples, training and qualification, risk and product safety, warranty claims and satisfaction |
+| **Maintenance and inventory** | • Equipment register, live monitor and alarms, inspection and preventive maintenance plans, repair orders, spare parts, hourly energy<br>• Receipts and issues, stocktaking, lot hold and release, material requests and kitting, AGV transport tasks<br>• **Warehouse**: receiving and put-away tasks, transfers and moves, cycle counts and recounts, waves and picking, replenishment rules, stock status and attribute changes, lot ledger and expiry, age / turnover / ABC reports, robot control system interface<br>• **Assets**: work pages for spot checks, patrols and maintenance with rectifications, tooling and mold register with life, fixed assets, work safety (permits, lock-out/tag-out, special equipment), equipment health and predictive maintenance |
+| **Planning and business**<br>*(built-in ERP)* | • Sales (price lists, delivery schedules, credit checks, quotations, returns, statements); purchasing (approved suppliers, requisitions, orders, receiving with inspection, supplier ratings)<br>• Multi-level MRP (rough-cut capacity, one-click release of work orders and purchase orders); costing (moving average, actual, standard cost roll-up, variances, period close), receivables and payables, accounting vouchers<br>• Forecasts, master schedule, capacity load, capable-to-promise and what-if analysis; customer credit, quotations, contracts and dunning; supplier onboarding, requests for quotation, contracts, expediting, ratings and payment requests; outsourcing with material issue, progress, receipts, losses and settlement<br>• Product development: engineering BOM and variants, special characteristics, mold requests and trials, substances and regulatory compliance, projects and stages<br>• External ERP mode: REST API, signed webhooks with retries, staging database |
+| **Equipment connectivity** | • MQTT (UNS), Sparkplug B, OPC UA (subscribe or poll, address-space browsing), Modbus TCP, HTTP push, staging database<br>• Delivery package import (`points.xlsx` point table, `layout.dxf` floor plan, `*.glb` 3D models): validation preview, tag-by-tag check and acceptance report<br>• Time series for every tag (raw values and 1 min / 1 h rollups, TimescaleDB when available), store-and-forward during database outages, 2D/3D live plant map<br>• IoT platform: thing models, devices, remote commands with permissions, firmware updates, linkage rules, video channels, SCADA pages |
 | **Industrial AI** | • Permission-aware assistant panel, AI commentary on daily reports, AI watch over quality, equipment, schedule and material, one-sentence automations, knowledge-base Q&A, AI-assisted tag setup and PLC program reading<br>• Visual agent builder (chat, schedule, event and webhook triggers, human approval steps, step-by-step debugging, action allow-list), `/mcp` endpoint, daily call and token limits |
-| **Platform** | • Page, button and API permissions with plant, workshop and line data scopes, hash-chained audit log, API keys with expiry and IP allow-list<br>• Versioned migrations, scheduled and manual backups with restore drills; custom fields, forms, approval flows, report designer, Excel import framework, four industry templates (foundry, machining, injection molding, assembly), English and Chinese |
+| **Platform** | • Page, button and API permissions with plant, workshop and line data scopes, hash-chained audit log, API keys with expiry and IP allow-list<br>• Versioned migrations, scheduled and manual backups with restore drills; custom fields, forms, approval flows, report designer, Excel import framework, four industry templates (foundry, machining, injection molding, assembly); interface in English, Simplified Chinese, Vietnamese and Traditional Chinese<br>• Master data governance and distribution, document flow (pull, push, quantity control, write-back), business rules and formulas, lifecycles, service-level and alert rules, electronic signatures, numbering rules, print templates<br>• Open platform (applications, event subscriptions, API monitor) and integration platform (connectors, jobs, mappings, message flows), single sign-on (OIDC), data masking, presentation mode |
 
 </details>
 
@@ -279,7 +280,7 @@ both are set):
 | Variable | Default | Meaning |
 |---|---|---|
 | `MOM_DEMO` | off | `1`: demo accounts (`honey123`) and the demo plant. Off: production install |
-| `MOM_DEMO_LANG` | `en` | Demo data language when the database is first created (`en` or `zh`) |
+| `MOM_DEMO_LANG` | `en` | Demo data language when the database is first created (`en`, `zh` or `vi`) |
 | `MOM_LANG` | demo language, else `en` | Default language for requests without a language and for background texts |
 | `MOM_DB` | `sqlite:///<data dir>/mes.db` | Database URL (e.g. `postgresql+psycopg://user:pass@host:5432/smartmom`) |
 | `MOM_DATA` / `MOM_BACKUP_DIR` | `./data` / `<data dir>/backups` | Data directory and backup directory |
@@ -294,17 +295,18 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v1.5.0 (2026-12-15)</b></summary>
+<summary><b>Latest release v2.0.1 (2026-12-XX)</b></summary>
 
-- The AI assistant reads attached files (Excel, CSV, Word, PDF, images): it maps the columns, checks every row and
-  imports them in one go after you approve.
-- It can draft creating, changing or running an action on any record. You see the values before and after, and nothing
-  runs until you approve. Follow-ups such as "the customers just imported" refer to the right records.
-- Units, currencies and user roles are picked from a list. Records can be copied together with their detail lines, and
-  detail lines can be deleted in place.
-- Save errors name the field that is duplicated or missing. On PostgreSQL, new records can be saved again after data was
-  imported with its ids.
-- One database migration, run at startup, and two new Python packages. Full history in [CHANGELOG.md](CHANGELOG.md).
+- Newly open modules: warehouse, purchasing and suppliers, sales and customers, planning, outsourcing, quality system,
+  assets and equipment health, product development, IoT platform, master data governance.
+- The platform gains document flow, business rules, numbering rules, print templates, the open and integration
+  platforms, single sign-on and a presentation mode.
+- A "by system" menu: switch under **System → Interface Settings → Menu Scheme** or with `MOM_NAV_SCHEME=system`; "by domain" stays the
+  default. The interface is now also available in Vietnamese and Traditional Chinese.
+- Security: stored passwords and tokens are no longer shown to anyone without the right to them, and resetting a password
+  no longer writes it to the audit log. Change passwords that an administrator reset before the upgrade.
+- 1.4.0 and 1.5.0 databases are upgraded at startup and keep their data; one new Python package. Back up first. Full
+  history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
@@ -314,7 +316,7 @@ and [docs/ai.md](docs/ai.md).
 
 | | Open source | Commercial |
 |---|---|---|
-| Version | 1.x, free under AGPL-3.0 | At least 3 versions ahead of the open-source edition |
+| Version | 2.x, free under AGPL-3.0 | At least 3 versions ahead of the open-source edition |
 | Industry packs | Four built-in industry templates: foundry, machining, injection molding, assembly | Additional exclusive industry packs and extension kits |
 | Mobile app | Not available yet | Included |
 | Services | Community support (GitHub issues) | Technical support, implementation, maintenance, customization and other services (implementation, maintenance and customization priced according to requirements) |

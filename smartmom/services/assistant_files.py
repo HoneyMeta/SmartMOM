@@ -9,7 +9,7 @@
 不把整份文件发给模型：系统提示里只有每个附件一行摘要；模型用工具按需读——
   read_attachment   结构（工作表、表头所在行、分组表头、列类型 / 填写率 / 样例）+ 一页数据行（最多 50 行，单元格截到 80 字）；
                     文档给一段文字（每次最多 4000 字，可翻页）；图片给 OCR 文字，或说明这轮已经把图发给能看图的模型，或请用户描述
-  map_attachment    列 → 目标数据的字段（规则：中文名 / 英文名 / 别名精确匹配，再按相似度；模型可以给 mapping 改），
+  map_attachment    列 → 目标数据的字段（规则：中文名 / 英文 / 越南语名 / 别名精确匹配，再按相似度；模型可以给 mapping 改），
                     再按导入框架真跑一遍校验（不写库）：新增 / 更新 / 跳过 / 错误多少，找不到的引用、类型不对、文件内重复、库里已有
   propose_import    建一个导入任务 + 一张"导入"草稿（改动对比里是新增 / 更新多少和样例），用户审批通过后在同一个事务里按导入框架写入
                     （任何一行失败整批回滚；审计来源 AI；导入任务记录在"数据导入"里也能看到）
@@ -321,11 +321,12 @@ def _col_names(col):
     names = [col.label, col.key, *col.aliases]
     if ' ' in col.label.strip():
         names.append(col.label.strip().rsplit(' ', 1)[0])
-    t = _i18n._lookup(col.label, 'en')
-    if t:
-        names.append(t)
-        if ' (' in t:
-            names.append(t.split(' (')[0])
+    for lang in ('en', 'vi'):
+        t = _i18n._lookup(col.label, lang)
+        if t:
+            names.append(t)
+            if ' (' in t:
+                names.append(t.split(' (')[0])
     return [n for n in names if n]
 
 

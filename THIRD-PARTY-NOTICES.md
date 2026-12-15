@@ -61,6 +61,7 @@ From `requirements.txt` and `replayer/requirements.txt`.
 | pdfplumber | table detection in PDF attachments | MIT |
 | pdfminer.six (via pdfplumber) | PDF parsing for table detection | MIT |
 | charset-normalizer, cryptography (via pdfminer.six) | text encoding detection; encrypted PDFs | MIT; Apache-2.0 OR BSD-3-Clause (the wheel bundles OpenSSL, Apache-2.0) |
+| opencc-python-reimplemented (OpenCC dictionaries) | Traditional Chinese (zh-TW) UI text, converted from Simplified | Apache-2.0 |
 
 psycopg and asyncua are used unmodified as separately installed libraries, as the LGPL permits. If you distribute
 SmartMOM, including under a commercial license, keep them replaceable (as installed packages) and include their
@@ -84,10 +85,13 @@ From `web/package.json`; bundled into `web/dist` by the build.
 | Vue Router | routing | MIT |
 | Vue I18n | translations | MIT |
 | Element Plus, @element-plus/icons-vue | UI components, icons | MIT |
+| Day.js | date picker / relative time locales (vi, zh-TW, zh-CN) | MIT |
 | Apache ECharts | charts | Apache-2.0 |
 | three.js | 3D plant view | MIT |
 | Vue Flow (`@vue-flow/core`, `background`, `controls`, `minimap`) | agent flow editor | MIT |
 | ZXing (`web/public/vendor/`) | barcode and QR code scanning in the browser | Apache-2.0 |
+| hls.js 1.5.20 (`web/public/vendor/`) | HLS camera streams in the IoT video channels (loaded on demand) | Apache-2.0 |
+| mpegts.js 1.8.0 (`web/public/vendor/`) | HTTP-FLV camera streams in the IoT video channels (loaded on demand) | Apache-2.0 |
 
 Build tools (not part of the shipped UI): Vite (MIT), @vitejs/plugin-vue (MIT), TypeScript (Apache-2.0).
 

@@ -28,6 +28,12 @@ from .schema_exec import MODULES as _EXEC_MODULES  # noqa: E402  M5 现场执行
 MODULE_KEYS.update(_EXEC_MODULES)
 from .schema_factory import MODULES as _FACTORY_MODULES  # noqa: E402  M2 工厂模型与接入
 MODULE_KEYS.update(_FACTORY_MODULES)
+from .schema_rules import MODULES as _RULES_MODULES  # noqa: E402  业务配置中心：公式、校验、默认值、SLA、预警、代理（config.<实体>.*）
+MODULE_KEYS.update(_RULES_MODULES)
+from .schema_openplat import MODULES as _OPEN_MODULES  # noqa: E402  开放平台（open.*）、集成中心（integ.*）
+MODULE_KEYS.update(_OPEN_MODULES)
+from .schema_qms_ext import MODULES as _QMS_MODULES  # noqa: E402  质量体系（qms）
+MODULE_KEYS.update(_QMS_MODULES)
 MODULE_KEYS['实施'] = 'impl'  # M3 实施工具：实施任务 impl.impl_task.*（其余功能权限点 impl.* / config.* 在 smartmom/impl/ 里 declare）
 MODULE_LABEL = {v: k for k, v in MODULE_KEYS.items()}
 OPS = {'read': '查看', 'create': '新增', 'update': '修改', 'delete': '删除'}
@@ -75,8 +81,57 @@ for _r, _ps in _EXEC_GRANTS.items():
 from .schema_factory import ROLE_GRANTS as _FACTORY_GRANTS  # noqa: E402  M2：实施工程师 / 设备员可做工厂建模与接入
 for _r, _ps in _FACTORY_GRANTS.items():
     DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_qms_ext import ROLE_GRANTS as _QMS_GRANTS  # noqa: E402  质量体系（qms）：默认写权限
+for _r, _ps in _QMS_GRANTS.items():
+    DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
 from .schema_erp import perms_extend as _erp_perms  # noqa: E402  M4 内置 ERP：sales purchase mrp cost finance erp 模块键 + 销售员 / 采购员 / 财务角色
 _erp_perms(MODULE_KEYS, MODULE_LABEL, DEFAULT_ROLES)
+from .schema_mes_ext import MODULES as _MES_MODULES, ROLE_GRANTS as _MES_GRANTS  # noqa: E402  生产执行
+MODULE_KEYS.update(_MES_MODULES)
+MODULE_LABEL.update({v: k for k, v in _MES_MODULES.items()})
+for _r, _ps in _MES_GRANTS.items():
+    DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_eam_ext import MODULES as _EAM_MODULES, ROLE_GRANTS as _EAM_GRANTS  # noqa: E402  设备运维与健康：eam safety asset phm iot
+MODULE_KEYS.update(_EAM_MODULES)
+MODULE_LABEL.update({v: k for k, v in _EAM_MODULES.items()})
+for _r, _ps in _EAM_GRANTS.items():
+    DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_out import ROLE_GRANTS as _OUT_GRANTS  # noqa: E402  委外管理（outsource.os_*）：质检 / 采购 / 财务 / 经理的默认权限
+for _r, _ps in _OUT_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_plan import ROLE_GRANTS as _PLAN_GRANTS  # noqa: E402  计划管理（mrp.*）：计划员 / 经理 / 销售 / 采购的默认权限
+for _r, _ps in _PLAN_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_sd import ROLE_GRANTS as _SD_GRANTS  # noqa: E402  客户与销售（sales.*）：销售 / 经理 / 财务 / 质量 / 仓库的默认权限
+for _r, _ps in _SD_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_mdm import MODULES as _MDM_MODULES, ROLE_GRANTS as _MDM_GRANTS  # noqa: E402  主数据中心（mdm calendar refdata mdg）
+MODULE_KEYS.update(_MDM_MODULES)
+MODULE_LABEL.update({v: k for k, v in _MDM_MODULES.items()})
+for _r, _ps in _MDM_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_wm import ROLE_GRANTS as _WM_GRANTS  # noqa: E402  仓储物流（warehouse.wm_*）：质检 / 计划 / 班组长 / 设备员 / 财务 / 销售 / 采购的默认权限
+for _r, _ps in _WM_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_plm import MODULES as _PLM_MODULES, ROLE_GRANTS as _PLM_GRANTS  # noqa: E402  研发与工艺（plm.*）：工程师 / 经理 / 质量 / 采购 / 计划的默认权限
+MODULE_KEYS.update(_PLM_MODULES)
+MODULE_LABEL.update({v: k for k, v in _PLM_MODULES.items()})
+for _r, _ps in _PLM_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_pu import ROLE_GRANTS as _PU_GRANTS  # noqa: E402  采购与供应商（purchase.pu_*）：采购 / 质检 / 财务 / 仓管 / 经理的默认权限
+for _r, _ps in _PU_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
+from .schema_bp import ROLE_GRANTS as _BP_GRANTS  # noqa: E402  制造运营基础平台补齐（bp_*：production / master / label / andonx / quality）：跨模块的默认权限
+for _r, _ps in _BP_GRANTS.items():
+    if _r in DEFAULT_ROLES:
+        DEFAULT_ROLES[_r] = (DEFAULT_ROLES[_r][0], DEFAULT_ROLES[_r][1] + [p for p in _ps if p not in DEFAULT_ROLES[_r][1]])
 
 
 def mkey(entity: str) -> str:

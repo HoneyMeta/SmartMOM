@@ -12,23 +12,26 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from . import audit, context, db, perms
+from . import audit, context, db, perms, secretfields
 from .auth import principal
 from .schema import BY_NAME, TABLES
+from .secretfields import HASH_FIELDS, MASK, WRITE_ONLY          # noqa: F401  （别的模块从 crud 取）
 
 router = APIRouter()
 ACTIONS: dict = {}          # (实体, 动作) -> fn(conn, row, body, user) -> dict|None
 HOOKS: dict = {}            # (实体, 'after_save') -> fn(conn, id, user)
 SAVE_HOOKS: list = []       # fn(conn, 实体, id, 用户, 'create'|'update')：通用接口新增 / 修改之后（在 HOOKS 的 after_save 之后，同一事务）
-# M3 可配置（smartmom/impl，见 docs/dev/config.md）：自定义字段的筛选 / 排序 / 搜索 / 导出列 / 引用标签；写入前的守卫（必填、审批流程）
+# M3 可配置（smartmom/impl）：自定义字段的筛选 / 排序 / 搜索 / 导出列 / 引用标签；写入前的守卫（必填、审批流程）
 EXT_FILTER = None           # fn(实体, 表, 字段, 'eq'|'ge'|'lt', 值) -> 条件 | None
 EXT_SORT = None             # fn(实体, 表, 字段) -> 排序表达式 | None
 EXT_SEARCH = None           # fn(实体, 表, 关键词) -> [条件]
 EXT_COLS = None             # fn(实体) -> [(键, 中文名, 取值函数(行))]
 HIDDEN = None               # fn(实体, 用户) -> {字段名}：表单配置里对这个用户的角色隐藏的字段，导出 CSV 时不出这些列（impl/forms.py 挂上）
-HASH_FIELDS = frozenset(('password_hash', 'key_hash', 'token_hash', 'pin_hash', 'secret_hash'))   # 不出通用接口的哈希字段
 LABEL_HOOKS: list = []      # fn(conn, 实体, 行列表)：补 <字段>__label
 GUARDS: list = []           # fn(实体, 操作, 请求体, 用户, 当前行|None) -> None 继续 | dict 直接作为响应返回（如"已提交审批"）；可抛 HTTPException
+SAVE_HOOKS: list = []       # fn(conn, 实体, id, 用户, 'create'|'update')：通用接口新增 / 修改之后（在 HOOKS 的 after_save 之后，同一事务）
+DELETE_HOOKS: list = []     # fn(conn, 实体, 当前行)：通用接口删除之前（同一事务；可抛 HTTPException 拦下）
+ACTION_HOOKS: list = []     # fn(conn, 实体, 行, 动作, 请求体, 用户, 动作结果)：实体动作执行之后（同一事务；如单据转换的反写、自动生单）
 # 命名视图：(实体, 视图名) -> (中文名, fn(table) -> SQL 条件)。列表接口 ?view=<名> 使用；首页计数等也调同一个函数，口径一致
 VIEWS: dict = {}
 
@@ -74,10 +77,7 @@ def attach_labels(conn, entity: str, items: list[dict]):
         _pick_labels(conn, items, picks)
     for h in LABEL_HOOKS:
         h(conn, entity, items)
-    for r in items:                       # 密码 / 密钥 / 令牌 / PIN 的哈希不出通用接口（列表、详情、导出）；界面用不到，谁都不给
-        for k in HASH_FIELDS & r.keys():
-            del r[k]
-    return items
+    return secretfields.mask_rows(entity, items, context.actor())          # 哈希不出通用接口，密钥遮住（smartmom/secretfields.py）
 
 
 def _split(v) -> list:
@@ -97,7 +97,7 @@ def _pick_labels(conn, items, fields):
                 r[f.name + '__label'] = sep.join(_tr(roles.get(x) or x) for x in xs)
 
 
-# 币种下拉：社区版没有币种主数据，列 ISO 4217 在用的代码；常用的在前、带名称
+# 币种下拉：主数据「币种」里启用的在前，再列 ISO 4217 在用的代码（常用的带名称）
 CURRENCY_NAMES = {'CNY': '人民币', 'USD': '美元', 'EUR': '欧元', 'GBP': '英镑', 'JPY': '日元', 'HKD': '港元', 'TWD': '新台币', 'KRW': '韩元', 'SGD': '新加坡元',
                   'MYR': '马来西亚林吉特', 'THB': '泰铢', 'VND': '越南盾', 'IDR': '印尼盾', 'INR': '印度卢比', 'AUD': '澳元', 'CAD': '加元', 'CHF': '瑞士法郎',
                   'MXN': '墨西哥比索', 'BRL': '巴西雷亚尔'}
@@ -126,7 +126,12 @@ def pick_options(kind: str, user=Depends(principal)):
                 opts.setdefault(a, a if not b or b == a else f'{a} {b}')
         return [{'value': a, 'label': x} for a, x in opts.items()]
     if kind == 'currency':
-        return [{'value': x, 'label': f'{x} {_tr(CURRENCY_NAMES[x])}' if x in CURRENCY_NAMES else x} for x in CURRENCY_CODES]
+        from . import i18n
+        t = TABLES['currency']
+        with db.engine.connect() as c:
+            own = {r.code: (r.name if i18n.is_zh() else i18n.seed_value(r.name)) for r in c.execute(sa.select(t.c.code, t.c.name).order_by(t.c.id)) if r.code}
+        names = {**{x: _tr(n) for x, n in CURRENCY_NAMES.items()}, **own}
+        return [{'value': x, 'label': f'{x} {names[x]}' if names.get(x) else x} for x in dict.fromkeys([*own, *CURRENCY_CODES])]
     raise HTTPException(404, _tr('没有这个接口'))
 
 
@@ -201,6 +206,7 @@ def build_query(entity, params: dict, user=None):
     e, t = _ent(entity)
     q = sa.select(t)
     conds = []
+    secret = HASH_FIELDS | secretfields.masked(entity, user) | ({'value'} if entity == 'setting' else set())          # 看不到的字段也不能拿来筛选、排序（否则能一位一位试出来）
     sc = perms.scope_cond(user, entity, t)
     if sc is not None:
         conds.append(sc)
@@ -211,7 +217,7 @@ def build_query(entity, params: dict, user=None):
         conds.append(VIEWS[(entity, vname)][1](t))
     kw = (params.get('q') or '').strip()
     if kw:
-        cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in e.fields if f.t == 'str'][:3]
+        cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in e.fields if f.t == 'str' and f.name not in secret][:3]
         conds.append(sa.or_(*[c.ilike(f'%{kw}%') for c in cols], *(EXT_SEARCH(entity, t, kw) if EXT_SEARCH else [])))
     for k, v in params.items():
         if k.startswith('f_') and v not in ('', None):
@@ -229,7 +235,7 @@ def build_query(entity, params: dict, user=None):
                 if xc is not None:
                     conds.append(xc)
                 continue
-            if name not in t.c:
+            if name not in t.c or name in secret:
                 continue
             f = next((x for x in e.fields if x.name == name), None)
             val = db.coerce(entity, {name: v})[name] if f else v
@@ -238,14 +244,14 @@ def build_query(entity, params: dict, user=None):
         q = q.where(c)
     sort = params.get('sort') or e.order
     desc = sort.startswith('-')
-    col = t.c.get(sort.lstrip('-'), t.c.id)
+    col = t.c.get(sort.lstrip('-'), t.c.id) if sort.lstrip('-') not in secret else t.c.id
     if sort.lstrip('-').startswith('x_') and EXT_SORT is not None:
         col = EXT_SORT(entity, t, sort.lstrip('-'))
         col = t.c.id if col is None else col
     if sort.lstrip('-').startswith('x_'):          # 自定义字段：空值排最后（PostgreSQL 降序默认空值在前）
         q = q.order_by(col.desc().nulls_last() if desc else col.asc().nulls_last(), t.c.id.desc() if desc else t.c.id.asc())
-    else:
-        q = q.order_by(col.desc() if desc else col.asc(), t.c.id.desc() if desc else t.c.id.asc())
+    else:      # 降序时空值排最后（和 SQLite 一致；PostgreSQL 降序默认空值在前，按得分排名时“数据不足”的会排到第一）
+        q = q.order_by(col.desc().nulls_last() if desc else col.asc(), t.c.id.desc() if desc else t.c.id.asc())
     return q, conds, t
 
 
@@ -315,6 +321,7 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal), request
     if e.internal:
         raise HTTPException(400, _tr('{label}由系统自动记录，不能手工新增', label=e.label))
     _need(user, entity, 'create')
+    body = {k: v for k, v in body.items() if not secretfields.keep(entity, k, v)}
     _scoped(user, entity, body, write=True)
     g = guard(entity, 'create', body, user)
     if g is not None:
@@ -425,7 +432,8 @@ def update_(entity: str, rid: int, body: dict = Body(...), user=Depends(principa
     e, _ = _ent(entity)
     _need(user, entity, 'update')
     ro = {f.name for f in e.fields if f.ro}
-    data = {k: v for k, v in body.items() if k not in ro and k not in ('id', 'created_at', 'updated_at') and not k.endswith('__label')}
+    data = {k: v for k, v in body.items() if k not in ro and k not in ('id', 'created_at', 'updated_at') and not k.endswith('__label')
+            and not secretfields.keep(entity, k, v)}
     for f in e.fields:          # 清空字段要传 null；必填字段不能清空（没传的字段不动）
         if f.req and not f.auto and f.name in data and data[f.name] in (None, ''):
             raise HTTPException(400, _tr('请填写{label}', label=f.label))
@@ -472,6 +480,8 @@ def delete_(entity: str, rid: int, user=Depends(principal)):
                     n = c.execute(sa.select(sa.func.count()).select_from(ot).where(ot.c[f.name] == rid)).scalar()
                     if n:
                         raise HTTPException(400, _tr('还有 {n} 条{label}引用它，不能删除', n=n, label=other.label))
+        for h in DELETE_HOOKS:
+            h(c, entity, cur)
         db.delete(c, entity, rid)
     return {'ok': True}
 
@@ -503,7 +513,10 @@ def run_action(c, entity, row, act, body, user, fn=None):
     after = db.get(c, entity, row['id'])
     d = audit.diff_of(row, after) if after else {}
     if audit.auto_enabled() or user is not None:
+        keep = ('id', 'code') if (res or {}).get('secret') or (body or {}).get('password') else ('msg', 'id', 'code')          # 提示里带着新密码 / 密钥的不记
         audit.audit(c, act, entity, row['id'], diff=d, detail={'action': BY_NAME[entity].actions.get(act, act), 'body': body or None,
-                                                              'result': {k: v for k, v in (res or {}).items() if k in ('msg', 'id', 'code')} or None},
+                                                              'result': {k: v for k, v in (res or {}).items() if k in keep} or None},
                     user=user)
+    for h in ACTION_HOOKS:
+        h(c, entity, after or row, act, body, user, res)
     return res

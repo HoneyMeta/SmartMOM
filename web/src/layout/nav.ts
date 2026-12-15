@@ -1,12 +1,20 @@
 // Left menu: groups → pages. Every existing route can be found here (the Ctrl+K command palette uses it too).
 // feature: required AI feature (when off, the menu item is greyed and the page shows "Disabled"). kw: search keywords (pinyin initials, English, synonyms).
 // perm: required permission (default inferred from path: /e/<entity> → entity read, otherwise page.<path>, see perm.ts). Menu items without permission are hidden.
+// Two schemes: "domain" (default, NAV below: ISA-95 groups → optional section → items) and "system"
+// (navSystems.ts: systems → groups → items, switched under System › Interface Settings or by MOM_NAV_SCHEME=system).
+import { reactive } from 'vue';
 import { $t } from '../i18n';
 import { can, navPerm } from '../perm';
-import { moduleOn } from '../impl/state';          // M3: menus for optional industry-template modules (Foundry / Machining…) are hidden when not enabled
+import { implState, moduleOn } from '../impl/state';          // M3: menus for optional industry-template modules (Foundry / Machining…) are hidden when not enabled
+import { get, session } from '../api';
+import { sys } from '../sysadmin';          // app center: switched-off apps hide their menu group
+import { SYS_OF_GROUP, SYS_PINNED, SYSTEMS, type SysDef } from './navSystems';
 
-export interface NavItem { path: string; label: string; feature?: string; kw?: string; perm?: string; module?: string }
-/** Menus for optional modules (industry template modules): hidden when the module isn't enabled (M3, docs/dev/config.md "Industry Templates") */
+// section: optional sub-heading inside a group (items of a section are kept together; see sectioned()).
+// dyn: link generated from data (what an applied industry template created), not a menu page.
+export interface NavItem { path: string; label: string; feature?: string; kw?: string; perm?: string; module?: string; section?: string; dyn?: boolean }
+/** Menus for optional modules (industry template modules): hidden when the module isn't enabled (M3) */
 export const MODULE_OF: Record<string, string> = { '/foundry/heats': 'foundry', '/foundry/charge': 'foundry', '/e/heat': 'foundry', '/e/treatment_rec': 'foundry',
   '/cross/coplan': 'foundry', '/machining/tools': 'machining', '/e/nc_program': 'machining', '/machining/defects': 'machining' };
 export interface NavGroup { key: string; label: string; icon: string; items: NavItem[] }
@@ -18,6 +26,7 @@ export const NAV: NavGroup[] = [
     { path: '/', label: $t('common.home'), kw: $t('nav.homeDashboardCockpitBoardAlerts') },
     { path: '/screen', label: $t('nav.shopFloorDisplay'), kw: $t('nav.screenDisplayBigScreen') },
     { path: '/m', label: $t('nav.mobileScanToReport'), kw: $t('nav.mobileScanReport') },
+    { path: '/workbench/calendar', label: $t('nav.calendar'), kw: $t('nav.calendarKw') },
   ] },
   { key: 'prod', label: $t('nav.grpProduction'), icon: 'Operation', items: [
     { path: '/e/work_order', label: $t('common.workOrders'), kw: $t('nav.woWorkOrder') },
@@ -40,6 +49,58 @@ export const NAV: NavGroup[] = [
     { path: '/e/heat', label: $t('nav.heatRecords'), kw: 'lc heat' },
     { path: '/e/treatment_rec', label: $t('nav.nodularizationRecords'), kw: $t('nav.nodularizationTreatment') },
     { path: '/ai/daily', label: $t('common.productionDailyReport'), kw: $t('nav.dailyReportPdf') },
+    { path: '/mes/dispatch', label: $t('nav.mesDispatch'), section: $t('nav.secMesExec'), kw: $t('nav.mesDispatchKw') },
+    { path: '/mes/command', label: $t('nav.mesCommand'), section: $t('nav.secMesExec'), kw: $t('nav.mesCommandKw') },
+    { path: '/mes/collab', label: $t('nav.mesCollab'), section: $t('nav.secMesExec'), kw: $t('nav.mesCollabKw') },
+    { path: '/e/production_plan', label: $t('nav.mesProductionPlan'), section: $t('nav.secMesExec') },
+    { path: '/e/process_transfer', label: $t('nav.mesTransfer'), section: $t('nav.secMesExec') },
+    { path: '/mes/lots', label: $t('nav.mesLots'), section: $t('nav.secMesExec') },
+    { path: '/mes/materials', label: $t('nav.mesMaterials'), section: $t('nav.secMesExec') },
+    { path: '/e/wms_request', label: $t('nav.mesWmsRequest'), section: $t('nav.secMesExec') },
+    { path: '/e/wo_change', label: $t('nav.mesWoChange'), section: $t('nav.secMesExec') },
+    { path: '/e/op_pause', label: $t('nav.mesPause'), section: $t('nav.secMesExec') },
+    { path: '/e/mat_lot', label: $t('nav.mesMatLot'), section: $t('nav.secMesExec') },
+    { path: '/mes/roster', label: $t('nav.mesRoster'), section: $t('nav.secMesPeople'), kw: $t('nav.mesRosterKw') },
+    { path: '/e/shift_plan', label: $t('nav.mesShiftPlan'), section: $t('nav.secMesPeople') },
+    { path: '/e/shift_handover', label: $t('nav.mesHandover'), section: $t('nav.secMesPeople'), kw: $t('nav.mesHandoverKw') },
+    { path: '/e/station_auth', label: $t('nav.mesStationAuth'), section: $t('nav.secMesPeople') },
+    { path: '/e/team_category', label: $t('nav.mesTeamCategory'), section: $t('nav.secMesPeople') },
+    { path: '/e/piece_rate', label: $t('nav.mesPieceRate'), section: $t('nav.secMesPeople') },
+    { path: '/mes/board/performance', label: $t('nav.mesPerformance'), section: $t('nav.secMesPeople') },
+    { path: '/mes/settings', label: $t('nav.mesHourRule'), section: $t('nav.secMesPeople') },
+    { path: '/mes/board/production', label: $t('nav.mesBoardProduction'), section: $t('nav.secMesBoards') },
+    { path: '/mes/board/team', label: $t('nav.mesBoardTeam'), section: $t('nav.secMesBoards') },
+    { path: '/mes/board/downtime', label: $t('nav.mesBoardDowntime'), section: $t('nav.secMesBoards') },
+    { path: '/mes/board/inventory', label: $t('nav.mesBoardInventory'), section: $t('nav.secMesBoards') },
+    { path: '/e/bp_wo_prep', label: $t('nav.bpWoPrep'), section: $t('nav.secBpPrep') },
+    { path: '/e/bp_prep_item', label: $t('nav.bpPrepItem'), section: $t('nav.secBpPrep') },
+    { path: '/e/bp_prep_type', label: $t('nav.bpPrepType'), section: $t('nav.secBpPrep') },
+    { path: '/e/bp_wo_tool_req', label: $t('nav.bpWoToolReq'), section: $t('nav.secBpPrep') },
+    { path: '/e/bp_wo_post_req', label: $t('nav.bpWoPostReq'), section: $t('nav.secBpPrep') },
+    { path: '/e/bp_wo_lbtype', label: $t('nav.bpWoLbtype'), section: $t('nav.secBpPrep') },
+    { path: '/e/bp_wo_soft', label: $t('nav.bpWoSoft'), section: $t('nav.secBpPrep') },
+    { path: '/e/work_order?f_status=completed', label: $t('nav.bpWoClose'), section: $t('nav.secBpPrep') },
+    { path: '/e/bp_exc_type', label: $t('nav.bpExcType'), section: $t('nav.secBpExc') },
+    { path: '/e/bp_exc_info', label: $t('nav.bpExcInfo'), section: $t('nav.secBpExc') },
+    { path: '/e/bp_notice_doc', label: $t('nav.bpNoticeDoc'), section: $t('nav.secBpExc') },
+    { path: '/e/bp_watch', label: $t('nav.bpWatch'), section: $t('nav.secBpExc') },
+    { path: '/bp/q/wo_prep_mat', label: $t('nav.bpQWoPrep'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/wo_prep_sum', label: $t('nav.bpQWoPrepSum'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/wo_prep_merge', label: $t('nav.bpQWoPrepMerge'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/wo_loss', label: $t('nav.bpQWoLoss'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/vstock', label: $t('nav.bpQVstock'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/vstock_txn', label: $t('nav.bpQVstockTxn'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/exc_doc', label: $t('nav.bpQExcDoc'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/exc_sum', label: $t('nav.bpQExcSum'), section: $t('nav.secBpRpt') },
+    { path: '/bp/q/sop', label: $t('nav.bpQSop'), section: $t('nav.secBpRpt') },
+    // Process engine (page templates): scan stations made of steps, behaviours, workstation binding, run log; boards
+    { path: '/ps', label: $t('nav.psStations'), section: $t('nav.secProcEngine'), kw: $t('nav.psStationsKw') },
+    { path: '/e/ps_process', label: $t('nav.psProcess'), section: $t('nav.secProcEngine'), kw: $t('nav.psProcessKw') },
+    { path: '/e/ps_behavior', label: $t('nav.psBehavior'), section: $t('nav.secProcEngine') },
+    { path: '/e/ps_binding', label: $t('nav.psBinding'), section: $t('nav.secProcEngine') },
+    { path: '/e/ps_log', label: $t('nav.psLog'), section: $t('nav.secProcEngine') },
+    { path: '/board', label: $t('nav.boards'), section: $t('nav.secProcEngine'), kw: $t('nav.boardsKw') },
+    { path: '/e/board_def', label: $t('nav.boardDefs'), section: $t('nav.secProcEngine') },
   ] },
   { key: 'quality', label: $t('nav.grpQuality'), icon: 'CircleCheck', items: [
     { path: '/quality', label: $t('common.qualityOverview'), kw: 'zl quality' },
@@ -61,6 +122,88 @@ export const NAV: NavGroup[] = [
     { path: '/e/insp_template', label: $t('common.inspectionTemplates'), kw: 'jymb template' },
     { path: '/e/defect_code', label: $t('nav.defectCodes'), kw: 'qxdm defect' },
     { path: '/e/esign', label: $t('nav.eSignatureRecords'), kw: $t('nav.esignESignatureSignature') },
+    { path: '/mes/precheck', label: $t('nav.mesPrecheck'), section: $t('nav.secMesErrorproof'), kw: $t('nav.mesPrecheckKw') },
+    { path: '/mes/feeding', label: $t('nav.mesFeeding'), section: $t('nav.secMesErrorproof'), kw: $t('nav.mesFeedingKw') },
+    { path: '/mes/errorproof', label: $t('nav.mesErrorproof'), section: $t('nav.secMesErrorproof'), kw: $t('nav.mesErrorproofKw') },
+    { path: '/e/containment', label: $t('nav.mesContainment'), section: $t('nav.secMesErrorproof') },
+    { path: '/e/mes_sample', label: $t('nav.mesSample'), section: $t('nav.secMesErrorproof') },
+    { path: '/mes/board/spc', label: $t('nav.mesSpc'), section: $t('nav.secMesErrorproof') },
+    { path: '/mes/board/quality', label: $t('nav.mesBoardQuality'), section: $t('nav.secMesErrorproof') },
+    // QMS coverage (smartmom/qms_ext): sections follow the QMS product's first-level menu
+    { path: '/qms', label: $t('nav.qmsDash'), section: $t('nav.secQmsWork') },
+    { path: '/qms/calendar', label: $t('nav.qmsCalendar'), section: $t('nav.secQmsWork') },
+    { path: '/qms/rules', label: $t('nav.qmsRules'), section: $t('nav.secQmsWork') },
+    { path: '/e/supplier', label: $t('nav.qmsSupplierLib'), section: $t('nav.secQmsSupplier') },
+    { path: '/e/qms_audit?f_kind=supplier', label: $t('nav.qmsSupplierAudit'), section: $t('nav.secQmsSupplier') },
+    { path: '/e/supplier_perf', label: $t('nav.qmsSupplierPerf'), section: $t('nav.secQmsSupplier') },
+    { path: '/e/concession_req', label: $t('nav.qmsConcession'), section: $t('nav.secQmsImprove') },
+    { path: '/e/warranty_claim', label: $t('nav.qmsWarranty'), section: $t('nav.secQmsImprove') },
+    { path: '/e/lesson_learned', label: $t('nav.qmsLessons'), section: $t('nav.secQmsImprove') },
+    { path: '/e/insp_plan', label: $t('nav.qmsInspPlan'), section: $t('nav.secQmsInsp') },
+    { path: '/e/insp_record?f_result=pending', label: $t('nav.qmsInspTask'), section: $t('nav.secQmsInsp') },
+    { path: '/e/insp_group', label: $t('nav.qmsInspGroup'), section: $t('nav.secQmsInsp') },
+    { path: '/e/measure_trigger', label: $t('nav.qmsMeasureTrigger'), section: $t('nav.secQmsInsp') },
+    { path: '/qms/sampling', label: $t('nav.qmsSampling'), section: $t('nav.secQmsInsp') },
+    { path: '/e/sampling_switch', label: $t('nav.qmsSwitch'), section: $t('nav.secQmsInsp') },
+    { path: '/e/skip_rule', label: $t('nav.qmsSkip'), section: $t('nav.secQmsInsp') },
+    { path: '/e/insp_method', label: $t('nav.qmsMethod'), section: $t('nav.secQmsStd') },
+    { path: '/e/insp_type', label: $t('nav.qmsType'), section: $t('nav.secQmsStd') },
+    { path: '/e/insp_freq', label: $t('nav.qmsFreq'), section: $t('nav.secQmsStd') },
+    { path: '/e/insp_basis', label: $t('nav.qmsBasis'), section: $t('nav.secQmsStd') },
+    { path: '/e/severity_rule', label: $t('nav.qmsSeverity'), section: $t('nav.secQmsDefect') },
+    { path: '/e/defect_cause', label: $t('nav.qmsCause'), section: $t('nav.secQmsDefect') },
+    { path: '/e/defect_effect', label: $t('nav.qmsEffect'), section: $t('nav.secQmsDefect') },
+    { path: '/e/disposal_method', label: $t('nav.qmsDisposal'), section: $t('nav.secQmsDefect') },
+    { path: '/e/issue_category', label: $t('nav.qmsIssueCat'), section: $t('nav.secQmsDefect') },
+    { path: '/e/qms_audit', label: $t('nav.qmsAudit'), section: $t('nav.secQmsReview') },
+    { path: '/e/audit_finding', label: $t('nav.qmsFinding'), section: $t('nav.secQmsReview') },
+    { path: '/e/mgmt_review', label: $t('nav.qmsMgmtReview'), section: $t('nav.secQmsReview') },
+    { path: '/e/quality_objective', label: $t('nav.qmsObjective'), section: $t('nav.secQmsReview') },
+    { path: '/e/quality_metric', label: $t('nav.qmsMetric'), section: $t('nav.secQmsReview') },
+    { path: '/qms/copq', label: $t('nav.qmsCopq'), section: $t('nav.secQmsReview') },
+    { path: '/e/customer_score', label: $t('nav.qmsCustScore'), section: $t('nav.secQmsReview') },
+    { path: '/e/scorecard_template', label: $t('nav.qmsScoreTpl'), section: $t('nav.secQmsReview') },
+    { path: '/e/satisfaction_survey', label: $t('nav.qmsSurvey'), section: $t('nav.secQmsReview') },
+    { path: '/e/capability_study', label: $t('nav.qmsCapability'), section: $t('nav.secQmsProcess') },
+    { path: '/e/poka_yoke', label: $t('nav.qmsPoka'), section: $t('nav.secQmsProcess') },
+    { path: '/e/ecn', label: $t('nav.qmsChange'), section: $t('nav.secQmsRisk') },
+    { path: '/e/risk_item', label: $t('nav.qmsRisk'), section: $t('nav.secQmsRisk') },
+    { path: '/qms/risk', label: $t('nav.qmsRiskMatrix'), section: $t('nav.secQmsRisk') },
+    { path: '/e/contingency_plan', label: $t('nav.qmsContingency'), section: $t('nav.secQmsRisk') },
+    { path: '/e/product_safety', label: $t('nav.qmsSafety'), section: $t('nav.secQmsSafety') },
+    { path: '/e/recall_event', label: $t('nav.qmsRecall'), section: $t('nav.secQmsSafety') },
+    { path: '/e/reg_compliance', label: $t('nav.qmsCompliance'), section: $t('nav.secQmsSafety') },
+    { path: '/e/csr_doc', label: $t('nav.qmsCsrDoc'), section: $t('nav.secQmsSafety') },
+    { path: '/e/record_class', label: $t('nav.qmsRecord'), section: $t('nav.secQmsTraining') },
+    { path: '/qms/training', label: $t('nav.qmsQual'), section: $t('nav.secQmsTraining') },
+    { path: '/e/training_plan', label: $t('nav.qmsTrPlan'), section: $t('nav.secQmsTraining') },
+    { path: '/e/training_request', label: $t('nav.qmsTrReq'), section: $t('nav.secQmsTraining') },
+    { path: '/e/training_record', label: $t('nav.qmsTrRec'), section: $t('nav.secQmsTraining') },
+    { path: '/e/training_eval', label: $t('nav.qmsTrEval'), section: $t('nav.secQmsTraining') },
+    { path: '/e/lab_test', label: $t('nav.qmsLab'), section: $t('nav.secQmsLab') },
+    { path: '/e/lab_capability', label: $t('nav.qmsLabCap'), section: $t('nav.secQmsLab') },
+    { path: '/e/lab_qual', label: $t('nav.qmsLabQual'), section: $t('nav.secQmsLab') },
+    { path: '/e/retained_sample', label: $t('nav.qmsSample'), section: $t('nav.secQmsLab') },
+    { path: '/e/sample_type', label: $t('nav.qmsSampleType'), section: $t('nav.secQmsLab') },
+    { path: '/e/qms_timing_rule', label: $t('nav.qmsTiming'), section: $t('nav.secQmsSettings') },
+    { path: '/e/concession_route', label: $t('nav.qmsRoute'), section: $t('nav.secQmsSettings') },
+    { path: '/e/qms_alert_rule', label: $t('nav.qmsAlert'), section: $t('nav.secQmsSettings') },
+    { path: '/e/qms_entry_point', label: $t('nav.qmsEntry'), section: $t('nav.secQmsSettings') },
+    { path: '/e/change_type_4m', label: $t('nav.qms4m'), section: $t('nav.secQmsSettings') },
+    { path: '/e/npi_stage', label: $t('nav.qmsNpi'), section: $t('nav.secQmsSettings') },
+    { path: '/e/ppap_level_cfg', label: $t('nav.qmsPpapLvl'), section: $t('nav.secQmsSettings') },
+    { path: '/e/bp_resp', label: $t('nav.bpResp'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_insp_loc', label: $t('nav.bpInspLoc'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_shelf_life', label: $t('nav.bpShelfLife'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_red_card', label: $t('nav.bpRedCard'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_spc_spec?f_scope=material', label: $t('nav.bpSpcSpecMat'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_spc_spec?f_scope=item', label: $t('nav.bpSpcSpecItem'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_spc_rule', label: $t('nav.bpSpcRule'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_spc_coef', label: $t('nav.bpSpcCoef'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_spc_sample?f_kind=var', label: $t('nav.bpSpcSampleVar'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_spc_sample?f_kind=attr', label: $t('nav.bpSpcSampleAttr'), section: $t('nav.secBpQual') },
+    { path: '/bp/q/spc_samples', label: $t('nav.bpQSpcSamples'), section: $t('nav.secBpQual') },
+    { path: '/e/bp_stock_qc', label: $t('nav.bpStockQc'), section: $t('nav.secBpQual') },
   ] },
   { key: 'maint', label: $t('nav.grpMaintenance'), icon: 'Monitor', items: [
     { path: '/e/equipment', label: $t('common.equipmentRegister'), kw: $t('nav.equipmentRegisterAssetLedger') },
@@ -75,6 +218,86 @@ export const NAV: NavGroup[] = [
     { path: '/machining/tools', label: $t('common.toolLifeMonitoring'), kw: $t('nav.toolCuttingToolWearLife') },
     { path: '/e/nc_program', label: $t('common.ncPrograms'), kw: $t('nav.ncCncProgram') },
     { path: '/energy', label: $t('common.energyAnalysis'), kw: $t('nav.energyPowerConsumption') },
+    { path: '/e/env_point', label: $t('nav.mesEnv'), section: $t('nav.secMesEnv'), kw: $t('nav.mesEnvKw') },
+    { path: '/e/tooling_type', label: $t('nav.mesToolingType'), section: $t('nav.secMesEnv') },
+    { path: '/e/equip_category', label: $t('eamNav.equipCategory'), section: $t('nav.secEamBase'), kw: 'sbfl equipment category class' },
+    { path: '/e/device_template', label: $t('eamNav.equipModel'), section: $t('nav.secEamBase'), kw: 'sbmx equipment model brand spec grade' },
+    { path: '/e/equip_bom', label: $t('eamNav.equipBom'), section: $t('nav.secEamBase'), kw: 'sbbom structure template parts' },
+    { path: '/e/equip_struct', label: $t('eamNav.equipStruct'), section: $t('nav.secEamBase'), kw: 'sbjg structure instance parts run hours' },
+    { path: '/e/manufacturer', label: $t('eamNav.manufacturer'), section: $t('nav.secEamBase'), kw: 'cjxx manufacturer vendor service' },
+    { path: '/eam/work/spot', label: $t('eamNav.spotOrders'), section: $t('nav.secEamSpot'), kw: 'djgd spot check order execute' },
+    { path: '/eam/records/spot', label: $t('eamNav.spotRecords'), section: $t('nav.secEamSpot'), kw: 'djjl spot check record' },
+    { path: '/e/maint_plan?f_mtype=spot', label: $t('eamNav.spotPlans'), section: $t('nav.secEamSpot'), kw: 'djjh spot check plan schedule' },
+    { path: '/e/rectification?f_kind=spot', label: $t('eamNav.spotRects'), section: $t('nav.secEamSpot'), kw: 'djzg rectification corrective' },
+    { path: '/e/check_template?f_kind=spot', label: $t('eamNav.spotTemplates'), section: $t('nav.secEamSpot'), kw: 'djmb check template' },
+    { path: '/e/check_item?f_kind=spot', label: $t('eamNav.spotItems'), section: $t('nav.secEamSpot'), kw: 'djx check item rule' },
+    { path: '/eam/work/patrol', label: $t('eamNav.patrolOrders'), section: $t('nav.secEamPatrol'), kw: 'xjgd patrol inspection order' },
+    { path: '/eam/records/patrol', label: $t('eamNav.patrolRecords'), section: $t('nav.secEamPatrol'), kw: 'xjjl patrol record' },
+    { path: '/e/maint_plan?f_mtype=patrol', label: $t('eamNav.patrolPlans'), section: $t('nav.secEamPatrol'), kw: 'xjjh patrol plan' },
+    { path: '/e/rectification?f_kind=patrol', label: $t('eamNav.patrolRects'), section: $t('nav.secEamPatrol'), kw: 'xjzg patrol rectification' },
+    { path: '/e/patrol_route', label: $t('eamNav.patrolRoutes'), section: $t('nav.secEamPatrol'), kw: 'xjlx patrol route' },
+    { path: '/e/patrol_point', label: $t('eamNav.patrolPoints'), section: $t('nav.secEamPatrol'), kw: 'xjd patrol point' },
+    { path: '/e/check_template?f_kind=patrol', label: $t('eamNav.patrolTemplates'), section: $t('nav.secEamPatrol'), kw: 'xjmb patrol template' },
+    { path: '/e/check_item?f_kind=patrol', label: $t('eamNav.patrolItems'), section: $t('nav.secEamPatrol'), kw: 'xjx patrol item' },
+    { path: '/eam/work/maint', label: $t('eamNav.maintOrders'), section: $t('nav.secEamMaint'), kw: 'bygd maintenance order pm' },
+    { path: '/eam/records/maint', label: $t('eamNav.maintRecords'), section: $t('nav.secEamMaint'), kw: 'byjl maintenance record' },
+    { path: '/e/maint_plan?f_mtype=maint', label: $t('eamNav.maintPlans'), section: $t('nav.secEamMaint'), kw: 'byjh maintenance plan pm' },
+    { path: '/e/check_template?f_kind=maint', label: $t('eamNav.maintTemplates'), section: $t('nav.secEamMaint'), kw: 'bymb maintenance template level' },
+    { path: '/e/check_item?f_kind=maint', label: $t('eamNav.maintItems'), section: $t('nav.secEamMaint'), kw: 'bybzx maintenance standard item' },
+    { path: '/eam/sop?f_kind=sop', label: $t('eamNav.sopLibrary'), section: $t('nav.secEamKnow'), kw: 'bzzy sop standard work instruction' },
+    { path: '/e/fault_report', label: $t('eamNav.faultReports'), section: $t('nav.secEamRepair'), kw: 'gzsb fault report breakdown' },
+    { path: '/e/repair_order?view=requests', label: $t('eamNav.repairRequests'), section: $t('nav.secEamRepair'), kw: 'wxsq repair request approval' },
+    { path: '/e/repair_order?view=records', label: $t('eamNav.repairRecords'), section: $t('nav.secEamRepair'), kw: 'wxjl repair record cost hours' },
+    { path: '/e/spare_txn?f_kind=in', label: $t('eamNav.spareIn'), section: $t('nav.secEamSpare'), kw: 'bjrk spare receipt acceptance' },
+    { path: '/e/spare_request', label: $t('eamNav.spareRequests'), section: $t('nav.secEamSpare'), kw: 'lysq spare requisition issue' },
+    { path: '/e/tooling?view=molds', label: $t('eamNav.moldLedger'), section: $t('nav.secEamTooling'), kw: 'mjtz mold register' },
+    { path: '/e/tooling?view=fixtures', label: $t('eamNav.fixtureLedger'), section: $t('nav.secEamTooling'), kw: 'gzjj fixture gauge register' },
+    { path: '/e/tooling_txn', label: $t('eamNav.toolingTxn'), section: $t('nav.secEamTooling'), kw: 'lyyh mold borrow return repair' },
+    { path: '/eam/tooling/life', label: $t('eamNav.toolingLife'), section: $t('nav.secEamTooling'), kw: 'mcsm mold life shots alert' },
+    { path: '/e/work_permit', label: $t('eamNav.workPermits'), section: $t('nav.secEamSafety'), kw: 'zyxkz work permit hot work' },
+    { path: '/e/special_equipment', label: $t('eamNav.specialEquip'), section: $t('nav.secEamSafety'), kw: 'tzsb special equipment inspection' },
+    { path: '/e/loto', label: $t('eamNav.loto'), section: $t('nav.secEamSafety'), kw: 'loto lockout tagout' },
+    { path: '/e/safety_incident', label: $t('eamNav.incidents'), section: $t('nav.secEamSafety'), kw: 'sgsj incident accident' },
+    { path: '/e/hazard', label: $t('eamNav.hazards'), section: $t('nav.secEamSafety'), kw: 'yhpc hazard' },
+    { path: '/e/safety_cert', label: $t('eamNav.safetyCerts'), section: $t('nav.secEamSafety'), kw: 'aqpx safety training certificate' },
+    { path: '/e/fixed_asset', label: $t('eamNav.assets'), section: $t('nav.secEamAsset'), kw: 'zckp fixed asset card' },
+    { path: '/e/asset_accept', label: $t('eamNav.assetAccept'), section: $t('nav.secEamAsset'), kw: 'zcys asset acceptance capitalize' },
+    { path: '/e/asset_transfer', label: $t('eamNav.assetTransfer'), section: $t('nav.secEamAsset'), kw: 'zcdb asset transfer handover' },
+    { path: '/e/asset_scrap', label: $t('eamNav.assetScrap'), section: $t('nav.secEamAsset'), kw: 'zcbf asset scrap disposal' },
+    { path: '/e/asset_ledger', label: $t('eamNav.assetLedger'), section: $t('nav.secEamAsset'), kw: 'zcbd asset ledger change' },
+    { path: '/eam/asset', label: $t('eamNav.assetRecon'), section: $t('nav.secEamAsset'), kw: 'qjdz reconcile depreciation' },
+    { path: '/eam/cockpit', label: $t('eamNav.cockpit'), section: $t('nav.secEamAnalysis'), kw: 'qcyx cockpit board' },
+    { path: '/eam/analysis', label: $t('eamNav.analysis'), section: $t('nav.secEamAnalysis'), kw: 'kkx reliability mtbf mttr cost hours benchmark' },
+    { path: '/e/fault_code', label: $t('eamNav.faultCodes'), section: $t('nav.secEamSettings'), kw: 'gzdm fault code symptom cause' },
+    { path: '/e/check_category', label: $t('eamNav.checkCategories'), section: $t('nav.secEamSettings'), kw: 'xmlb item category' },
+    { path: '/e/team?view=maint', label: $t('eamNav.maintTeams'), section: $t('nav.secEamSettings'), kw: 'whtd maintenance team' },
+    { path: '/e/spare_type', label: $t('eamNav.spareTypes'), section: $t('nav.secEamSettings'), kw: 'bjlx spare type' },
+    { path: '/e/tooling_category', label: $t('eamNav.toolingCategories'), section: $t('nav.secEamSettings'), kw: 'mjfl mold category' },
+    { path: '/e/tooling_policy', label: $t('eamNav.toolingPolicies'), section: $t('nav.secEamSettings'), kw: 'smcl life policy' },
+    { path: '/e/ppe_requirement', label: $t('eamNav.ppe'), section: $t('nav.secEamSettings'), kw: 'fhyq ppe' },
+    { path: '/e/env_requirement', label: $t('eamNav.envReq'), section: $t('nav.secEamSettings'), kw: 'hjyq environment' },
+    { path: '/e/safety_note', label: $t('eamNav.notes'), section: $t('nav.secEamSettings'), kw: 'zysx precautions notes' },
+    { path: '/e/disposal_reason', label: $t('eamNav.disposalReasons'), section: $t('nav.secEamSettings'), kw: 'czyy reason code false alarm' },
+    { path: '/phm?tab=health', label: $t('eamNav.phmHealth'), section: $t('nav.secPhm'), kw: 'jkpg health score grade' },
+    { path: '/phm?tab=degradation', label: $t('eamNav.phmDegr'), section: $t('nav.secPhm'), kw: 'lhfx degradation trend deviation' },
+    { path: '/phm?tab=risk', label: $t('eamNav.phmRisk'), section: $t('nav.secPhm'), kw: 'fxfx risk matrix criticality' },
+    { path: '/phm?tab=data', label: $t('eamNav.phmData'), section: $t('nav.secPhm'), kw: 'sjjk data quality completeness stuck' },
+    { path: '/e/phm_prediction', label: $t('eamNav.phmPred'), section: $t('nav.secPhm'), kw: 'ycjg yxwh prediction rul predictive maintenance pdm' },
+    { path: '/e/phm_case', label: $t('eamNav.phmCase'), section: $t('nav.secPhm'), kw: 'zdal diagnosis case alarm' },
+    { path: '/e/maint_suggestion', label: $t('eamNav.phmSug'), section: $t('nav.secPhm'), kw: 'whjy maintenance recommendation' },
+    { path: '/e/fault_mode', label: $t('eamNav.phmFm'), section: $t('nav.secPhm'), kw: 'gzms fault mode' },
+    { path: '/phm?tab=evaluation', label: $t('eamNav.phmEval'), section: $t('nav.secPhm'), kw: 'mxpg backtest precision recall' },
+    { path: '/e/phm_model', label: $t('eamNav.phmModel'), section: $t('nav.secPhm'), kw: 'ycmx pdm model strategy' },
+    { path: '/e/phm_instance', label: $t('eamNav.phmInst'), section: $t('nav.secPhm'), kw: 'mxsl product pdm model instance' },
+    { path: '/e/phm_algo', label: $t('eamNav.phmAlgo'), section: $t('nav.secPhm'), kw: 'sflx pdm model type algorithm' },
+    { path: '/e/phm_feature', label: $t('eamNav.phmFeature'), section: $t('nav.secPhm'), kw: 'tzk feature' },
+    { path: '/e/criticality_rule', label: $t('eamNav.phmCrit'), section: $t('nav.secPhm'), kw: 'gjd criticality abc' },
+    { path: '/phm?tab=spares', label: $t('eamNav.phmSpares'), section: $t('nav.secEamAnalysis'), kw: 'bjxq spare demand forecast' },
+    { path: '/phm?tab=value', label: $t('eamNav.phmValue'), section: $t('nav.secEamAnalysis'), kw: 'jzzz value avoided downtime roi' },
+    { path: '/eam/analysis?tab=benchmark', label: $t('eamNav.benchmark'), section: $t('nav.secEamAnalysis'), kw: 'xndb benchmark same model' },
+    { path: '/e/cost_rate?f_kind=downtime', label: $t('eamNav.valueParams'), section: $t('nav.secEamSettings'), kw: 'jzhs downtime loss rate' },
+    { path: '/eam/rules', label: $t('eamNav.alarmRules'), section: $t('nav.secPhm'), kw: 'gjgz alert rule threshold' },
+    { path: '/e/eval_rule', label: $t('eamNav.evalRules'), section: $t('nav.secPhm'), kw: 'pggz evaluation rule health' },
   ] },
   { key: 'inventory', label: $t('nav.grpInventory'), icon: 'Box', items: [
     { path: '/warehouse', label: $t('common.stock'), kw: $t('nav.stockInventory') },
@@ -89,8 +312,91 @@ export const NAV: NavGroup[] = [
     { path: '/exec/ship', label: $t('common.loadingShippingAsn'), kw: $t('nav.shipShippingAsnLoadingDispatch') },
     { path: '/e/shipment', label: $t('nav.shipmentRecords'), kw: $t('nav.shipmentShippingDelivery') },
     { path: '/exec/outsource', label: $t('common.outsourcing'), kw: $t('nav.outsourceSubcontractHeatTreatment') },
+    { path: '/e/box', label: $t('nav.mesBox'), section: $t('nav.secMesBox'), kw: $t('nav.mesBoxKw') },
+    { path: '/e/box_type', label: $t('nav.mesBoxType'), section: $t('nav.secMesBox') },
+    { path: '/e/box_category', label: $t('nav.mesBoxCategory'), section: $t('nav.secMesBox') },
+    // Warehouse coverage (smartmom/wm): sections follow the prototype's first-level menus
+    { path: '/wm', label: $t('nav.wmOverview'), section: $t('nav.secWmDesk'), kw: $t('nav.wmOverviewKw') },
+    { path: '/impl/reports', label: $t('nav.wmReports'), section: $t('nav.secWmDesk'), kw: $t('nav.wmReportsKw') },
+    { path: '/e/wm_rcv_task', label: $t('nav.wmRcvTask'), section: $t('nav.secWmIn'), kw: $t('nav.wmRcvTaskKw') },
+    { path: '/e/wm_putaway', label: $t('nav.wmPutaway'), section: $t('nav.secWmIn'), kw: $t('nav.wmPutawayKw') },
+    { path: '/e/wm_prod_in', label: $t('nav.wmProdIn'), section: $t('nav.secWmIn'), kw: $t('nav.wmProdInKw') },
+    { path: '/e/os_receipt', label: $t('nav.wmOsReceipt'), section: $t('nav.secWmIn'), kw: $t('nav.wmOsReceiptKw') },
+    { path: '/e/sales_return', label: $t('nav.wmSalesReturn'), section: $t('nav.secWmIn'), kw: $t('nav.wmSalesReturnKw') },
+    { path: '/e/wm_misc_in', label: $t('nav.wmMiscIn'), section: $t('nav.secWmIn'), kw: $t('nav.wmMiscInKw') },
+    { path: '/e/wm_wave', label: $t('nav.wmWave'), section: $t('nav.secWmOut'), kw: $t('nav.wmWaveKw') },
+    { path: '/e/wm_pick', label: $t('nav.wmPick'), section: $t('nav.secWmOut'), kw: $t('nav.wmPickKw') },
+    { path: '/e/wm_ship_task', label: $t('nav.wmShip'), section: $t('nav.secWmOut'), kw: $t('nav.wmShipKw') },
+    { path: '/e/os_issue', label: $t('nav.wmOsIssue'), section: $t('nav.secWmOut'), kw: $t('nav.wmOsIssueKw') },
+    { path: '/e/supplier_return', label: $t('nav.wmSupReturn'), section: $t('nav.secWmOut'), kw: $t('nav.wmSupReturnKw') },
+    { path: '/e/os_return', label: $t('nav.wmOsReturn'), section: $t('nav.secWmOut'), kw: $t('nav.wmOsReturnKw') },
+    { path: '/e/wm_misc_out', label: $t('nav.wmMiscOut'), section: $t('nav.secWmOut'), kw: $t('nav.wmMiscOutKw') },
+    { path: '/e/wm_scrap', label: $t('nav.wmScrap'), section: $t('nav.secWmOut'), kw: $t('nav.wmScrapKw') },
+    { path: '/e/stock', label: $t('nav.wmStock'), section: $t('nav.secWmQuery'), kw: $t('nav.wmStockKw') },
+    { path: '/e/wm_avail', label: $t('nav.wmAvail'), section: $t('nav.secWmQuery'), kw: $t('nav.wmAvailKw') },
+    { path: '/e/wm_transit', label: $t('nav.wmTransit'), section: $t('nav.secWmQuery'), kw: $t('nav.wmTransitKw') },
+    { path: '/e/stock?tab=lot', label: $t('nav.wmLotStock'), section: $t('nav.secWmQuery'), kw: $t('nav.wmLotStockKw') },
+    { path: '/e/wm_special', label: $t('nav.wmSpecial'), section: $t('nav.secWmQuery'), kw: $t('nav.wmSpecialKw') },
+    { path: '/e/wm_transfer', label: $t('nav.wmTransfer'), section: $t('nav.secWmAdj'), kw: $t('nav.wmTransferKw') },
+    { path: '/e/wm_transfer_req', label: $t('nav.wmTransferReq'), section: $t('nav.secWmAdj'), kw: $t('nav.wmTransferReqKw') },
+    { path: '/e/wm_move', label: $t('nav.wmMove'), section: $t('nav.secWmAdj'), kw: $t('nav.wmMoveKw') },
+    { path: '/e/wm_adjust', label: $t('nav.wmAdjust'), section: $t('nav.secWmAdj'), kw: $t('nav.wmAdjustKw') },
+    { path: '/e/wm_status_conv', label: $t('nav.wmStatusConv'), section: $t('nav.secWmAdj'), kw: $t('nav.wmStatusConvKw') },
+    { path: '/e/wm_assembly', label: $t('nav.wmAssembly'), section: $t('nav.secWmAdj'), kw: $t('nav.wmAssemblyKw') },
+    { path: '/e/wm_attr_change', label: $t('nav.wmAttrChange'), section: $t('nav.secWmAdj'), kw: $t('nav.wmAttrChangeKw') },
+    { path: '/e/wm_freeze', label: $t('nav.wmFreeze'), section: $t('nav.secWmAdj'), kw: $t('nav.wmFreezeKw') },
+    { path: '/e/wm_replen', label: $t('nav.wmReplen'), section: $t('nav.secWmAdj'), kw: $t('nav.wmReplenKw') },
+    { path: '/e/wm_replen_rule', label: $t('nav.wmReplenRule'), section: $t('nav.secWmAdj'), kw: $t('nav.wmReplenRuleKw') },
+    { path: '/e/wm_count_plan', label: $t('nav.wmCountPlan'), section: $t('nav.secWmCount'), kw: $t('nav.wmCountPlanKw') },
+    { path: '/e/wm_count', label: $t('nav.wmCount'), section: $t('nav.secWmCount'), kw: $t('nav.wmCountKw') },
+    { path: '/e/wm_recount', label: $t('nav.wmRecount'), section: $t('nav.secWmCount'), kw: $t('nav.wmRecountKw') },
+    { path: '/e/wm_count_adj', label: $t('nav.wmCountAdj'), section: $t('nav.secWmCount'), kw: $t('nav.wmCountAdjKw') },
+    { path: '/e/wm_cycle_plan', label: $t('nav.wmCyclePlan'), section: $t('nav.secWmCount'), kw: $t('nav.wmCyclePlanKw') },
+    { path: '/e/wm_count_report', label: $t('nav.wmCountReport'), section: $t('nav.secWmCount'), kw: $t('nav.wmCountReportKw') },
+    { path: '/e/wm_lot_ledger', label: $t('nav.wmLotLedger'), section: $t('nav.secWmTrace'), kw: $t('nav.wmLotLedgerKw') },
+    { path: '/e/wm_expiry', label: $t('nav.wmExpiry'), section: $t('nav.secWmTrace'), kw: $t('nav.wmExpiryKw') },
+    { path: '/e/part?tab=wm_in', label: $t('nav.wmSerial'), section: $t('nav.secWmTrace'), kw: $t('nav.wmSerialKw') },
+    { path: '/e/wm_rpt_stale', label: $t('nav.wmRptStale'), section: $t('nav.secWmRpt'), kw: $t('nav.wmRptStaleKw') },
+    { path: '/e/wm_rpt_turnover', label: $t('nav.wmRptTurnover'), section: $t('nav.secWmRpt'), kw: $t('nav.wmRptTurnoverKw') },
+    { path: '/e/wm_rpt_abc', label: $t('nav.wmRptAbc'), section: $t('nav.secWmRpt'), kw: $t('nav.wmRptAbcKw') },
+    { path: '/e/wm_rpt_transit', label: $t('nav.wmRptTransit'), section: $t('nav.secWmRpt'), kw: $t('nav.wmRptTransitKw') },
+    { path: '/e/wm_rpt_age', label: $t('nav.wmRptAge'), section: $t('nav.secWmRpt'), kw: $t('nav.wmRptAgeKw') },
+    { path: '/e/wm_rpt_safety', label: $t('nav.wmRptSafety'), section: $t('nav.secWmRpt'), kw: $t('nav.wmRptSafetyKw') },
+    { path: '/e/wm_rpt_io', label: $t('nav.wmRptIo'), section: $t('nav.secWmRpt'), kw: $t('nav.wmRptIoKw') },
+    { path: '/e/wm_carry', label: $t('nav.wmCarry'), section: $t('nav.secWmDev'), kw: $t('nav.wmCarryKw') },
+    { path: '/e/wm_robot', label: $t('nav.wmRobot'), section: $t('nav.secWmDev'), kw: $t('nav.wmRobotKw') },
+    { path: '/e/wm_dev_alarm', label: $t('nav.wmDevAlarm'), section: $t('nav.secWmDev'), kw: $t('nav.wmDevAlarmKw') },
+    { path: '/e/wm_zone_ctrl', label: $t('nav.wmZone'), section: $t('nav.secWmDev'), kw: $t('nav.wmZoneKw') },
+    { path: '/e/wm_rcs_log', label: $t('nav.wmRcsLog'), section: $t('nav.secWmDev'), kw: $t('nav.wmRcsLogKw') },
+    { path: '/e/wm_point_map', label: $t('nav.wmPointMap'), section: $t('nav.secWmDev'), kw: $t('nav.wmPointMapKw') },
+    { path: '/e/box', label: $t('nav.wmCarrier'), section: $t('nav.secWmDev'), kw: $t('nav.wmCarrierKw') },
+    { path: '/e/warehouse?tab=wm_off', label: $t('nav.wmWhEnable'), section: $t('nav.secWmBase'), kw: $t('nav.wmWhEnableKw') },
+    { path: '/e/warehouse?tab=wm_doing', label: $t('nav.wmWhInit'), section: $t('nav.secWmBase'), kw: $t('nav.wmWhInitKw') },
+    { path: '/e/wm_init', label: $t('nav.wmInit'), section: $t('nav.secWmBase'), kw: $t('nav.wmInitKw') },
+    { path: '/e/storage_area', label: $t('nav.wmArea'), section: $t('nav.secWmBase'), kw: $t('nav.wmAreaKw') },
+    { path: '/e/plant', label: $t('nav.wmInvOrg'), section: $t('nav.secWmBase'), kw: $t('nav.wmInvOrgKw') },
+    { path: '/e/material_category', label: $t('nav.wmMatCat'), section: $t('nav.secWmBase'), kw: $t('nav.wmMatCatKw') },
+    { path: '/e/wm_brand', label: $t('nav.wmBrand'), section: $t('nav.secWmBase'), kw: $t('nav.wmBrandKw') },
+    { path: '/e/wm_barcode', label: $t('nav.wmBarcode'), section: $t('nav.secWmBase'), kw: $t('nav.wmBarcodeKw') },
+    { path: '/e/wm_mat_policy', label: $t('nav.wmPolicy'), section: $t('nav.secWmBase'), kw: $t('nav.wmPolicyKw') },
+    { path: '/e/pack_rule', label: $t('nav.wmPack'), section: $t('nav.secWmBase'), kw: $t('nav.wmPackKw') },
+    { path: '/e/wm_stock_status', label: $t('nav.wmStockStatus'), section: $t('nav.secWmBase'), kw: $t('nav.wmStockStatusKw') },
+    { path: '/wm/settings', label: $t('nav.wmSettings'), section: $t('nav.secWmSet'), kw: $t('nav.wmSettingsKw') },
+    { path: '/e/wm_rd_type', label: $t('nav.wmRdType'), section: $t('nav.secWmSet'), kw: $t('nav.wmRdTypeKw') },
+    { path: '/config/dicts', label: $t('nav.wmDicts'), section: $t('nav.secWmSet'), kw: $t('nav.wmDictsKw') },
+    { path: '/config/code-rules', label: $t('nav.wmCodeRules'), section: $t('nav.secWmSet'), kw: $t('nav.wmCodeRulesKw') },
+    { path: '/e/bp_rm_map', label: $t('nav.bpRmMap'), section: $t('nav.secBpInv') },
+    { path: '/e/bp_lb_rule?f_scope=raw', label: $t('nav.bpLbRuleRaw'), section: $t('nav.secBpInv') },
+    { path: '/e/bp_rm_qr', label: $t('nav.bpRmQr'), section: $t('nav.secBpInv') },
+    { path: '/e/bp_lpn?f_kind=detail', label: $t('nav.bpLpnDetail'), section: $t('nav.secBpInv') },
+    { path: '/e/bp_lpn?f_kind=simple', label: $t('nav.bpLpnSimple'), section: $t('nav.secBpInv') },
+    { path: '/e/bp_lpn?f_kind=return', label: $t('nav.bpLpnReturn'), section: $t('nav.secBpInv') },
+    { path: '/e/bp_lpn?f_kind=pack', label: $t('nav.bpLpnPack'), section: $t('nav.secBpInv') },
+    { path: '/e/bp_rack', label: $t('nav.bpRack'), section: $t('nav.secBpInv') },
+    { path: '/bp/q/mat_log', label: $t('nav.bpQMatLog'), section: $t('nav.secBpInv') },
+    { path: '/bp/q/out_doc', label: $t('nav.bpQOutDoc'), section: $t('nav.secBpInv') },
   ] },
-  { key: 'business', label: $t('nav.grpPlanning'), icon: 'Sell', items: [
+  { key: 'sales', label: $t('nav.grpSales'), icon: 'Sell', items: [
     { path: '/sales/board', label: $t('common.orderBoard'), kw: $t('nav.salesBoardOrdersOnTime'), perm: 'sales.sales_order.read' },
     { path: '/sales/orders', label: $t('erpDocs.salesOrder'), kw: $t('nav.soSalesOrderDeliverySchedule'), perm: 'sales.sales_order.read' },
     { path: '/sales/quotes', label: $t('erpDocs.quotation'), kw: $t('nav.quoteQuotation'), perm: 'sales.quotation.read' },
@@ -99,6 +405,41 @@ export const NAV: NavGroup[] = [
     { path: '/e/customer', label: $t('common.customer'), kw: $t('nav.customerCreditLimitPaymentTerms') },
     { path: '/e/price_list', label: $t('nav.priceLists'), kw: $t('nav.priceListUnitPrice') },
     { path: '/e/customer_part', label: $t('nav.customerPartNumbers'), kw: $t('nav.customerPartNumber') },
+    { path: '/sales/workbench', label: $t('nav.sdWorkbench'), section: $t('nav.secSdWork'), kw: $t('nav.sdWorkbenchKw'), perm: 'sales.sales_order.read' },
+    { path: '/e/sd_cust_profile', label: $t('nav.sdProfile'), section: $t('nav.secSdCust'), kw: $t('nav.sdProfileKw') },
+    { path: '/e/sd_address', label: $t('nav.sdAddress'), section: $t('nav.secSdCust'), kw: $t('nav.sdAddressKw') },
+    { path: '/e/sd_partner_fn', label: $t('nav.sdPartner'), section: $t('nav.secSdCust'), kw: $t('nav.sdPartnerKw') },
+    { path: '/e/sd_cust_cert', label: $t('nav.sdCert'), section: $t('nav.secSdCust'), kw: $t('nav.sdCertKw') },
+    { path: '/e/sd_blacklist', label: $t('nav.sdBlacklist'), section: $t('nav.secSdCust'), kw: $t('nav.sdBlacklistKw') },
+    { path: '/e/sd_credit', label: $t('nav.sdCredit'), section: $t('nav.secSdCredit'), kw: $t('nav.sdCreditKw') },
+    { path: '/e/sd_credit_rule', label: $t('nav.sdCreditRule'), section: $t('nav.secSdCredit'), kw: $t('nav.sdCreditRuleKw') },
+    { path: '/e/sd_credit_policy', label: $t('nav.sdCreditPolicy'), section: $t('nav.secSdCredit'), kw: $t('nav.sdCreditPolicyKw') },
+    { path: '/e/sd_inquiry', label: $t('nav.sdInquiry'), section: $t('nav.secSdQuote'), kw: $t('nav.sdInquiryKw') },
+    { path: '/e/sd_price_bom', label: $t('nav.sdPriceBom'), section: $t('nav.secSdQuote'), kw: $t('nav.sdPriceBomKw') },
+    { path: '/e/sd_quote_sim', label: $t('nav.sdQuoteSim'), section: $t('nav.secSdQuote'), kw: $t('nav.sdQuoteSimKw') },
+    { path: '/e/sd_price_rule', label: $t('nav.sdPriceRule'), section: $t('nav.secSdQuote'), kw: $t('nav.sdPriceRuleKw') },
+    { path: '/e/sd_contract', label: $t('nav.sdContract'), section: $t('nav.secSdExec'), kw: $t('nav.sdContractKw') },
+    { path: '/e/sd_pay_plan', label: $t('nav.sdPayPlan'), section: $t('nav.secSdExec'), kw: $t('nav.sdPayPlanKw') },
+    { path: '/e/sd_order_change', label: $t('nav.sdChange'), section: $t('nav.secSdExec'), kw: $t('nav.sdChangeKw') },
+    { path: '/e/sd_reserve', label: $t('nav.sdReserve'), section: $t('nav.secSdExec'), kw: $t('nav.sdReserveKw') },
+    { path: '/e/sd_pod', label: $t('nav.sdPod'), section: $t('nav.secSdExec'), kw: $t('nav.sdPodKw') },
+    { path: '/e/sd_reissue', label: $t('nav.sdReissue'), section: $t('nav.secSdExec'), kw: $t('nav.sdReissueKw') },
+    { path: '/e/sd_dunning_log', label: $t('nav.sdDunning'), section: $t('nav.secSdService'), kw: $t('nav.sdDunningKw') },
+    { path: '/e/customer_statement', label: $t('nav.sdStatement'), section: $t('nav.secSdService'), kw: $t('nav.sdStatementKw') },
+    { path: '/e/sd_dunning_rule', label: $t('nav.sdDunningRule'), section: $t('nav.secSdService'), kw: $t('nav.sdDunningRuleKw') },
+    { path: '/e/sd_complaint_policy', label: $t('nav.sdComplaintPolicy'), section: $t('nav.secSdService'), kw: $t('nav.sdComplaintPolicyKw') },
+    { path: '/e/sd_org', label: $t('nav.sdOrg'), section: $t('nav.secSdBase'), kw: $t('nav.sdOrgKw') },
+    { path: '/e/sd_region', label: $t('nav.sdRegion'), section: $t('nav.secSdBase'), kw: $t('nav.sdRegionKw') },
+    { path: '/e/sd_channel', label: $t('nav.sdChannel'), section: $t('nav.secSdBase'), kw: $t('nav.sdChannelKw') },
+    { path: '/e/sd_team', label: $t('nav.sdTeam'), section: $t('nav.secSdBase'), kw: $t('nav.sdTeamKw') },
+    { path: '/e/sd_rep', label: $t('nav.sdRep'), section: $t('nav.secSdBase'), kw: $t('nav.sdRepKw') },
+    { path: '/e/sd_order_type', label: $t('nav.sdOrderType'), section: $t('nav.secSdBase'), kw: $t('nav.sdOrderTypeKw') },
+    { path: '/e/sd_mat_sales', label: $t('nav.sdMatSales'), section: $t('nav.secSdBase'), kw: $t('nav.sdMatSalesKw') },
+    { path: '/e/sd_delivery_method', label: $t('nav.sdDelivery'), section: $t('nav.secSdBase'), kw: $t('nav.sdDeliveryKw') },
+    { path: '/e/sd_rate', label: $t('nav.sdRate'), section: $t('nav.secSdBase'), kw: $t('nav.sdRateKw') },
+    { path: '/e/pack_rule', label: $t('nav.sdPack'), section: $t('nav.secSdBase'), kw: $t('nav.sdPackKw') },
+  ] },
+  { key: 'purchase', label: $t('nav.grpPurchase'), icon: 'ShoppingCart', items: [
     { path: '/purchase/board', label: $t('common.purchasingBoard'), kw: $t('nav.purchaseBoardArrivalsOverdueSupplier'), perm: 'purchase.purchase_order.read' },
     { path: '/e/purchase_req', label: $t('nav.purchaseRequisitions'), kw: $t('nav.requisitionPurchaseRequest') },
     { path: '/purchase/orders', label: $t('common.purchaseOrder'), kw: $t('nav.poPurchaseOrder'), perm: 'purchase.purchase_order.read' },
@@ -106,9 +447,79 @@ export const NAV: NavGroup[] = [
     { path: '/purchase/returns', label: $t('common.returnToSupplier'), kw: $t('nav.returnToSupplier'), perm: 'purchase.supplier_return.read' },
     { path: '/e/supplier', label: $t('common.suppliers'), kw: $t('nav.supplierVendor') },
     { path: '/e/supplier_material', label: $t('nav.approvedSupplierList'), kw: $t('nav.aslApprovedSupplierPriceSourcing') },
+    { path: '/out', label: $t('nav.outWorkbench'), section: $t('nav.secOutOrder'), kw: $t('nav.outWorkbenchKw'), perm: 'outsource.outsource_order.read' },
+    { path: '/e/outsource_order', label: $t('nav.outOrders'), section: $t('nav.secOutOrder'), kw: $t('nav.outOrdersKw') },
+    { path: '/e/os_bom', label: $t('nav.outBom'), section: $t('nav.secOutOrder'), kw: $t('nav.outBomKw') },
+    { path: '/e/os_issue', label: $t('nav.outIssue'), section: $t('nav.secOutOrder'), kw: $t('nav.outIssueKw') },
+    { path: '/e/os_stock', label: $t('nav.outStock'), section: $t('nav.secOutOrder'), kw: $t('nav.outStockKw') },
+    { path: '/e/os_progress', label: $t('nav.outProgress'), section: $t('nav.secOutTrack'), kw: $t('nav.outProgressKw') },
+    { path: '/e/os_chase', label: $t('nav.outChase'), section: $t('nav.secOutTrack'), kw: $t('nav.outChaseKw') },
+    { path: '/e/os_receipt', label: $t('nav.outReceipt'), section: $t('nav.secOutTrack'), kw: $t('nav.outReceiptKw') },
+    { path: '/e/os_dispose', label: $t('nav.outDispose'), section: $t('nav.secOutTrack'), kw: $t('nav.outDisposeKw') },
+    { path: '/e/os_return', label: $t('nav.outReturn'), section: $t('nav.secOutTrack'), kw: $t('nav.outReturnKw') },
+    { path: '/e/os_rework', label: $t('nav.outRework'), section: $t('nav.secOutTrack'), kw: $t('nav.outReworkKw') },
+    { path: '/e/os_loss', label: $t('nav.outLoss'), section: $t('nav.secOutSettle'), kw: $t('nav.outLossKw') },
+    { path: '/e/os_deduct', label: $t('nav.outDeduct'), section: $t('nav.secOutSettle'), kw: $t('nav.outDeductKw') },
+    { path: '/e/os_settle', label: $t('nav.outSettle'), section: $t('nav.secOutSettle'), kw: $t('nav.outSettleKw') },
+    { path: '/e/os_price', label: $t('nav.outPrice'), section: $t('nav.secOutSettle'), kw: $t('nav.outPriceKw') },
+    { path: '/e/os_qualify', label: $t('nav.outQualify'), section: $t('nav.secOutBase'), kw: $t('nav.outQualifyKw') },
+    { path: '/e/os_change', label: $t('nav.outChange'), section: $t('nav.secOutBase'), kw: $t('nav.outChangeKw') },
+    { path: '/out/settings', label: $t('nav.outSettings'), section: $t('nav.secOutBase'), kw: $t('nav.outSettingsKw'), perm: 'outsource.outsource_order.read' },
+    { path: '/purchase/workbench', label: $t('nav.puWorkbench'), section: $t('nav.secPuWb'), kw: $t('nav.puWorkbenchKw'), perm: 'purchase.purchase_order.read' },
+    { path: '/e/pu_site', label: $t('nav.puSite'), section: $t('nav.secPuLib'), kw: $t('nav.puSiteKw') },
+    { path: '/e/pu_contact', label: $t('nav.puContact'), section: $t('nav.secPuLib'), kw: $t('nav.puContactKw') },
+    { path: '/e/bank_account?view=pu_supplier', label: $t('nav.puBank'), section: $t('nav.secPuLib'), kw: $t('nav.puBankKw') },
+    { path: '/e/pu_onboard', label: $t('nav.puOnboard'), section: $t('nav.secPuOnboard'), kw: $t('nav.puOnboardKw') },
+    { path: '/e/pu_cert', label: $t('nav.puCert'), section: $t('nav.secPuOnboard'), kw: $t('nav.puCertKw') },
+    { path: '/e/qms_audit?f_kind=supplier', label: $t('nav.puAudit'), section: $t('nav.secPuOnboard'), kw: $t('nav.puAuditKw') },
+    { path: '/e/pu_rfq', label: $t('nav.puRfq'), section: $t('nav.secPuSource'), kw: $t('nav.puRfqKw') },
+    { path: '/e/pu_quote', label: $t('nav.puQuote'), section: $t('nav.secPuSource'), kw: $t('nav.puQuoteKw') },
+    { path: '/e/pu_compare', label: $t('nav.puCompare'), section: $t('nav.secPuSource'), kw: $t('nav.puCompareKw') },
+    { path: '/e/pu_price_list', label: $t('nav.puPriceList'), section: $t('nav.secPuSource'), kw: $t('nav.puPriceListKw') },
+    { path: '/e/pu_cat_supply', label: $t('nav.puCatSupply'), section: $t('nav.secPuSource'), kw: $t('nav.puCatSupplyKw') },
+    { path: '/e/pu_contract', label: $t('nav.puContract'), section: $t('nav.secPuExec'), kw: $t('nav.puContractKw') },
+    { path: '/e/pu_change', label: $t('nav.puChange'), section: $t('nav.secPuExec'), kw: $t('nav.puChangeKw') },
+    { path: '/e/pu_asn', label: $t('nav.puAsn'), section: $t('nav.secPuExec'), kw: $t('nav.puAsnKw') },
+    { path: '/e/pu_expedite', label: $t('nav.puExpedite'), section: $t('nav.secPuExec'), kw: $t('nav.puExpediteKw') },
+    { path: '/purchase/workbench?tab=tracking', label: $t('nav.puTracking'), section: $t('nav.secPuExec'), kw: $t('nav.puTrackingKw'), perm: 'purchase.purchase_order.read' },
+    { path: '/e/pu_pay_req', label: $t('nav.puPayReq'), section: $t('nav.secPuSettle'), kw: $t('nav.puPayReqKw') },
+    { path: '/purchase/workbench?tab=recon', label: $t('nav.puRecon'), section: $t('nav.secPuSettle'), kw: $t('nav.puReconKw'), perm: 'purchase.purchase_order.read' },
+    { path: '/e/pu_eval', label: $t('nav.puEval'), section: $t('nav.secPuPerf'), kw: $t('nav.puEvalKw') },
+    { path: '/e/supplier_perf', label: $t('nav.puScorecard'), section: $t('nav.secPuPerf'), kw: $t('nav.puScorecardKw') },
+    { path: '/e/pu_grade_change', label: $t('nav.puGrade'), section: $t('nav.secPuPerf'), kw: $t('nav.puGradeKw') },
+    { path: '/e/pu_freight', label: $t('nav.puFreight'), section: $t('nav.secPuPerf'), kw: $t('nav.puFreightKw') },
+    { path: '/e/pu_freeze', label: $t('nav.puFreeze'), section: $t('nav.secPuRisk'), kw: $t('nav.puFreezeKw') },
+    { path: '/e/pu_blacklist', label: $t('nav.puBlacklist'), section: $t('nav.secPuRisk'), kw: $t('nav.puBlacklistKw') },
+    { path: '/e/partner_category?f_kind=supplier', label: $t('nav.puCategory'), section: $t('nav.secPuBase'), kw: $t('nav.puCategoryKw') },
+    { path: '/e/pu_cert_type', label: $t('nav.puCertType'), section: $t('nav.secPuBase'), kw: $t('nav.puCertTypeKw') },
+    { path: '/e/org_unit?view=pu_org', label: $t('nav.puOrg'), section: $t('nav.secPuBase'), kw: $t('nav.puOrgKw') },
+    { path: '/e/pu_buyer', label: $t('nav.puBuyer'), section: $t('nav.secPuBase'), kw: $t('nav.puBuyerKw') },
+    { path: '/e/pu_doc_type', label: $t('nav.puDocType'), section: $t('nav.secPuBase'), kw: $t('nav.puDocTypeKw') },
+    { path: '/e/pu_eval_tpl', label: $t('nav.puEvalTpl'), section: $t('nav.secPuBase'), kw: $t('nav.puEvalTplKw') },
+    { path: '/e/pu_kpi', label: $t('nav.puKpi'), section: $t('nav.secPuBase'), kw: $t('nav.puKpiKw') },
+    { path: '/e/pu_tolerance', label: $t('nav.puTolerance'), section: $t('nav.secPuBase'), kw: $t('nav.puToleranceKw') },
+    { path: '/purchase/workbench?tab=params', label: $t('nav.puParams'), section: $t('nav.secPuBase'), kw: $t('nav.puParamsKw'), perm: 'purchase.purchase_order.read' },
+    { path: '/e/pu_report_sub', label: $t('nav.puReportSub'), section: $t('nav.secPuBase'), kw: $t('nav.puReportSubKw') },
+  ] },
+  { key: 'plan', label: $t('nav.grpPlan'), icon: 'Calendar', items: [
     { path: '/mrp', label: $t('common.mrp'), kw: $t('nav.mrpMaterialRequirementsPlanningNetti'), perm: 'mrp.mrp_suggestion.read' },
     { path: '/e/forecast', label: $t('nav.demandForecast'), kw: $t('nav.forecastDemand') },
     { path: '/e/mat_plan', label: $t('nav.materialPlanningParameters'), kw: $t('nav.leadTimeLotSizeSafety') },
+    { path: '/plan', label: $t('nav.planWorkbench'), section: $t('nav.secPlanMps'), kw: $t('nav.planWorkbenchKw'), perm: 'mrp.mrp_suggestion.read' },
+    { path: '/e/mps', label: $t('nav.planMps'), section: $t('nav.secPlanMps'), kw: $t('nav.planMpsKw') },
+    { path: '/e/pl_sim', label: $t('nav.planSim'), section: $t('nav.secPlanMps'), kw: $t('nav.planSimKw') },
+    { path: '/e/pl_release', label: $t('nav.planRelease'), section: $t('nav.secPlanMps'), kw: $t('nav.planReleaseKw') },
+    { path: '/e/mps_change', label: $t('nav.planChange'), section: $t('nav.secPlanMps'), kw: $t('nav.planChangeKw') },
+    { path: '/e/pl_load', label: $t('nav.planLoad'), section: $t('nav.secPlanCap'), kw: $t('nav.planLoadKw') },
+    { path: '/e/pl_ctp', label: $t('nav.planCtp'), section: $t('nav.secPlanCap'), kw: $t('nav.planCtpKw') },
+    { path: '/e/mrp_suggestion', label: $t('nav.planOrders'), section: $t('nav.secPlanMrp'), kw: $t('nav.planOrdersKw') },
+    { path: '/e/pl_element', label: $t('nav.planElements'), section: $t('nav.secPlanMrp'), kw: $t('nav.planElementsKw') },
+    { path: '/e/pl_balance', label: $t('nav.planBalance'), section: $t('nav.secPlanMrp'), kw: $t('nav.planBalanceKw') },
+    { path: '/e/pl_fc_consume', label: $t('nav.planFc'), section: $t('nav.secPlanMrp'), kw: $t('nav.planFcKw') },
+    { path: '/e/pl_exception', label: $t('nav.planExc'), section: $t('nav.secPlanTrack'), kw: $t('nav.planExcKw') },
+    { path: '/e/pl_exc_rule', label: $t('nav.planExcRule'), section: $t('nav.secPlanTrack'), kw: $t('nav.planExcRuleKw') },
+  ] },
+  { key: 'finance', label: $t('nav.grpFinance'), icon: 'Money', items: [
     { path: '/finance/cost', label: $t('common.costing'), kw: $t('nav.costCostingVarianceMovingAverage'), perm: 'cost.wo_cost.read' },
     { path: '/finance/arap', label: $t('common.arAp'), kw: $t('nav.arApReceivablesPayablesAging'), perm: 'finance.ar_invoice.read' },
     { path: '/finance/ar_invoices', label: $t('common.salesInvoice'), kw: $t('nav.invoiceSalesInvoiceBilling'), perm: 'finance.ar_invoice.read' },
@@ -117,18 +528,45 @@ export const NAV: NavGroup[] = [
     { path: '/e/cost_rate', label: $t('nav.costRates'), kw: $t('nav.costRateLaborMachineElectricity'), perm: 'cost.cost_rate.read' },
     { path: '/e/acct_map', label: $t('nav.accountMapping'), kw: $t('nav.accountGlMapping'), perm: 'finance.acct_map.read' },
   ] },
+  { key: 'plm', label: $t('nav.grpPlm'), icon: 'Files', items: [
+    { path: '/e/route', label: $t('nav.routings'), kw: 'gylx route' },
+    { path: '/e/process', label: $t('common.operation'), kw: 'gx process' },
+    { path: '/e/bom', label: 'BOM', kw: $t('nav.bomBillOfMaterials') },
+    { path: '/e/changeover', label: $t('nav.changeoverTimes'), kw: $t('nav.changeoverSetup') },
+    { path: '/mes/esop', label: $t('nav.mesEsop'), section: $t('nav.secMesEsop'), kw: $t('nav.mesEsopKw') },
+    { path: '/e/param_pack', label: $t('nav.mesParamPack'), section: $t('nav.secMesEsop') },
+    { path: '/plm', label: $t('nav.plmWorkbench'), section: $t('nav.secPlmWork'), kw: $t('nav.plmWorkbenchKw'), perm: 'plm.plm_ebom.read' },
+    { path: '/e/plm_ebom', label: $t('nav.plmEbom'), section: $t('nav.secPlmBom'), kw: $t('nav.plmEbomKw') },
+    { path: '/e/plm_mat_version', label: $t('nav.plmMatVersion'), section: $t('nav.secPlmBom'), kw: $t('nav.plmMatVersionKw') },
+    { path: '/e/plm_feature', label: $t('nav.plmFeature'), section: $t('nav.secPlmBom'), kw: $t('nav.plmFeatureKw') },
+    { path: '/e/plm_cbom', label: $t('nav.plmCbom'), section: $t('nav.secPlmBom'), kw: $t('nav.plmCbomKw') },
+    { path: '/e/plm_variant', label: $t('nav.plmVariant'), section: $t('nav.secPlmBom'), kw: $t('nav.plmVariantKw') },
+    { path: '/e/plm_special_char', label: $t('nav.plmSpecialChar'), section: $t('nav.secPlmChar'), kw: $t('nav.plmSpecialCharKw') },
+    { path: '/e/plm_design_char', label: $t('nav.plmDesignChar'), section: $t('nav.secPlmChar'), kw: $t('nav.plmDesignCharKw') },
+    { path: '/e/plm_proc_category', label: $t('nav.plmProcCat'), section: $t('nav.secPlmChar'), kw: $t('nav.plmProcCatKw') },
+    { path: '/e/plm_op_resource', label: $t('nav.plmOpRes'), section: $t('nav.secPlmChar'), kw: $t('nav.plmOpResKw') },
+    { path: '/e/plm_mold_request', label: $t('nav.plmMoldReq'), section: $t('nav.secPlmMold'), kw: $t('nav.plmMoldReqKw') },
+    { path: '/e/plm_mold_cost', label: $t('nav.plmMoldCost'), section: $t('nav.secPlmMold'), kw: $t('nav.plmMoldCostKw') },
+    { path: '/e/plm_mold_trial', label: $t('nav.plmMoldTrial'), section: $t('nav.secPlmMold'), kw: $t('nav.plmMoldTrialKw') },
+    { path: '/e/plm_substance', label: $t('nav.plmSubstance'), section: $t('nav.secPlmComply'), kw: $t('nav.plmSubstanceKw') },
+    { path: '/e/plm_declaration', label: $t('nav.plmDecl'), section: $t('nav.secPlmComply'), kw: $t('nav.plmDeclKw') },
+    { path: '/e/plm_comp_check', label: $t('nav.plmCompCheck'), section: $t('nav.secPlmComply'), kw: $t('nav.plmCompCheckKw') },
+    { path: '/e/plm_regulation', label: $t('nav.plmRegulation'), section: $t('nav.secPlmComply'), kw: $t('nav.plmRegulationKw') },
+    { path: '/e/plm_cert', label: $t('nav.plmCert'), section: $t('nav.secPlmComply'), kw: $t('nav.plmCertKw') },
+    { path: '/e/project', label: $t('nav.plmProject'), section: $t('nav.secPlmProj'), kw: $t('nav.plmProjectKw') },
+    { path: '/e/plm_stage_tpl', label: $t('nav.plmStageTpl'), section: $t('nav.secPlmProj'), kw: $t('nav.plmStageTplKw') },
+    { path: '/e/plm_proj_stage', label: $t('nav.plmProjStage'), section: $t('nav.secPlmProj'), kw: $t('nav.plmProjStageKw') },
+    { path: '/e/plm_proj_task', label: $t('nav.plmProjTask'), section: $t('nav.secPlmProj'), kw: $t('nav.plmProjTaskKw') },
+    { path: '/e/plm_requirement', label: $t('nav.plmRequirement'), section: $t('nav.secPlmProj'), kw: $t('nav.plmRequirementKw') },
+  ] },
   { key: 'model', label: $t('nav.grpModel'), icon: 'Cpu', items: [
     { path: '/e/plant', label: $t('common.plant'), kw: 'gc plant' },
     { path: '/e/workshop', label: $t('common.workshop'), kw: 'cj workshop' },
     { path: '/e/line', label: $t('common.line'), kw: 'cx line' },
     { path: '/e/workstation', label: $t('common.workstation'), kw: 'gw workstation' },
-    { path: '/e/route', label: $t('nav.routings'), kw: 'gylx route' },
-    { path: '/e/process', label: $t('common.operation'), kw: 'gx process' },
     { path: '/e/material', label: $t('common.material'), kw: $t('nav.materialItemMasterData') },
     { path: '/e/uom', label: $t('nav.uom'), kw: $t('nav.uomKw') },
     { path: '/e/uom_conv', label: $t('nav.uomConv'), kw: $t('nav.uomConvKw') },
-    { path: '/e/bom', label: 'BOM', kw: $t('nav.bomBillOfMaterials') },
-    { path: '/e/changeover', label: $t('nav.changeoverTimes'), kw: $t('nav.changeoverSetup') },
     { path: '/e/employee', label: $t('common.employees'), kw: $t('nav.employeePeopleStaff') },
     { path: '/e/team', label: $t('common.teams'), kw: 'bz team' },
     { path: '/e/shift', label: $t('common.shift'), kw: 'bc shift' },
@@ -140,6 +578,113 @@ export const NAV: NavGroup[] = [
     { path: '/onboard/twin', label: $t('common.floorPlanDigitalTwin'), kw: $t('nav.twinDxfCad3dFloor') },
     { path: '/onboard/ai', label: $t('nav.aiAssist'), kw: $t('nav.aiPlcCompleteDraftSuspicious') },
     { path: '/e/datasource', label: $t('common.dataSourcesTags'), kw: $t('nav.datasourceMqttOpcModbusCollection') },
+    { path: '/e/material_category', label: $t('nav.mesMaterialCategory'), section: $t('nav.secMesMaster') },
+    { path: '/e/ws_category', label: $t('nav.mesWsCategory'), section: $t('nav.secMesMaster') },
+    // Master data center (mdm theme): sections follow the prototype's first-level menu
+    { path: '/mdm', label: $t('nav.mdmHome'), section: $t('nav.secMdm') },
+    { path: '/mdm/dedup', label: $t('nav.mdmDedupWb'), section: $t('nav.secMdm') },
+    { path: '/e/shift_pattern', label: $t('nav.mdmShiftPattern'), section: $t('nav.secMdmCal') },
+    { path: '/e/holiday', label: $t('nav.mdmHoliday'), section: $t('nav.secMdmCal') },
+    { path: '/e/factory_calendar', label: $t('nav.mdmFactoryCal'), section: $t('nav.secMdmCal') },
+    { path: '/e/calendar_dayoff', label: $t('nav.mdmDayoff'), section: $t('nav.secMdmCal') },
+    { path: '/e/calendar_exception', label: $t('nav.mdmCalException'), section: $t('nav.secMdmCal') },
+    { path: '/mdm/calendar', label: $t('nav.mdmCalMonth'), section: $t('nav.secMdmCal') },
+    { path: '/e/org_unit', label: $t('nav.mdmOrg'), section: $t('nav.secMdmOrg') },
+    { path: '/e/job_post', label: $t('nav.mdmPost'), section: $t('nav.secMdmOrg') },
+    { path: '/e/cost_center', label: $t('nav.mdmCostCenter'), section: $t('nav.secMdmOrg') },
+    { path: '/e/partner_category?f_kind=customer', label: $t('nav.mdmCustCat'), section: $t('nav.secMdmPartner') },
+    { path: '/e/partner_category?f_kind=supplier', label: $t('nav.mdmSupCat'), section: $t('nav.secMdmPartner') },
+    { path: '/e/work_center', label: $t('nav.mdmWorkCenter'), section: $t('nav.secMdmSite') },
+    { path: '/e/warehouse', label: $t('nav.mdmWarehouse'), section: $t('nav.secMdmSite') },
+    { path: '/e/storage_area', label: $t('nav.mdmArea'), section: $t('nav.secMdmSite') },
+    { path: '/e/location', label: $t('nav.mdmLocation'), section: $t('nav.secMdmSite') },
+    { path: '/e/material_category?f_kind=product', label: $t('nav.mdmProductCat'), section: $t('nav.secMdmItem') },
+    { path: '/e/mbom', label: $t('nav.mdmMbom'), section: $t('nav.secMdmItem') },
+    { path: '/mdm/bom-compare', label: $t('nav.mdmBomCompare'), section: $t('nav.secMdmItem') },
+    { path: '/e/sub_plan', label: $t('nav.mdmSubPlan'), section: $t('nav.secMdmItem') },
+    { path: '/e/std_time', label: $t('nav.mdmStdTime'), section: $t('nav.secMdmItem') },
+    { path: '/e/equipment', label: $t('nav.mdmEquipment'), section: $t('nav.secMdmAsset') },
+    { path: '/e/tooling', label: $t('nav.mdmTooling'), section: $t('nav.secMdmAsset') },
+    { path: '/e/gauge_category', label: $t('nav.mdmGaugeCat'), section: $t('nav.secMdmAsset') },
+    { path: '/e/gauge_type', label: $t('nav.mdmGaugeType'), section: $t('nav.secMdmAsset') },
+    { path: '/e/tool_category', label: $t('nav.mdmToolCat'), section: $t('nav.secMdmAsset') },
+    { path: '/e/tool_type', label: $t('nav.mdmToolType'), section: $t('nav.secMdmAsset') },
+    { path: '/e/box', label: $t('nav.mdmCarrier'), section: $t('nav.secMdmAsset') },
+    { path: '/e/box_type', label: $t('nav.mdmCarrierType'), section: $t('nav.secMdmAsset') },
+    { path: '/e/box_category', label: $t('nav.mdmCarrierCat'), section: $t('nav.secMdmAsset') },
+    { path: '/e/downtime_reason', label: $t('nav.mdmDowntime'), section: $t('nav.secMdmCode') },
+    { path: '/e/doc_type', label: $t('nav.mdmDocType'), section: $t('nav.secMdmCode') },
+    { path: '/e/change_type_4m', label: $t('nav.mdmChangeType'), section: $t('nav.secMdmCode') },
+    { path: '/e/hs_code', label: $t('nav.mdmHs'), section: $t('nav.secMdmCode') },
+    { path: '/e/country', label: $t('nav.mdmCountry'), section: $t('nav.secMdmRef') },
+    { path: '/e/admin_region', label: $t('nav.mdmRegion'), section: $t('nav.secMdmRef') },
+    { path: '/e/id_type', label: $t('nav.mdmIdType'), section: $t('nav.secMdmRef') },
+    { path: '/e/industry', label: $t('nav.mdmIndustry'), section: $t('nav.secMdmRef') },
+    { path: '/e/time_zone', label: $t('nav.mdmTimezone'), section: $t('nav.secMdmRef') },
+    { path: '/e/language', label: $t('nav.mdmLanguage'), section: $t('nav.secMdmRef') },
+    { path: '/e/currency', label: $t('nav.mdmCurrency'), section: $t('nav.secMdmFin') },
+    { path: '/e/fx_rate', label: $t('nav.mdmFx'), section: $t('nav.secMdmFin') },
+    { path: '/e/tax_rate', label: $t('nav.mdmTax'), section: $t('nav.secMdmFin') },
+    { path: '/e/pay_term', label: $t('nav.mdmPayTerm'), section: $t('nav.secMdmFin') },
+    { path: '/e/settle_method', label: $t('nav.mdmSettle'), section: $t('nav.secMdmFin') },
+    { path: '/e/bank', label: $t('nav.mdmBank'), section: $t('nav.secMdmFin') },
+    { path: '/e/bank_account', label: $t('nav.mdmBankAcct'), section: $t('nav.secMdmFin') },
+    { path: '/e/project', label: $t('nav.mdmProject'), section: $t('nav.secMdmFin') },
+    { path: '/e/mdm_subscription', label: $t('nav.mdmSub'), section: $t('nav.secMdmDist') },
+    { path: '/e/mdm_dist', label: $t('nav.mdmDist'), section: $t('nav.secMdmDist') },
+    { path: '/e/mdm_xref', label: $t('nav.mdmXref'), section: $t('nav.secMdmDist') },
+    { path: '/e/int_transform?f_kind=map', label: $t('nav.mdmValueMap'), section: $t('nav.secMdmDist') },
+    { path: '/e/mdm_recon', label: $t('nav.mdmRecon'), section: $t('nav.secMdmDist') },
+    { path: '/e/mdm_struct_sync', label: $t('nav.mdmStruct'), section: $t('nav.secMdmDist') },
+    { path: '/e/mdm_task', label: $t('nav.mdmTask'), section: $t('nav.secMdmGov') },
+    { path: '/e/mdm_exception', label: $t('nav.mdmException'), section: $t('nav.secMdmGov') },
+    { path: '/e/mdm_dup', label: $t('nav.mdmDup'), section: $t('nav.secMdmGov') },
+    { path: '/e/mdm_merge', label: $t('nav.mdmMerge'), section: $t('nav.secMdmGov') },
+    { path: '/e/mdm_completeness', label: $t('nav.mdmComplete'), section: $t('nav.secMdmGov') },
+    { path: '/e/validation_rule?f_purpose=quality', label: $t('nav.mdmQualityRule'), section: $t('nav.secMdmGov') },
+    { path: '/e/mdm_setting?f_domain=create', label: $t('nav.mdmSetCreate'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=publish', label: $t('nav.mdmSetPublish'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=distribute', label: $t('nav.mdmSetDist'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=freeze', label: $t('nav.mdmSetFreeze'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=dedup', label: $t('nav.mdmSetDedup'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=partner', label: $t('nav.mdmSetPartner'), section: $t('nav.secMdmSet') },
+    { path: '/config/code-rules', label: $t('nav.mdmSetCode'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=sync', label: $t('nav.mdmSetSync'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=calendar', label: $t('nav.mdmSetCal'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=org', label: $t('nav.mdmSetOrg'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=erp', label: $t('nav.mdmSetErp'), section: $t('nav.secMdmSet') },
+    { path: '/e/mdm_setting?f_domain=govern', label: $t('nav.mdmSetGov'), section: $t('nav.secMdmSet') },
+    { path: '/e/bp_lb_element', label: $t('nav.bpLbElement'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_lb_convert', label: $t('nav.bpLbConvert'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_lb_rule', label: $t('nav.bpLbRule'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_lb_spcl', label: $t('nav.bpLbSpcl'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_lb_check', label: $t('nav.bpLbCheck'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_lb_type', label: $t('nav.bpLbType'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_lb_pool', label: $t('nav.bpLbPool'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_prod_label', label: $t('nav.bpProdLabel'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_cust_label', label: $t('nav.bpCustLabel'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_label', label: $t('nav.bpLabel'), section: $t('nav.secBpLabel') },
+    { path: '/e/printer', label: $t('nav.bpPrinter'), section: $t('nav.secBpLabel') },
+    { path: '/e/bp_route_assign', label: $t('nav.bpRouteAssign'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_proc_station', label: $t('nav.bpProcStation'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_route_post', label: $t('nav.bpRoutePost'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_op_post', label: $t('nav.bpOpPost'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_op_tool', label: $t('nav.bpOpTool'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_op_mat', label: $t('nav.bpOpMat'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_param_def', label: $t('nav.bpParamDef'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_wait_area', label: $t('nav.bpWaitArea'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_soft_ver', label: $t('nav.bpSoftVer'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_phase', label: $t('nav.bpPhase'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_phase_param', label: $t('nav.bpPhaseParam'), section: $t('nav.secBpTech') },
+    { path: '/e/bp_spec', label: $t('nav.bpSpec'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_sku_type', label: $t('nav.bpSkuType'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_sku', label: $t('nav.bpSku'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_nomerge', label: $t('nav.bpNomerge'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_urgent', label: $t('nav.bpUrgent'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_carrier', label: $t('nav.bpCarrier'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_dn_loc', label: $t('nav.bpDnLoc'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_grade', label: $t('nav.bpGrade'), section: $t('nav.secBpMat') },
+    { path: '/e/bp_dev_group', label: $t('nav.bpDevGroup'), section: $t('nav.secBpMat') },
   ] },
   { key: 'ai', label: $t('nav.grpIntelligence'), icon: 'MagicStick', items: [
     { path: '/ai/chat', label: $t('nav.askDataFullPage'), feature: 'ask', kw: $t('nav.chatAskDataAi') },
@@ -148,17 +693,54 @@ export const NAV: NavGroup[] = [
     { path: '/ai/skills', label: $t('common.aiSkills'), feature: 'skills', perm: 'skill.use', kw: $t('nav.skillSkillsScheduledSaved') },
     { path: '/agents', label: $t('common.agents'), feature: 'agents', kw: $t('nav.agentAgentsWorkflowOrchestration') },
     { path: '/approvals', label: $t('common.approvalCenter'), kw: $t('nav.approvalApprovalsWorkflow') },
+    { path: '/ai/rag', label: $t('nav.knowledgeQaRag'), perm: 'ai.kb_doc.read', kw: $t('nav.ragKnowledgeQaMilvus') },
     { path: '/e/kb_doc', label: $t('common.knowledgeBase'), kw: $t('nav.kbKnowledgeBaseSop') },
     { path: '/e/ai_report', label: $t('nav.aiReports'), kw: 'bg ai report' },
     { path: '/system/mcp', label: $t('common.mcpAccess'), perm: 'system.apikey.manage', kw: $t('nav.mcpClaudeCursorDifyExternal') },
     { path: '/system/ai', label: $t('common.aiFeatures'), kw: $t('nav.aiFeaturesSwitchesSettings') },
   ] },
+  { key: 'platform', label: $t('nav.grpPlatform'), icon: 'Connection', items: [
+    { path: '/system/apikeys', label: $t('common.apiKeys'), perm: 'system.apikey.manage', kw: $t('nav.apiKeyTokenIntegration') },
+    { path: '/system/erp', label: $t('common.erpIntegration'), perm: 'erp.monitor.view', kw: $t('nav.erpIntegrationKingdeeYonyouWebhook') },
+    { path: '/e/open_app', label: $t('nav.openApps'), section: $t('nav.secOpen'), kw: $t('nav.openAppsKw') },
+    { path: '/open/apis', label: $t('nav.openPortal'), section: $t('nav.secOpen'), kw: $t('nav.openPortalKw') },
+    { path: '/e/open_event_type', label: $t('nav.openEvents'), section: $t('nav.secOpen'), kw: $t('nav.openEventsKw') },
+    { path: '/e/open_subscription', label: $t('nav.openSubs'), section: $t('nav.secOpen'), kw: $t('nav.openSubsKw') },
+    { path: '/open/monitor', label: $t('nav.openMonitor'), section: $t('nav.secOpen'), kw: $t('nav.openMonitorKw') },
+    { path: '/e/api_call_log', label: $t('nav.apiCallLog'), section: $t('nav.secOpen'), kw: $t('nav.apiCallLogKw') },
+    { path: '/int', label: $t('nav.intCenter'), section: $t('nav.secInt'), kw: $t('nav.intCenterKw') },
+    { path: '/e/int_connector', label: $t('nav.intConnectors'), section: $t('nav.secInt'), kw: $t('nav.intConnectorsKw') },
+    { path: '/e/int_operation', label: $t('nav.intOperations'), section: $t('nav.secInt'), kw: $t('nav.intOperationsKw') },
+    { path: '/e/int_job', label: $t('nav.intJobs'), section: $t('nav.secInt'), kw: $t('nav.intJobsKw') },
+    { path: '/e/int_run', label: $t('nav.intRuns'), section: $t('nav.secInt'), kw: $t('nav.intRunsKw') },
+    { path: '/e/int_message', label: $t('nav.intMessages'), section: $t('nav.secInt'), kw: $t('nav.intMessagesKw') },
+    { path: '/e/int_mapping', label: $t('nav.intMappings'), section: $t('nav.secInt'), kw: $t('nav.intMappingsKw') },
+    { path: '/e/int_transform', label: $t('nav.intTransforms'), section: $t('nav.secInt'), kw: $t('nav.intTransformsKw') },
+    { path: '/e/int_model', label: $t('nav.intModels'), section: $t('nav.secInt'), kw: $t('nav.intModelsKw') },
+    { path: '/e/int_flow', label: $t('nav.intFlows'), section: $t('nav.secInt'), kw: $t('nav.intFlowsKw') },
+    { path: '/e/int_cert', label: $t('nav.intCerts'), section: $t('nav.secInt'), kw: $t('nav.intCertsKw') },
+    // IoT platform (smartmom/iot): products & thing models, devices & shadow, commands, OTA, scene linkage, SCADA screens,
+    // camera channels, device access; external IoT platforms (one connector type is FastBee) behind /iot/external
+    { path: '/iot', label: $t('iotNav.overview'), section: $t('nav.secIot'), perm: 'iot.thing_device.read', kw: 'wlw iot platform overview' },
+    { path: '/iot/products', label: $t('iotNav.products'), section: $t('nav.secIot'), perm: 'iot.thing_product.read', kw: 'cp wmx product thing model tsl' },
+    { path: '/iot/devices', label: $t('iotNav.devices'), section: $t('nav.secIot'), perm: 'iot.thing_device.read', kw: 'sbgl sbyz device shadow' },
+    { path: '/e/thing_group', label: $t('iotNav.groups'), section: $t('nav.secIot'), kw: 'sbfz device group' },
+    { path: '/iot/commands', label: $t('iotNav.commands'), section: $t('nav.secIot'), perm: 'iot.thing_cmd.read', kw: 'zlxf command write invoke' },
+    { path: '/e/thing_grant', label: $t('iotNav.grants'), section: $t('nav.secIot'), kw: 'zlsq command grant permission' },
+    { path: '/iot/ota', label: $t('iotNav.ota'), section: $t('nav.secIot'), perm: 'iot.thing_ota.read', kw: 'ota gj firmware upgrade' },
+    { path: '/iot/linkage', label: $t('iotNav.linkage'), section: $t('nav.secIot'), perm: 'phm.eval_rule.read', kw: 'cjld scene linkage rule' },
+    { path: '/eam/scada', label: $t('eamNav.scada'), section: $t('nav.secIot'), kw: 'zt scada configuration hmi' },
+    { path: '/eam/scada?screen=1', label: $t('eamNav.screenCfg'), section: $t('nav.secIot'), kw: 'dpcs big screen dashboard' },
+    { path: '/iot/video', label: $t('iotNav.video'), section: $t('nav.secIot'), perm: 'iot.thing_video.read', kw: 'sptd camera video hls' },
+    { path: '/eam/iot/monitor', label: $t('eamNav.iotMonitor'), section: $t('nav.secIot'), kw: 'slsj device monitor online' },
+    { path: '/eam/iot/history', label: $t('eamNav.iotHistory'), section: $t('nav.secIot'), kw: 'lsjl history curve export' },
+    { path: '/iot/access', label: $t('iotNav.access'), section: $t('nav.secIot'), perm: 'iot.thing_device.read', kw: 'sbjr mqtt broker credential access' },
+    { path: '/iot/external', label: $t('iotNav.external'), section: $t('nav.secIot'), perm: 'iot.iot_platform.read', kw: 'wbpt external iot platform connector' },
+  ] },
   { key: 'system', label: $t('nav.grpSystem'), icon: 'Setting', items: [
     { path: '/e/sys_user', label: $t('common.users'), kw: $t('nav.userAccount') },
     { path: '/system/roles', label: $t('nav.rolesPermissions'), perm: 'system.role.manage', kw: $t('nav.rolePermissionDataScope') },
     { path: '/system/audit', label: $t('nav.auditTrail'), perm: 'system.audit.view', kw: $t('nav.auditLogTrailHistory') },
-    { path: '/system/apikeys', label: $t('common.apiKeys'), perm: 'system.apikey.manage', kw: $t('nav.apiKeyTokenIntegration') },
-    { path: '/system/erp', label: $t('common.erpIntegration'), perm: 'erp.monitor.view', kw: $t('nav.erpIntegrationKingdeeYonyouWebhook') },
     { path: '/system/backups', label: $t('nav.backupRestore'), perm: 'system.backup.view', kw: $t('nav.backupRestore2') },
     { path: '/system', label: $t('common.systemStatus'), kw: $t('nav.systemStatusDatabaseMigration') },
     { path: '/impl', label: $t('common.implementationGuide'), perm: 'impl.impl_task.read', kw: $t('nav.implementationGoLiveChecklistProgres') },
@@ -169,19 +751,202 @@ export const NAV: NavGroup[] = [
     { path: '/impl/forms', label: $t('common.formConfiguration'), perm: 'config.form.manage', kw: $t('nav.formRequiredHiddenGroupLayout') },
     { path: '/impl/flows', label: $t('common.approvalFlows'), perm: 'config.flow.manage', kw: $t('nav.approvalFlowWorkflowCondition') },
     { path: '/impl/reports', label: $t('common.reportDesigner'), kw: $t('nav.reportDesignerExportScheduledCustom') },
+    { path: '/system/docflow', label: $t('nav.docflowRules'), section: $t('nav.secDocflow'), kw: $t('nav.docflowRulesKw') },
+    { path: '/e/doc_link', label: $t('nav.docLinks'), section: $t('nav.secDocflow'), kw: $t('nav.docLinksKw') },
+    { path: '/e/doc_exception', label: $t('nav.docExceptions'), section: $t('nav.secDocflow'), kw: $t('nav.docExceptionsKw') },
+    { path: '/config/rules', label: $t('nav.ruleCatalog'), section: $t('nav.secRules'), kw: $t('nav.ruleCatalogKw') },
+    { path: '/config/formulas', label: $t('nav.formulaEditor'), section: $t('nav.secRules'), kw: $t('nav.formulaEditorKw') },
+    { path: '/e/validation_rule', label: $t('nav.validationRules'), section: $t('nav.secRules'), kw: $t('nav.validationRulesKw') },
+    { path: '/e/rule_run', label: $t('nav.patrolRuns'), section: $t('nav.secRules'), kw: $t('nav.patrolRunsKw') },
+    { path: '/e/default_matrix', label: $t('nav.defaultMatrix'), section: $t('nav.secRules'), kw: $t('nav.defaultMatrixKw') },
+    { path: '/config/lifecycles', label: $t('nav.lifecycles'), section: $t('nav.secRules'), kw: $t('nav.lifecyclesKw') },
+    { path: '/e/sla_rule', label: $t('nav.slaRules'), section: $t('nav.secRules'), kw: $t('nav.slaRulesKw') },
+    { path: '/e/sla_breach', label: $t('nav.slaBreaches'), section: $t('nav.secRules'), kw: $t('nav.slaBreachesKw') },
+    { path: '/e/alert_rule', label: $t('nav.alertRules'), section: $t('nav.secRules'), kw: $t('nav.alertRulesKw') },
+    { path: '/e/alert_event', label: $t('nav.alertEvents'), section: $t('nav.secRules'), kw: $t('nav.alertEventsKw') },
+    { path: '/e/delegation', label: $t('nav.delegations'), section: $t('nav.secRules'), kw: $t('nav.delegationsKw') },
+    { path: '/system/effective-perms', label: $t('nav.effPerms'), section: $t('nav.secIdentity'), perm: 'system.role.manage', kw: $t('nav.effPermsKw') },
+    { path: '/e/role_conflict', label: $t('nav.roleConflicts'), section: $t('nav.secIdentity'), kw: $t('nav.roleConflictsKw') },
+    { path: '/e/handover', label: $t('nav.handovers'), section: $t('nav.secIdentity'), kw: $t('nav.handoversKw') },
+    { path: '/e/login_terminal', label: $t('nav.terminals'), section: $t('nav.secIdentity'), kw: $t('nav.terminalsKw') },
+    { path: '/e/user_session', label: $t('nav.sessions'), section: $t('nav.secIdentity'), kw: $t('nav.sessionsKw') },
+    { path: '/e/login_log', label: $t('nav.loginLog'), section: $t('nav.secIdentity'), kw: $t('nav.loginLogKw') },
+    { path: '/e/mask_rule', label: $t('nav.maskRules'), section: $t('nav.secIdentity'), kw: $t('nav.maskRulesKw') },
+    { path: '/e/consent_record', label: $t('nav.consents'), section: $t('nav.secIdentity'), kw: $t('nav.consentsKw') },
+    { path: '/e/consent_doc', label: $t('nav.consentDocs'), section: $t('nav.secIdentity'), kw: $t('nav.consentDocsKw') },
+    { path: '/e/company_info', label: $t('nav.companyInfo'), section: $t('nav.secBaseConfig'), kw: $t('nav.companyInfoKw') },
+    { path: '/system/apps', label: $t('nav.appCenter'), section: $t('nav.secBaseConfig'), kw: $t('nav.appCenterKw') },
+    { path: '/e/msg_channel', label: $t('nav.msgChannels'), section: $t('nav.secBaseConfig'), kw: $t('nav.msgChannelsKw') },
+    { path: '/e/msg_template', label: $t('nav.msgTemplates'), section: $t('nav.secBaseConfig'), kw: $t('nav.msgTemplatesKw') },
+    { path: '/e/feature_flag', label: $t('nav.featureFlags'), section: $t('nav.secBaseConfig'), kw: $t('nav.featureFlagsKw') },
+    { path: '/e/announcement', label: $t('nav.announcements'), section: $t('nav.secBaseConfig'), kw: $t('nav.announcementsKw') },
+    { path: '/e/std_mapping', label: $t('nav.stdMapping'), section: $t('nav.secBaseConfig'), kw: $t('nav.stdMappingKw') },
+    { path: '/system/translations', label: $t('nav.translations'), section: $t('nav.secBaseConfig'), perm: 'system.admin.ops', kw: $t('nav.translationsKw') },
+    { path: '/config/refs', label: $t('nav.configRefs'), section: $t('nav.secBaseConfig'), kw: $t('nav.configRefsKw') },
+    { path: '/system/health', label: $t('nav.health'), section: $t('nav.secMonitor'), perm: 'system.admin.ops', kw: $t('nav.healthKw') },
+    { path: '/system/jobs', label: $t('nav.jobs'), section: $t('nav.secMonitor'), perm: 'system.admin.ops', kw: $t('nav.jobsKw') },
+    { path: '/system/files', label: $t('nav.files'), section: $t('nav.secMonitor'), perm: 'system.admin.ops', kw: $t('nav.filesKw') },
+    { path: '/e/retention_policy', label: $t('nav.retention'), section: $t('nav.secMonitor'), kw: $t('nav.retentionKw') },
+    { path: '/e/msg_log', label: $t('nav.msgLog'), section: $t('nav.secMonitor'), kw: $t('nav.msgLogKw') },
+    { path: '/config/code-rules', label: $t('nav.codeRules'), section: $t('nav.secCoding'), kw: $t('nav.codeRulesKw') },
+    { path: '/e/code_seg_type', label: $t('nav.codeSegTypes'), section: $t('nav.secCoding'), kw: $t('nav.codeSegTypesKw') },
+    { path: '/system/nav-scheme', label: $t('navSys.schemePage'), section: $t('nav.secUi'), perm: 'system.admin.ops', kw: $t('navSys.schemePageKw') },
+    { path: '/system/present', label: $t('present.page'), section: $t('nav.secUi'), kw: $t('present.pageKw') },
+    { path: '/e/print_template', label: $t('nav.printTemplates'), section: $t('nav.secUi'), kw: $t('nav.printTemplatesKw') },
+    { path: '/e/list_view', label: $t('nav.listViews'), section: $t('nav.secUi'), kw: $t('nav.listViewsKw') },
+    { path: '/config/dicts', label: $t('nav.dicts'), section: $t('nav.secUi'), kw: $t('nav.dictsKw') },
+    { path: '/config/esign', label: $t('nav.esignPolicy'), section: $t('nav.secRules'), kw: $t('nav.esignPolicyKw') },
+    { path: '/e/sso_provider', label: $t('nav.sso'), section: $t('nav.secIdentity'), kw: $t('nav.ssoKw') },
+    { path: '/e/sso_identity', label: $t('nav.ssoIdentities'), section: $t('nav.secIdentity'), kw: $t('nav.ssoIdentitiesKw') },
+    { path: '/mes/terminals', label: $t('nav.mesTerminals'), section: $t('nav.secMesTerminal'), kw: $t('nav.mesTerminalsKw') },
+    { path: '/mes/login-policy', label: $t('nav.mesLoginPolicy'), section: $t('nav.secMesTerminal') },
+    { path: '/e/andon_route', label: $t('nav.mesAndonRoute'), section: $t('nav.secMesTerminal'), kw: $t('nav.mesAndonRouteKw') },
+    { path: '/e/contact_group', label: $t('nav.mesContactGroup'), section: $t('nav.secMesTerminal') },
+    { path: '/e/alert_person', label: $t('nav.mesAlertPerson'), section: $t('nav.secMesTerminal') },
+    { path: '/e/andon_tpl', label: $t('nav.mesAndonTpl'), section: $t('nav.secMesTerminal') },
+    { path: '/e/andon_notify', label: $t('nav.mesAndonNotify'), section: $t('nav.secMesTerminal') },
+    { path: '/bp/q/doc_log', label: $t('nav.bpQDocLog'), section: $t('nav.secMonitor') },
   ] },
 ];
 
 export const ALL_NAV = NAV.flatMap((g) => g.items.map((it) => ({ ...it, group: g.label, groupKey: g.key })));
-/** Menus visible to the current user (filtered by permission; empty groups hidden). */
+/** Items of a group kept together by section (first appearance order; items without a section stay first). */
+export function sectioned(items: NavItem[]): NavItem[] {
+  const order: string[] = [];
+  for (const it of items) if (!order.includes(it.section || '')) order.push(it.section || '');
+  if (order.length < 2) return items;
+  if (order[0] !== '') { const i = order.indexOf(''); if (i > 0) { order.splice(i, 1); order.unshift(''); } }
+  return order.flatMap((sec) => items.filter((it) => (it.section || '') === sec));
+}
+/** Menus visible to the current user (filtered by permission; empty groups hidden). System scheme: the groups of the current system. */
 export function visibleNav(): NavGroup[] {
-  return NAV.map((g) => ({ ...g, items: g.items.filter((it) => can(navPerm(it)) && moduleOn(it.module || MODULE_OF[it.path])) })).filter((g) => g.items.length);
+  if (bySystem()) return systemGroups(curSystem());
+  return NAV.filter((g) => !sys.disabledNav.includes(g.key))
+    .map((g) => ({ ...g, items: sectioned(g.items.filter((it) => can(navPerm(it)) && moduleOn(it.module || MODULE_OF[it.path]))) })).filter((g) => g.items.length);
 }
 export const navAllowed = (it: NavItem) => can(navPerm(it));
-/** Route → menu item (with group). Entity pages with query params are matched too. */
+/** Route → menu item (with group). Entity pages with query params are matched too. System scheme: see findSys(). */
 export function findNav(path: string) {
+  if (bySystem()) return findSys(path);
   const p = path.split('?')[0];
   return ALL_NAV.find((x) => x.path === p) || null;
 }
 /** Legacy compatibility: [{ group, icon, items: [[path, label]] }] */
 export const MENU = NAV.map((g) => ({ group: g.label, icon: g.icon, items: g.items.map((i) => [i.path, i.label] as [string, string]) }));
+
+// ───────────────────────── "By system" scheme ─────────────────────────
+export type NavScheme = 'domain' | 'system';
+const SCHEME_KEY = 'hm_nav_scheme';
+const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
+/** scheme: the menu the shell shows (cached so the first paint already matches); cur: the current system (remembered per user);
+ * switcher: the top bar's "All systems" popover is open. */
+export const navState = reactive<{ scheme: NavScheme; cur: string; switcher: boolean }>({ scheme: lsGet(SCHEME_KEY) === 'system' ? 'system' : 'domain', cur: '', switcher: false });
+export const bySystem = () => navState.scheme === 'system';
+export function setNavScheme(s: string | undefined) { navState.scheme = s === 'system' ? 'system' : 'domain'; lsSet(SCHEME_KEY, navState.scheme); }
+/** The scheme chosen by the administrator (settings table; MOM_NAV_SCHEME=system sets it when the server starts). */
+export async function loadNavScheme() {
+  try { const r = await get('/api/sysadmin/nav_scheme', true); if (r?.scheme) setNavScheme(r.scheme); } catch { /* keep the cached scheme */ }
+}
+const curKey = () => 'hm_nav_sys:' + (session.user?.username || '');
+
+/** Attributes of every NAV page (first occurrence wins; the labels, group names and keywords of all occurrences go into kw,
+ * so a page is still found by its old name). okeys: the NAV groups it came from (app center switches). sysLabels: the page's name
+ * in the NAV groups of each system (SYS_OF_GROUP) — a page listed twice under different names takes the one of its own system. */
+const BASE = new Map<string, NavItem & { names: string[]; okeys: string[]; sysLabels: Record<string, string> }>();
+for (const g of NAV) for (const it of g.items) {
+  const b = BASE.get(it.path);
+  const sk = SYS_OF_GROUP[g.key] || '';
+  if (!b) BASE.set(it.path, { ...it, section: undefined, names: [it.label, g.label], okeys: [g.key], sysLabels: { [sk]: it.label } });
+  else { b.names.push(it.label, g.label); b.okeys.push(g.key); if (!(sk in b.sysLabels)) b.sysLabels[sk] = it.label; if (it.kw) b.kw = [b.kw, it.kw].filter(Boolean).join(' '); }
+}
+export interface SysNavItem extends NavItem { group: string; groupKey: string; groupLabel: string; sys: string; sysLabel: string }
+function sysItem(path: string, label: string | undefined, s: SysDef | null, gk: string, gl: string): SysNavItem {
+  const b = BASE.get(path);
+  const lab = label || (s && b?.sysLabels[s.key]) || b?.label || path;
+  const names = [...new Set((b?.names || []).filter((n) => n !== lab))];
+  return { path, label: lab, kw: [b?.kw, ...names].filter(Boolean).join(' '), perm: b?.perm, feature: b?.feature, module: b?.module || MODULE_OF[path],
+    group: s ? `${s.label} › ${gl}` : gl, groupKey: gk, groupLabel: gl, sys: s?.key || '', sysLabel: s?.label || '' };
+}
+/** Every page of the system scheme, flat; the pinned pages (home) first, with sys = ''. */
+export const SYS_NAV: SysNavItem[] = [
+  ...SYS_PINNED.map((p) => sysItem(p, undefined, null, 'pinned', BASE.get(p)?.label || p)),
+  ...SYSTEMS.flatMap((s) => s.groups.flatMap((g) => g.items.map((d) => sysItem(d.path, d.label, s, g.key, g.label)))),
+];
+const BY_GROUP = new Map<string, SysNavItem[]>();
+for (const x of SYS_NAV) BY_GROUP.set(x.groupKey, [...(BY_GROUP.get(x.groupKey) || []), x]);
+const appOff = (path: string) => { const o = BASE.get(path)?.okeys; return !!o && o.every((k) => sys.disabledNav.includes(k)); };
+const shown = (it: NavItem) => can(navPerm(it)) && moduleOn(it.module || MODULE_OF[it.path]) && !appOff(it.path);
+export const pinnedNav = () => (BY_GROUP.get('pinned') || []).filter(shown);
+
+/** A kit system is shown when its industry template is applied (or one of its modules is on); while that state is unknown it is hidden. */
+export function kitOn(s: SysDef) {
+  if (!s.kit) return true;
+  return s.kit.modules.some((m) => (implState.modules || []).includes(m)) || s.kit.packs.some((p) => (implState.packs || []).includes(p));
+}
+/** Links to the data an applied industry template created (/api/impl/setup/state → pack_content): the kit's "Template data" group. */
+function kitContent(s: SysDef): NavItem[] {
+  const out: NavItem[] = [];
+  for (const p of s.kit?.packs || []) for (const c of (implState.content?.[p] || [])) {
+    const ent = session.meta?.entities?.find((e: any) => e.name === c.entity);
+    const label = c.kind === 'report' ? $t('navSys.kitReport', [c.label]) : $t('navSys.kitData', [ent?.label || c.label || c.entity, c.count]);
+    if (!out.some((o) => o.path === c.path && o.label === label)) out.push({ path: c.path, label, dyn: true, kw: s.label });
+  }
+  return out;
+}
+/** Menu groups of one system: permission / module filtered, a kit's template data added, empty groups dropped. */
+export function systemGroups(key: string): NavGroup[] {
+  const s = SYSTEMS.find((x) => x.key === key);
+  if (!s || !kitOn(s)) return [];
+  const groups: NavGroup[] = s.groups.map((g) => ({ key: g.key, label: g.label, icon: g.icon, items: [...(BY_GROUP.get(g.key) || [])] }));
+  const kc = kitContent(s);
+  if (kc.length) groups.push({ key: key + '_data', label: $t('navSys.kitDataGroup'), icon: 'Collection', items: kc });
+  return groups.map((g) => ({ ...g, items: g.items.filter((it) => it.dyn || shown(it)) })).filter((g) => g.items.length);
+}
+/** Systems the current user can see (at least one page), in menu order, with their page count and first page. */
+export function visibleSystems(): (SysDef & { pages: number; first: string })[] {
+  return SYSTEMS.map((s) => { const gs = systemGroups(s.key); return { ...s, pages: gs.reduce((n, g) => n + g.items.length, 0), first: gs[0]?.items[0]?.path || '' }; })
+    .filter((s) => s.pages);
+}
+/** The current system: the one picked last (per user, browser storage), else the first visible one. */
+export function curSystem(): string {
+  const want = navState.cur || lsGet(curKey()) || '';
+  const vis = visibleSystems();
+  return vis.some((s) => s.key === want) ? want : vis[0]?.key || '';
+}
+export function setCurSystem(key: string) { navState.cur = key; lsSet(curKey(), key); }
+/** Route → system-scheme page; the full path with its query is tried first (/e/check_item?f_kind=spot), a page of the current system wins. */
+export function findSys(full: string): SysNavItem | null {
+  const f = full.split('&id=')[0].split('&new=')[0], p = full.split('?')[0], cur = curSystem();
+  const s0 = SYSTEMS.find((x) => x.key === cur);
+  for (const g of s0 && f.includes('?') ? systemGroups(cur) : []) {          // a kit's template-data link of the current system (/e/process?q=AS)
+    const it = g.items.find((i) => i.dyn && i.path === f);
+    if (it) return { ...it, group: `${s0!.label} › ${g.label}`, groupKey: g.key, groupLabel: g.label, sys: cur, sysLabel: s0!.label };
+  }
+  const pick = (xs: SysNavItem[]) => xs.find((x) => x.sys === cur) || xs[0];
+  const exact = SYS_NAV.filter((x) => x.path === f);
+  if (exact.length) return pick(exact);
+  const base = SYS_NAV.filter((x) => x.path === p);
+  if (base.length) return pick(base);
+  return null;
+}
+/** System to switch to when the route leaves the current system's menu (null = stay: home, or a page the current system lists). */
+export function systemForRoute(full: string): string | null {
+  const p = full.split('?')[0], cur = curSystem();
+  if (p === '/' || systemGroups(cur).some((g) => g.items.some((i) => i.path.split('?')[0] === p))) return null;
+  const hit = findSys(full);
+  return hit?.sys && hit.sys !== cur ? hit.sys : null;
+}
+/** Pages for search (Ctrl+K, the menu filter) in the current scheme. System scheme: every system the user can see, group = "System › Group". */
+export function allNav(): (NavItem & { group: string })[] {
+  if (!bySystem()) return ALL_NAV.filter(navAllowed);
+  const off = new Set(SYSTEMS.filter((s) => !kitOn(s)).map((s) => s.key));
+  return SYS_NAV.filter((x) => !off.has(x.sys) && shown(x));
+}
+/** Every visible menu group of the current scheme (system scheme: all systems, labelled "System › Group"), for the assistant's page catalogue. */
+export function visibleNavAll(): NavGroup[] {
+  if (!bySystem()) return visibleNav();
+  const pin = pinnedNav();
+  return [...(pin.length ? [{ key: 'pinned', label: pin[0].groupLabel, icon: 'House', items: pin }] : []),
+    ...visibleSystems().flatMap((s) => systemGroups(s.key).map((g) => ({ ...g, label: `${s.label} › ${g.label}` })))];
+}

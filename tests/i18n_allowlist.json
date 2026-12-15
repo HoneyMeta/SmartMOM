@@ -2066,6 +2066,984 @@
    "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
   },
   {
+   "file": "rules/formula.py",
+   "text": "否",
+   "kind": "hard-coded",
+   "reason": "parses Chinese yes/no input values in BOOL()"
+  },
+  {
+   "file": "rules/formula.py",
+   "text": "假",
+   "kind": "hard-coded",
+   "reason": "parses Chinese yes/no input values in BOOL()"
+  },
+  {
+   "file": "rules/engine.py",
+   "text": "，",
+   "kind": "hard-coded",
+   "reason": "normalises full-width commas in stored role lists"
+  },
+  {
+   "file": "sysadmin/security.py",
+   "text": "，",
+   "kind": "hard-coded",
+   "reason": "normalises full-width commas in stored role lists"
+  },
+  {
+   "file": "sysadmin/misc.py",
+   "text": "，",
+   "kind": "hard-coded",
+   "reason": "normalises full-width commas in role / account lists"
+  },
+  {
+   "file": "openplat/apps.py",
+   "text": "，",
+   "kind": "hard-coded",
+   "reason": "normalises full-width commas in IP whitelists"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "平均",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "最大|峰值",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "最小",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "(?:低于|小于)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "\\s*(?:或|或者)\\s*(?:高于|大于|超过)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "(?:介于|在)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "\\s*(?:到|至|~|～|-)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "(?:超过|高于|大于|>)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "(?:不低于|≥|>=)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "(?:低于|小于|<)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "(?:不高于|≤|<=)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "无数据|断线|没数据|离线",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "\\s*(秒|分钟|分|s|min)",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "分钟",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "分",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "持续\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "\\s*(秒|分钟|分|小时|s|min|h)",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "秒",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "小时",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "严重|紧急|停机",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "提示|提醒",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "报修|故障申报|转维修",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "诊断|案例",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "只通知|仅通知",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/common.py",
+   "text": "^\\s*(\\d{1,2})[:：](\\d{2})",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/common.py",
+   "text": "[,，、;；\\n]+",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "\\s*(?:到|至|~|～|-|—)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "(℃|°C|MPa|bar|kPa|Pa|mm/s|mm|A|V|kW|%|rpm|Hz|L|h|分钟|秒)",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "(?:不超过|不高于|低于|小于|≤|<=|<|不大于|最高)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "(?:不低于|不少于|高于|大于|≥|>=|>|至少|最低)\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "拍照|照片|拍摄",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "选项|单选|多选",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "转维修|报修|维修",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "通知|上报",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "整改",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "[，,。；;（(]",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "(在|应|需|要|不超过|不高于|低于|高于|不低于).*$",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "[\\n。；;]+",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "^\\s*(\\d+[.、)）]|[-*•·]|（\\d+）|\\(\\d+\\))\\s*",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "^(目的|范围|职责|注意|说明|备注|工具|物料)[:：]?$",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "死亡|重伤|截肢|骨折|住院|火灾蔓延|爆炸",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "缝合|就医|工伤|轻伤|烫伤|损失.*万",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "停机|泄漏|损坏",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "高压|带电|裸露|坠落|高处|易燃|易爆|气瓶|有毒|密闭|护栏缺失|急停失效|无防护",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "漏油|积水|滑|堵塞|通道|照明|标识|松动|噪声",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "(?:℃|°C|度|MPa|bar|kPa|mm/s|mm|A|V|kW|%|rpm|Hz)?",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "主轴.*温|spindle.*temp",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "温度|温升|temp",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "振动|vib",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "电流|current",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "压力|pressure",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "负载|load",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/alarm.py",
+   "text": "功率|power",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "油|润滑|油位|油压",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "温度|温升|过热|℃",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "振动|异响|噪",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "泄漏|漏|渗",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "压力|气压|液压",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "皮带|链条|张紧",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "清洁|粉尘|积屑|卫生",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/inspect.py",
+   "text": "安全|防护|急停|护罩",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "气",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "热",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/safety.py",
+   "text": "温",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/settings.py",
+   "text": "数控",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/settings.py",
+   "text": "炉",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/settings.py",
+   "text": "空压",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/settings.py",
+   "text": "输送",
+   "kind": "untranslated",
+   "reason": "eam: keyword regex / keyword list matched against Chinese input"
+  },
+  {
+   "file": "eam_ext/phm.py",
+   "text": "(\\d+(?:\\.\\d+)?)\\s*(小时|hours?|h|天|days?|d)",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/phm.py",
+   "text": "天",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "eam_ext/phm.py",
+   "text": "(?:超过|大于|above|over|>)\\s*(-?\\d+(?:\\.\\d+)?)",
+   "kind": "hard-coded",
+   "reason": "eam: keyword / regex matched against Chinese input or stored values"
+  },
+  {
+   "file": "schema_out.py",
+   "text": "AI 分析",
+   "kind": "hard-coded",
+   "reason": "action label added in extend(); translated with the other schema labels"
+  },
+  {
+   "file": "out/ai_out.py",
+   "text": "供应商责任",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/ai_out.py",
+   "text": "本方来料不良",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/ai_out.py",
+   "text": "工艺方案问题",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/ai_out.py",
+   "text": "本方责任",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/ai_out.py",
+   "text": "不可抗力",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "发料委外",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "买断委外",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "直发委外",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "工序委外",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "已齐套",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "部分齐套",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "缺料",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "发出",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "补发",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/docs.py",
+   "text": "退回本方",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/track.py",
+   "text": "已逾期",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/track.py",
+   "text": "预计逾期",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/track.py",
+   "text": "临期",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "委外单 → 委外用料清单",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "委外单 → 委外发料单",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "委外单 → 委外入库",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "委外单 → 委外进度跟踪",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "委外入库 → 委外补料",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "委外入库 → 不良品处置",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "不良品处置 → 委外退货",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "out/__init__.py",
+   "text": "不良品处置 → 返工委外",
+   "kind": "hard-coded",
+   "reason": "docflow rule label, translated by docflow when shown"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "AI 分析",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "MRP 净算",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "再订货点",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "最小最大",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "定期补货",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "人工",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "未下推",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "部分下推",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "已下推",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "已取消",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_plan.py",
+   "text": "计划委外",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "plan/capacity.py",
+   "text": "全量按期承诺",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/capacity.py",
+   "text": "分批承诺",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/capacity.py",
+   "text": "部分承诺",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/capacity.py",
+   "text": "不可承诺",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/mps.py",
+   "text": "基准不调整",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/mps.py",
+   "text": "加班扩产",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/mps.py",
+   "text": "转委外",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/mps.py",
+   "text": "交期顺延",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/mps.py",
+   "text": "批量合并",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/mrpx.py",
+   "text": "物料短缺",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "plan/mrpx.py",
+   "text": "例外",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "mdm/govern.py",
+   "text": "股份有限公司",
+   "kind": "untranslated",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "mdm/govern.py",
+   "text": "有限责任公司",
+   "kind": "untranslated",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "mdm/govern.py",
+   "text": "有限公司",
+   "kind": "untranslated",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "mdm/govern.py",
+   "text": "公司",
+   "kind": "untranslated",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "AI 分析",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "未发确认",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "已发确认",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "客户已确认",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "客户有异议",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "已被新版本取代",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "质量",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "交付",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "服务",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "价格",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "其它",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "电话",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "邮件",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "拜访",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "客户系统",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "非常满意",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "满意",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "一般",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "不满意",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "schema_sd.py",
+   "text": "非常不满意",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "sd/credit.py",
+   "text": "发货口径",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/credit.py",
+   "text": "开票口径",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/credit.py",
+   "text": "只算应收",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/crm.py",
+   "text": "潜在",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/crm.py",
+   "text": "试单",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/crm.py",
+   "text": "正式",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/crm.py",
+   "text": "重点",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/crm.py",
+   "text": "休眠",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/crm.py",
+   "text": "流失",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/crm.py",
+   "text": "停用",
+   "kind": "hard-coded",
+   "reason": "lookup-table value passed to _tr() where it is used (in the catalogue)"
+  },
+  {
+   "file": "sd/quote.py",
+   "text": "，",
+   "kind": "hard-coded",
+   "reason": "input normalization: full-width comma accepted in quantity lists"
+  },
+  {
+   "file": "schema_plm.py",
+   "text": "AI 分析",
+   "kind": "hard-coded",
+   "reason": "labels added in extend() (actions, enum options of extended fields); translated with the other schema labels"
+  },
+  {
+   "file": "plm/config.py",
+   "text": "，",
+   "kind": "hard-coded",
+   "reason": "input normalization: full-width comma accepted in quantity lists"
+  },
+  {
    "file": "services/attach_parse.py",
    "text": "^\\s*(合\\s*计|总\\s*计|小\\s*计|共\\s*计|总\\s*数|累\\s*计|total|sub\\s*-?total|grand\\s*total|sum|tổng\\s*cộng|tổng\\s*số|tổng|cộng)\\s*[:：]?\\s*$",
    "kind": "untranslated",
@@ -2094,6 +3072,48 @@
    "text": "　",
    "kind": "hard-coded",
    "reason": "input normalization: ideographic space in cells"
+  },
+  {
+   "file": "iot/model.py",
+   "text": "开",
+   "kind": "hard-coded",
+   "reason": "parsing keywords: Chinese words accepted as boolean input for thing-model values"
+  },
+  {
+   "file": "iot/model.py",
+   "text": "是",
+   "kind": "hard-coded",
+   "reason": "parsing keywords: Chinese words accepted as boolean input for thing-model values"
+  },
+  {
+   "file": "iot/model.py",
+   "text": "关",
+   "kind": "hard-coded",
+   "reason": "parsing keywords: Chinese words accepted as boolean input for thing-model values"
+  },
+  {
+   "file": "iot/model.py",
+   "text": "否",
+   "kind": "hard-coded",
+   "reason": "parsing keywords: Chinese words accepted as boolean input for thing-model values"
+  },
+  {
+   "file": "iot/linkage.py",
+   "text": "[,，\\s]+",
+   "kind": "hard-coded",
+   "reason": "input normalization: full-width comma / colon accepted in schedule times and weekdays"
+  },
+  {
+   "file": "iot/linkage.py",
+   "text": "(\\d{1,2})[:：](\\d{2})",
+   "kind": "hard-coded",
+   "reason": "input normalization: full-width comma / colon accepted in schedule times and weekdays"
+  },
+  {
+   "file": "impl/packs.py",
+   "text": "蜂元",
+   "kind": "hard-coded",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
   }
  ]
 }

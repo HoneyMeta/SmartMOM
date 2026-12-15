@@ -42,7 +42,9 @@ export async function postIdem(path: string, body: any, key: string, tries = 3):
 export async function submitReport(body: any, key: string) {
   try {
     const r = await postIdem('/api/production/report', body, key);
-    if (r.duplicate) ElMessage.info(r.msg || $t('bizkit.thisReportWasAlreadySubmitted')); else ElMessage.success(r.msg || $t('bizkit.reported'));
+    if (r.duplicate) ElMessage.info(r.msg || $t('bizkit.thisReportWasAlreadySubmitted'));
+    else if (r.pending_approval) ElMessage({ type: 'warning', message: r.msg, duration: 6000, showClose: true });      // approval flow (e.g. large scrap needs the team leader)
+    else ElMessage.success(r.msg || $t('bizkit.reported'));
     return r;
   } catch (e: any) {
     ElMessage({ type: e.status === 409 ? 'warning' : 'error', message: (e.gate ? $t('bizkit.n0', [GATE_CN[e.gate] || $t('bizkit.cannotReport')]) : '') + (e.message || $t('bizkit.reportingFailed')), duration: 5000, showClose: true });

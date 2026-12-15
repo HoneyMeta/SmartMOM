@@ -1,0 +1,2349 @@
+{
+ "version": 1,
+ "main": {
+  "title": "主线讲解",
+  "desc": "开场 → 所有系统 → 三条主流程（生产 / 仓库 / 质量）→ 行业模板 → AI 助手 → 扫码工位和看板 → 总结",
+  "outro": "主线讲完了。可以打开目录跳回任何一步，也可以换成“完整讲解”逐页细看。",
+  "chapters": [
+   {
+    "key": "open",
+    "title": "开场：这是什么产品",
+    "steps": [
+     {
+      "id": "open-hello",
+      "title": "开场：智能 MOM 是什么",
+      "route": "/",
+      "say": "各位好，今天给大家讲智能 MOM。它管的是工厂每天的运营：计划、生产、质量、仓库、设备，再到供应链和财务，同一个系统里还带着 AI 助手。我按这个顺序讲：先说底座的想法，再看所有系统，然后把生产、仓库、质量三条主流程按页面走一遍，最后讲行业模板、AI 助手和扫码工位。",
+      "points": [
+       {
+        "text": "左上角是产品名，点它随时回到工作台",
+        "target": "[data-test=top-bar] .logo"
+       },
+       {
+        "text": "顶上的“所有系统”：像手机桌面一样切换系统",
+        "target": [
+         "[data-test=sys-switcher]",
+         "[data-test=top-bar]"
+        ]
+       },
+       {
+        "text": "搜索框（Ctrl+K）：页面、单据、功能都能搜",
+        "target": "[data-test=cmd-bar]"
+       },
+       {
+        "text": "右上角的 AI：打开 AI 助手面板",
+        "target": "[data-test=ai-toggle]"
+       }
+      ],
+      "target": "[data-test=cockpit]"
+     },
+     {
+      "id": "open-onto",
+      "title": "底座的想法：本体",
+      "route": "/",
+      "say": "我们底座的核心想法叫“本体”。工厂里的东西，比如工单、物料、设备、检验单，我们先用一份定义把它说清楚：有哪些字段、和谁有关系、有哪些状态、能做哪些动作、要守哪些规则。定义写好了，页面、接口、权限、AI 能用的工具，都从这一份定义生成出来，不用一样一样去写代码。改一处，处处跟着变。",
+      "points": [
+       {
+        "text": "对象：工单、物料、设备、检验单……每个都有一份字段定义"
+       },
+       {
+        "text": "关系：工单引用物料和工艺路线，检验单引用工单"
+       },
+       {
+        "text": "状态和动作：工单 草稿 → 已下达 → 生产中 → 已完工"
+       },
+       {
+        "text": "规则：比如“产前准备没确认，不能投产”"
+       },
+       {
+        "text": "生成：列表和表单页面、接口、按动作分的权限、AI 工具"
+       }
+      ],
+      "target": "[data-test=cockpit]"
+     },
+     {
+      "id": "open-page",
+      "title": "生成的页面：拿工单举例",
+      "route": "/e/work_order",
+      "say": "举个例子，这是工单页面。它不是专门写出来的：工单的定义里有哪些字段，列表就显示哪些列；定义里有哪些状态和动作，详情里就出现哪些按钮。以后给工单加一个字段，这个页面、导入导出、接口、AI 全都自动带上。",
+      "points": [
+       {
+        "text": "工具栏：查询、添加、复制、编辑、删除、导入、导出、打印，每张单据都一样",
+        "target": [
+         {
+          "tour": "ent-toolbar"
+         }
+        ]
+       },
+       {
+        "text": "筛选条件来自定义里的下拉字段，比如状态",
+        "target": [
+         {
+          "tour": "ent-filters"
+         },
+         {
+          "tour": "ent-toolbar"
+         }
+        ]
+       },
+       {
+        "text": "列表的列 = 定义里标了“列表显示”的字段",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "点开一张工单：详情里的按钮就是定义里的动作",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       }
+      ]
+     },
+     {
+      "id": "open-state",
+      "title": "状态和动作也是配置",
+      "route": "/config/lifecycles",
+      "say": "每张单据的状态怎么流转、哪个状态下能点哪个按钮，都在“生命周期配置”里，一张表看得清清楚楚。按钮能不能点，页面、接口、AI 都按这一份来判断，不会出现页面上点不了、接口却能调的情况。",
+      "points": [
+       {
+        "text": "每一行是一张单据的状态机：状态、动作、从哪个状态能做",
+        "target": [
+         "[data-test=lifecycle-table]",
+         "[data-test=lifecycles]"
+        ]
+       },
+       {
+        "text": "改了这里，按钮立刻跟着变，不用重新发版",
+        "target": [
+         {
+          "tour": "page-head"
+         },
+         ".hm-main .page-head"
+        ]
+       },
+       {
+        "text": "新单据的状态机也在这里改：加一个“待复核”状态、加一个按钮，不用发版"
+       }
+      ]
+     },
+     {
+      "id": "open-perm",
+      "title": "权限：按“对象 × 动作”自动生成",
+      "route": "/system/roles",
+      "say": "权限也是从定义来的：每个对象都有查看、新建、修改、删除，再加上它自己的动作，比如工单的“下达”“投产”。角色勾选这些权限点就行；新加一张单据，它的权限点自动出现在这里。",
+      "points": [
+       {
+        "text": "左边是角色，右边是这个角色的权限点",
+        "target": [
+         "[data-test=role-editor]",
+         "[data-test=admin-roles]"
+        ]
+       },
+       {
+        "text": "还能设数据范围：只看自己车间、自己产线的数据",
+        "target": [
+         "[data-test=role-patterns]",
+         "[data-test=admin-roles]"
+        ]
+       },
+       {
+        "text": "新加一张单据，它的权限点自动出现在这里"
+       }
+      ]
+     },
+     {
+      "id": "open-api",
+      "title": "接口：API 门户",
+      "route": "/open/apis",
+      "say": "同一份定义也生成了接口。这里是 API 门户：每个对象的增删改查和动作接口都列在这儿，可以直接在页面上试着调一下。ERP、看板、设备这些外部系统，就是通过这些接口接进来的。",
+      "points": [
+       {
+        "text": "接口目录：按对象列出，带参数说明",
+        "target": [
+         "[data-test=api-table]",
+         "[data-test=open-portal]"
+        ]
+       },
+       {
+        "text": "在线调试：填参数、点发送，马上看到返回",
+        "target": [
+         "[data-test=dbg-send]",
+         "[data-test=open-portal]"
+        ]
+       },
+       {
+        "text": "接口文档跟着定义走，加了字段，文档和接口一起变"
+       }
+      ]
+     },
+     {
+      "id": "open-mcp",
+      "title": "AI 工具：MCP 接入",
+      "route": "/system/mcp",
+      "say": "AI 能用的工具同样是生成的。查询和单据动作被开放成标准的 MCP 工具，我们自己的 AI 助手、外部的大模型客户端都能调用。而且走的是同一套权限：这个人自己没权限做的事，AI 替他也做不了。",
+      "points": [
+       {
+        "text": "开放给 AI 的工具清单",
+        "target": [
+         "[data-test=mcp-tools]",
+         "[data-test=mcp-tabs]"
+        ]
+       },
+       {
+        "text": "接入状态和调用记录",
+        "target": [
+         "[data-test=mcp-status]",
+         "[data-test=mcp-calls]",
+         "[data-test=mcp-tabs]"
+        ]
+       },
+       {
+        "text": "用户没权限做的事，AI 替他也做不了"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "systems",
+    "title": "所有系统和导航",
+    "steps": [
+     {
+      "id": "sys-home",
+      "title": "“所有系统”：整个产品的入口",
+      "route": "/",
+      "say": "回到首页。上面这块“所有系统”就是整个产品的入口：第一排是业务系统，有基础平台、仓库、质量、制造执行、设备资产、设备联网、供应链、计划、研发、财务；中间是行业套件，应用了行业模板才出现；最后是平台类：AI、开放集成和工软技术平台。",
+      "points": [
+       {
+        "text": "业务系统：每块写着它管什么、有多少个页面",
+        "target": [
+         "[data-test=home-systems] [data-sys=bs]",
+         "[data-test=home-systems]"
+        ]
+       },
+       {
+        "text": "行业套件：应用了哪个行业模板，就出现哪个套件",
+        "target": [
+         "[data-test=home-systems] [data-sys^=kit_]",
+         "[data-test=home-systems]"
+        ]
+       },
+       {
+        "text": "平台：AI 智能平台、开放与集成平台、工软技术平台",
+        "target": [
+         "[data-test=home-systems] [data-sys=sys]",
+         "[data-test=home-systems]"
+        ]
+       },
+       {
+        "text": "下面是驾驶舱：今天的计划达成、质量、设备和提醒",
+        "target": "[data-test=cockpit]"
+       }
+      ],
+      "target": [
+       "[data-test=home-systems]",
+       "[data-test=cockpit]"
+      ]
+     },
+     {
+      "id": "sys-menu",
+      "title": "左侧菜单：系统 › 分组 › 页面",
+      "route": "/e/material",
+      "say": "进到任何一个系统，左边只显示这个系统的分组和页面，顶上是系统名，点它可以换系统。分组和页面用的是行业里通用的叫法，用过同类系统的人一看就懂。这一页在 {loc}。",
+      "points": [
+       {
+        "text": "顶上是当前系统，点它切换",
+        "target": [
+         "[data-test=nav-system]",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "分组：供需维护、物料维护、工艺维护……",
+        "target": [
+         "[data-test=side-nav] [data-grp=bs_mtrl]",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "面包屑：系统 / 分组 / 页面，点一下就回到上一级",
+        "target": "[data-test=breadcrumbs]"
+       }
+      ]
+     },
+     {
+      "id": "sys-search",
+      "title": "页面多，找不到就搜",
+      "route": "/",
+      "say": "页面多，记不住在哪也没关系：按 Ctrl+K，搜页面名、老名字、拼音首字母都行；左侧菜单上面也有筛选框。后面讲 AI 助手还会看到：直接问“产前准备在哪”，它会告诉你菜单位置，附上链接。",
+      "points": [
+       {
+        "text": "Ctrl+K：搜页面、单据、功能",
+        "target": "[data-test=cmd-bar]"
+       },
+       {
+        "text": "菜单筛选：输入几个字，菜单只剩匹配的页面",
+        "target": [
+         "[data-test=nav-search]",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "用老名字、拼音首字母也搜得到，比如“gd”找工单",
+        "target": "[data-test=cmd-bar]"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "tour",
+    "title": "各系统走一圈",
+    "steps": [
+     {
+      "id": "bs-material",
+      "title": "制造运营基础平台：物料信息维护",
+      "route": "/e/material",
+      "say": "先看底座里的“制造运营基础平台”。它放的是所有系统共用的基础数据：物料、客户供应商、工厂车间产线、工艺路线、人员班次、品质和异常的配置，还有各种策略、标签编码规则、SPC 基础数据和报表查询。物料信息维护就是最常用的一页，在 {loc}。",
+      "points": [
+       {
+        "text": "这个系统的分组都在左边",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "物料的列表：编码、名称、规格、类别、单位……",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "点开一个物料：基本信息、计划和仓储属性、质量属性都在详情里",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       }
+      ]
+     },
+     {
+      "id": "bs-route",
+      "title": "工艺路线维护",
+      "route": "/e/route",
+      "say": "工艺路线定义一个产品要经过哪些工序，每道工序在哪条产线、哪个工位，标准工时多少。工单下达的时候，系统会按“产品指定工艺路线”自动给工单带出路线。",
+      "points": [
+       {
+        "text": "工艺路线列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "详情下面是工序明细：顺序、工序、产线、工时",
+        "target": [
+         ".el-drawer [data-tour=ent-children]",
+         ".el-drawer [data-tour=ent-actions]"
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "工单下达时，按“产品指定工艺路线”自动带出路线"
+       }
+      ]
+     },
+     {
+      "id": "bs-policy",
+      "title": "组织策略：流程卡不卡，自己定",
+      "route": "/e/mdm_setting?f_domain=org",
+      "say": "很多流程上“要不要卡住”，我们做成了策略开关。比如：投产前要不要检查产前准备确认，生产入库前要不要先有合格的检验。默认宽松，客户要严就打开；还能按工艺段单独设，比如机加段只提醒、不拦。",
+      "points": [
+       {
+        "text": "每一行是一条策略：编码、说明、当前取值",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "工艺段策略在“工艺段策略维护”里，按工艺段覆盖",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "默认宽松，客户要严再打开，不用改代码"
+       }
+      ]
+     },
+     {
+      "id": "wms-overview",
+      "title": "仓库管理系统：仓储总览",
+      "route": "/wm",
+      "say": "仓库管理系统管收料、入库上架、领料发料、调拨、盘点、出库，还有库存报表。总览页把仓库的业务流程画成一张图，每个节点上是待办数量，点节点直接进对应的单据。",
+      "points": [
+       {
+        "text": "业务流程图：收货 → 质检 → 上架 → 拣货 → 发货",
+        "target": [
+         "[data-test=wm-flow]",
+         "[data-test=wm-overview]"
+        ]
+       },
+       {
+        "text": "关键指标：库存金额、待上架、待拣货、效期预警",
+        "target": [
+         "[data-test=wm-kpis]",
+         "[data-test=wm-overview]"
+        ]
+       },
+       {
+        "text": "点流程图上的节点，直接进对应的单据列表",
+        "target": [
+         "[data-test^=wm-node-]",
+         "[data-test=wm-flow]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "qc-dash",
+      "title": "质量控制系统：质量仪表板",
+      "route": "/qms",
+      "say": "质量控制系统覆盖检验和抽样、不合格品、问题改进 8D、审核、文控、供应商质量、量检具 MSA 和售后质量。仪表板上是这些事的汇总、预警和待办。",
+      "points": [
+       {
+        "text": "质量指标",
+        "target": [
+         "[data-test=qms-kpis]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "预警：超时没处理的、指标异常的",
+        "target": [
+         "[data-test=qms-alerts]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "我的待办",
+        "target": [
+         "[data-test=qms-todos]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "mes-dispatch",
+      "title": "制造执行系统：任务派工",
+      "route": "/mes/dispatch",
+      "say": "制造执行系统管车间现场：派工、工序流转、工位报工、生产批次和一件一码、上料防错、人员排班交接，还有看板和生产报表。派工页把工单的工序按工位和人派下去，可以一键自动派。",
+      "points": [
+       {
+        "text": "待派的工序任务",
+        "target": [
+         "[data-test=dp-table]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "自动派工：按技能、工位授权和负荷自动分配",
+        "target": [
+         "[data-test=dp-auto]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "下发到工位终端",
+        "target": [
+         "[data-test=dp-send]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "eam-spot",
+      "title": "企业资产管理系统：点检工单",
+      "route": "/eam/work/spot",
+      "say": "企业资产管理管设备的一辈子：点检、巡检、保养、故障维修、工装模具、备件、固定资产和安全作业，还有设备健康预测。点检工单按计划自动生成，现场用手机扫设备码执行。",
+      "points": [
+       {
+        "text": "今天的点检：应做、已做、异常",
+        "target": [
+         "[data-test=ew-kpis]",
+         "[data-test=eam-work]"
+        ]
+       },
+       {
+        "text": "点检工单列表",
+        "target": [
+         "[data-test=ew-table]",
+         "[data-test=eam-work]"
+        ]
+       },
+       {
+        "text": "点检不合格自动生成整改，严重的直接转维修"
+       }
+      ]
+     },
+     {
+      "id": "iot-monitor",
+      "title": "设备联网平台：实时监控",
+      "route": "/equipment/monitor",
+      "say": "设备联网平台负责把设备数据接进来：数据源和点表、接入中心、实时监控、组态大屏和采集历史。实时监控页每台设备一张卡片：状态、产量、报警一眼看到。",
+      "points": [
+       {
+        "text": "按状态筛选：运行、待机、停机、报警",
+        "target": [
+         "[data-test=mon-filter]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "设备卡片：状态灯、当前工单、产量、节拍",
+        "target": [
+         "[data-test=mon-card]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "点一张卡片看这台设备的趋势、报警和 OEE",
+        "target": [
+         "[data-test=mon-card]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "scm-po",
+      "title": "供应链管理：采购订单",
+      "route": "/purchase/orders",
+      "say": "供应链管理包括销售（报价、订单、发货、退货）、采购（请购、寻源比价、订单、收货、退货）、供应商准入和绩效，还有委外加工。采购订单往下推到货、收货，前后单据的关系一路都能追。",
+      "points": [
+       {
+        "text": "采购订单列表",
+        "target": [
+         "[data-test=erp-table]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "新建采购订单",
+        "target": [
+         "[data-test=erp-new]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "下推到货、收货、退货，单据关系一路可追"
+       }
+      ]
+     },
+     {
+      "id": "aps-gantt",
+      "title": "计划与排程：排产甘特",
+      "route": "/production/gantt",
+      "say": "计划与排程从需求预测、主生产计划，到 MRP 和产能负荷，最后落到排产甘特。甘特图上能拖动工序重新排，系统会提示对交期和其他工单有什么影响。",
+      "points": [
+       {
+        "text": "每一行是一台设备或一条产线，色块是工序",
+        "target": [
+         ".hm-main .gantt",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "重排：按约束自动重新排一遍",
+        "target": [
+         "[data-test=gantt-resched]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "拖动工序，系统提示对交期和其他工单的影响",
+        "target": [
+         ".hm-main .gantt",
+         {
+          "tour": "page-head"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "plm-work",
+      "title": "研发与工艺：研发工作台",
+      "route": "/plm",
+      "say": "研发与工艺管设计 BOM 和产品配置、特殊特性、模具开发、物质合规、研发项目和工程变更。研发工作台上可以展开 BOM、对比两个版本、看合规情况。",
+      "points": [
+       {
+        "text": "BOM 展开",
+        "target": [
+         "[data-test=plm-explode]",
+         "[data-test=plm-workbench]"
+        ]
+       },
+       {
+        "text": "版本对比",
+        "target": [
+         "[data-test=plm-compare]",
+         "[data-test=plm-workbench]"
+        ]
+       },
+       {
+        "text": "物质合规",
+        "target": [
+         "[data-test=plm-comply]",
+         "[data-test=plm-workbench]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "fin-cost",
+      "title": "财务：成本核算",
+      "route": "/finance/cost",
+      "say": "财务这块管成本核算、应收应付、发票和凭证导出；总账不在这里做，凭证导给金蝶、用友这类财务软件。成本核算按工单算出料、工、费，和标准成本比差异。",
+      "points": [
+       {
+        "text": "成本页签：工单成本、差异、期末结账",
+        "target": [
+         "[data-test=cost-tabs]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "工单成本明细",
+        "target": [
+         "[data-test=cost-table]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "凭证导给金蝶、用友这类财务软件，总账不在这里做"
+       }
+      ]
+     },
+     {
+      "id": "kits-home",
+      "title": "行业套件：应用了模板才出现",
+      "route": "/",
+      "say": "“所有系统”中间这一排是行业套件：注塑、机加、装配、铸造。应用了对应的行业模板才会出现。这套演示库应用了铸造和机加，所以这两个在。后面专门讲怎么应用模板、应用以后多了什么。",
+      "points": [
+       {
+        "text": "行业套件这一排",
+        "target": [
+         "[data-test=home-systems] [data-sys^=kit_]",
+         "[data-test=home-systems]"
+        ]
+       },
+       {
+        "text": "这套演示库应用了铸造和机加，所以这两个套件在",
+        "target": [
+         "[data-test=home-systems] [data-sys=kit_foundry]",
+         "[data-test=home-systems]"
+        ]
+       },
+       {
+        "text": "应用新模板，这里就多一个套件"
+       }
+      ],
+      "target": [
+       "[data-test=home-systems]",
+       "[data-test=cockpit]"
+      ]
+     },
+     {
+      "id": "ai-settings",
+      "title": "AI 智能平台：每个 AI 功能都有开关",
+      "route": "/system/ai",
+      "say": "AI 智能平台包括问数助手、知识库问答、AI 值守、一句话自动化、智能体和 AI 报告。所有 AI 功能都有开关，默认关着；后台定时跑的 AI 默认全关，每天还有调用上限。只有有人用的时候才花钱。",
+      "points": [
+       {
+        "text": "AI 总开关",
+        "target": [
+         "[data-test=ai-global]",
+         "[data-test=ai-settings]"
+        ]
+       },
+       {
+        "text": "每个功能单独开关",
+        "target": [
+         "[data-test^=ai-feat-]",
+         "[data-test=ai-settings]"
+        ]
+       },
+       {
+        "text": "每日上限：次数和 token",
+        "target": [
+         "[data-test=ai-budget-calls]",
+         "[data-test=ai-settings]"
+        ]
+       },
+       {
+        "text": "用量统计",
+        "target": [
+         "[data-test=ai-usage]",
+         "[data-test=ai-settings]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "open-int",
+      "title": "开放与集成平台：集成概览",
+      "route": "/int",
+      "say": "开放与集成平台管对外：API 密钥和门户、事件订阅、ERP 集成、连接器和集成作业。和 ERP 的对接，作业记录、失败重试、消息追踪都在这里，出了问题能查到是哪一条、为什么。",
+      "points": [
+       {
+        "text": "集成作业：每个作业最近一次跑得怎么样",
+        "target": [
+         "[data-test=int-jobs]",
+         "[data-test=integration-center]"
+        ]
+       },
+       {
+        "text": "每个作业：最近一次跑得怎么样、失败几条",
+        "target": [
+         "[data-test=int-jobs]",
+         "[data-test=integration-center]"
+        ]
+       },
+       {
+        "text": "失败可以重试，每条消息都能追到"
+       }
+      ],
+      "target": [
+       "[data-test=integration-center]",
+       {
+        "tour": "page-head"
+       }
+      ]
+     },
+     {
+      "id": "sys-fields",
+      "title": "工软技术平台：不改代码调业务",
+      "route": "/impl/fields",
+      "say": "工软技术平台是配置的底座：用户、角色、组织，自定义字段、表单、审批流程、规则、报表设计器、单据转换、编码规则、字典、运维监控。这一页是自定义字段：给任何一张单据加字段，不用改代码。",
+      "points": [
+       {
+        "text": "先选单据",
+        "target": [
+         "[data-test=cf-entity]",
+         "[data-test=impl-fields]"
+        ]
+       },
+       {
+        "text": "这张单据的自定义字段：类型、下拉选项、能不能筛选",
+        "target": [
+         "[data-test=cf-table]",
+         "[data-test=impl-fields]"
+        ]
+       },
+       {
+        "text": "新加一个字段",
+        "target": [
+         "[data-test=cf-new]",
+         "[data-test=impl-fields]"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "prod",
+    "title": "生产：工单 → 产前准备 → 投产 → 报工 → 完工 → 送检 → 入库",
+    "steps": [
+     {
+      "id": "prod-wo",
+      "title": "第 1 步：建工单",
+      "route": "/e/work_order",
+      "say": "生产这条线从工单开始，页面在 {loc}。计划员点“添加”：选产品、填数量和交期；工艺路线可以不选，下达时会自动带出。工单也可以由主生产计划或 MRP 自动生成。",
+      "points": [
+       {
+        "text": "添加工单",
+        "target": [
+         {
+          "tour": "ent-add"
+         },
+         {
+          "tour": "ent-toolbar"
+         }
+        ]
+       },
+       {
+        "text": "按状态筛选：制单中、已下达、生产中、已完工",
+        "target": [
+         {
+          "tour": "ent-filters"
+         },
+         {
+          "tour": "ent-toolbar"
+         }
+        ]
+       },
+       {
+        "text": "工单列表：工单号、产品、数量、完工、报废、交期、状态",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "prod-release",
+      "title": "第 2 步：审核下达",
+      "route": "/e/work_order",
+      "say": "打开一张还在草稿的工单，点“审核下达”（按业务域菜单时叫“下达”）。下达的时候系统自动做几件事：带出工艺路线；带出这张工单要的工装、人员、标签类型和软件版本；再建一张产前准备确认单。这几件事都能在组织策略里关掉。",
+      "points": [
+       {
+        "text": "详情里的“审核下达”",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "下达后自动带出：工艺路线、工装 / 人员 / 标签 / 软件需求",
+        "target": [
+         ".el-drawer [data-tour=ent-children]",
+         ".el-drawer [data-tour=ent-actions]"
+        ]
+       },
+       {
+        "text": "同时建好产前准备确认单（策略 OG-104 控制）",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       }
+      ],
+      "pick": {
+       "entity": "work_order",
+       "where": [
+        {
+         "status": "draft"
+        }
+       ],
+       "none": "现在没有草稿状态的工单：先点“添加”建一张，再点“审核下达”。"
+      }
+     },
+     {
+      "id": "prod-req",
+      "title": "工单需求：工装、人员、标签、软件",
+      "route": "/e/bp_wo_tool_req",
+      "say": "下达时带出来的工单需求，在生产计划维护下面这几页：工单工装需求变更、工单人员需求变更、工单标签类型、工单软件版本。手工改过的行会保留；在工单上点“带出工单需求”可以重新带一次。",
+      "points": [
+       {
+        "text": "这几页挨着放在同一个分组里",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "每张工单需要的工装、数量",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "在工单上点“带出工单需求”，可以重新带一次"
+       }
+      ]
+     },
+     {
+      "id": "prod-prep-item",
+      "title": "产前准备项：开工前要确认哪些事",
+      "route": "/e/bp_prep_item",
+      "say": "产前准备项就是一张“开工前要确认的事”的清单。可以按产品、产线、车间、工艺段来适用，确认频率可以是每张工单、换产品时，或者每天第一张单。确认方式有人工确认，也有系统自动检查。",
+      "points": [
+       {
+        "text": "准备项列表：适用范围、确认频率、确认方式",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "准备项类型在“产前准备项类型维护”里",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "确认方式：人工确认，或者系统自动检查（齐套、工艺、设备……）"
+       }
+      ]
+     },
+     {
+      "id": "prod-prep",
+      "title": "第 3 步：工单产前准备项确认",
+      "route": "/e/bp_wo_prep",
+      "say": "工单下达后，这里就有它的产前准备确认单。系统先自动检查一遍：物料齐套没有、工艺路线和参数包生效没有、工装和人员带出没有、作业指导书发布没有、产线设备有没有没修完的维修单。剩下的人工逐项点“完成 / 未完成 / 不适用”，全部确认就能投产；特殊情况可以豁免，但要写理由。",
+      "points": [
+       {
+        "text": "按钮：带出准备项、系统检查、全部确认、豁免",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "确认明细：每一项的检查结果和确认人",
+        "target": [
+         ".el-drawer [data-tour=ent-children]",
+         ".el-drawer [data-tour=ent-actions]"
+        ]
+       },
+       {
+        "text": "状态：待确认 → 部分确认 → 已确认（或已豁免）",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       }
+      ],
+      "pick": {
+       "entity": "bp_wo_prep",
+       "where": [
+        {
+         "status": "pending"
+        },
+        {
+         "status": "partial"
+        },
+        {}
+       ],
+       "none": "还没有产前准备确认单：先审核下达一张工单，系统会自动建。"
+      }
+     },
+     {
+      "id": "prod-start",
+      "title": "第 4 步：投产",
+      "route": "/e/work_order",
+      "say": "准备好了，在工单详情里点“投产”，工单从“已下达”变成“生产中”，并记下投产时间。如果策略要求，没确认完产前准备的会提醒，或者直接拦住不让投产。",
+      "points": [
+       {
+        "text": "详情里的“投产”",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "工单下面带着工序、报工和领料记录",
+        "target": [
+         ".el-drawer [data-tour=ent-children]",
+         ".el-drawer [data-tour=ent-actions]"
+        ]
+       },
+       {
+        "text": "策略：不检查 / 只提醒 / 没确认完不能投产，可按工艺段设"
+       }
+      ],
+      "pick": {
+       "entity": "work_order",
+       "where": [
+        {
+         "status": "released"
+        },
+        {
+         "status": "in_progress"
+        }
+       ],
+       "none": "现在没有已下达的工单：先审核下达一张。"
+      }
+     },
+     {
+      "id": "prod-station",
+      "title": "第 5 步：工位终端报工",
+      "route": "/station",
+      "say": "工人在工位上用这台工位终端：先选工位、刷卡上岗，然后开工、报工，报良品数和不良数；首件、点检、呼叫维修、看作业指导书也都在这里。按钮都做得很大，适合车间的触摸屏。",
+      "points": [
+       {
+        "text": "先选工位",
+        "target": [
+         "[data-test^=pick-]",
+         "[data-test=station]"
+        ]
+       },
+       {
+        "text": "上岗打卡",
+        "target": [
+         "[data-test=clock-on]",
+         "[data-test=station]"
+        ]
+       },
+       {
+        "text": "报工：良品、不良",
+        "target": [
+         "[data-test=act-report]",
+         "[data-test=station]"
+        ]
+       },
+       {
+        "text": "首件、点检、维修、作业指导书",
+        "target": [
+         "[data-test=act-fai]",
+         "[data-test=station]"
+        ]
+       }
+      ],
+      "target": "[data-test=station]"
+     },
+     {
+      "id": "prod-mobile",
+      "title": "手机扫码报工",
+      "route": "/m",
+      "say": "没有工位机的地方，用手机就行：扫零件码或者工单码报工；断网的时候先存在手机里，联网再传上去。",
+      "points": [
+       {
+        "text": "扫码：零件码、工单码、批次码",
+        "target": [
+         "[data-test=m-scan]",
+         "[data-test=mobile]"
+        ]
+       },
+       {
+        "text": "下面的页签：报工、首件、点检、维修",
+        "target": [
+         "[data-test=m-tabbar]",
+         "[data-test=mobile]"
+        ]
+       },
+       {
+        "text": "断网先存在手机上，联网自动补传"
+       }
+      ],
+      "target": "[data-test=mobile]"
+     },
+     {
+      "id": "prod-report",
+      "title": "报工记录",
+      "route": "/e/report",
+      "say": "工位终端、手机、设备自动报工，所有报工都汇总到报工记录，可以按工单、工序、来源来看，也能补录。",
+      "points": [
+       {
+        "text": "按来源看：工位、手机、设备自动",
+        "target": [
+         "[data-test=rep-src]",
+         "[data-test=rep-source]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "报工明细",
+        "target": [
+         "[data-test=rep-recs]",
+         "[data-test=rep-list]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "补录报工",
+        "target": [
+         "[data-test=rep-manual]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "prod-close",
+      "title": "第 6 步：完工和关单",
+      "route": "/e/work_order?f_status=completed",
+      "say": "报工数量达到计划数，工单自动变成“已完工”。这一页在 {loc}，只列已完工的工单，确认没问题就点“关单”。策略打开时，入库数量没达到完工数量，不让关单。",
+      "points": [
+       {
+        "text": "只列已完工的工单",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "详情里点“关单”",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "策略打开时：入库数没到完工数，不让关单"
+       }
+      ]
+     },
+     {
+      "id": "prod-fqc",
+      "title": "第 7 步：生产入库送检",
+      "route": "/e/work_order",
+      "say": "完工的产品入库前要检验：在工单详情里点“生产入库送检”，系统开一张成品检验（FQC）单，质检在检验执行里判定。不合格的走不合格品评审：返修、报废，或者让步接收。",
+      "points": [
+       {
+        "text": "详情里的“生产入库送检”",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "送检后，检验单出现在质量系统的检验执行里",
+        "target": [
+         ".el-drawer [data-tour=ent-children]",
+         ".el-drawer [data-tour=ent-actions]"
+        ]
+       },
+       {
+        "text": "不合格走评审：返修、报废、让步接收"
+       }
+      ],
+      "pick": {
+       "entity": "work_order",
+       "where": [
+        {
+         "status": "completed"
+        },
+        {
+         "status": "in_progress"
+        }
+       ],
+       "none": "现在没有已完工或生产中的工单，先报工到完工再演示。"
+      }
+     },
+     {
+      "id": "prod-insp",
+      "title": "检验执行：质检判定",
+      "route": "/e/insp_record?f_result=pending",
+      "say": "质检员在检验执行里看到待判的检验单：录检验值，判合格还是不合格。合格的可以入库；不合格的登记不合格品。",
+      "points": [
+       {
+        "text": "待判的检验单",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "打开一张：录检验值、判定",
+        "target": [
+         ".el-drawer [data-tour=ent-insp-values]",
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "不合格的登记不合格品，进入评审"
+       }
+      ]
+     },
+     {
+      "id": "prod-in",
+      "title": "第 8 步：生成生产入库单",
+      "route": "/e/work_order",
+      "say": "检验合格后，在工单详情里点“生成生产入库单”，系统按“完工数减去已入库数”带出数量。如果策略要求先检后入，没有合格的成品检验，入库单就确认不了。",
+      "points": [
+       {
+        "text": "详情里的“生成生产入库单”",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "关联单据：从工单能一路查到检验单和入库单",
+        "target": [
+         ".el-drawer [data-tour=ent-children]",
+         ".el-drawer [data-tour=ent-actions]"
+        ]
+       },
+       {
+        "text": "先检后入策略打开时，没有合格检验不能确认入库"
+       }
+      ],
+      "pick": {
+       "entity": "work_order",
+       "where": [
+        {
+         "status": "completed"
+        },
+        {
+         "status": "in_progress"
+        }
+       ],
+       "none": "现在没有已完工或生产中的工单。"
+      }
+     },
+     {
+      "id": "prod-in-doc",
+      "title": "生产入库单：提交 → 审核 → 确认入库",
+      "route": "/e/wm_prod_in",
+      "say": "生产入库单在仓库管理系统的入库管理里。单据按 制单中、已提交、已审核 走，最后仓管点“确认入库”，库存就加上了。到这里，生产这条线就走完了。",
+      "points": [
+       {
+        "text": "页签：急料优先、入待检仓、待入库",
+        "target": [
+         "[data-test=ent-tabs]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "入库单列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "详情里：提交、审核、确认入库",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       }
+      ]
+     },
+     {
+      "id": "prod-label",
+      "title": "生产标签：编码规则和生成标签号",
+      "route": "/e/bp_lb_type",
+      "say": "生产中要贴的标签在“产出品标签维护”：编码规则、生产标签类型、号码池、产品标签、客户标签。工单标签类型上点“生成标签号”，按数量生成，先按实物标签校验规则自检，再写进生产标签台账。",
+      "points": [
+       {
+        "text": "生产标签类型：按规则、号码池或导入生成",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "这一组的其他页：编码规则、号码池、产品和客户标签",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "先按实物标签校验规则自检，再写进生产标签台账"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "wms",
+    "title": "仓库：收料 → 来料检验 → 入库上架 → 备料 → 发料出库",
+    "steps": [
+     {
+      "id": "wms-receipt",
+      "title": "第 1 步：采购收货",
+      "route": "/purchase/receipts",
+      "say": "仓库这条线从收料开始。供应商的货到了，在“采购收货”里按采购订单收货；收货就是送检，系统自动开一张来料检验（IQC）单。",
+      "points": [
+       {
+        "text": "收货单列表",
+        "target": [
+         "[data-test=erp-table]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "新建收货：从采购订单选单带出",
+        "target": [
+         "[data-test=erp-new]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "收货即送检：自动开来料检验单"
+       }
+      ]
+     },
+     {
+      "id": "wms-rcv",
+      "title": "收货作业：扫码收货",
+      "route": "/e/wm_rcv_task",
+      "say": "仓库现场也可以扫码收货：扫供应商的条码，系统按标签二维码规则解析出物料、批次、数量，直接注册成来料序列（LPN）。",
+      "points": [
+       {
+        "text": "收货作业列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "页签：待收、部分收、已收",
+        "target": [
+         "[data-test=ent-tabs]",
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "扫码时不指定规则，系统自动匹配解析规则"
+       }
+      ]
+     },
+     {
+      "id": "wms-qr",
+      "title": "标签二维码规则",
+      "route": "/e/bp_rm_qr",
+      "say": "不同供应商的条码格式不一样，在这里配置解析规则：分隔符、定长、标识符、JSON 都行，可以直接粘一个条码测试。扫码时不指定规则也能自动匹配到。",
+      "points": [
+       {
+        "text": "解析规则列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "同组：字段对照码、各种 LPN 注册",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "可以粘一个真实条码，马上看解析结果"
+       }
+      ]
+     },
+     {
+      "id": "wms-iqc",
+      "title": "第 2 步：来料检验（IQC）",
+      "route": "/e/insp_record?f_itype=IQC",
+      "say": "来料检验单在质量系统里判定。合格的按检验结果入库；不合格的登记不合格品，可以让步接收，也可以退供应商。加急物料会排在前面先检。",
+      "points": [
+       {
+        "text": "来料检验单",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "打开一张：录检验值、判定",
+        "target": [
+         ".el-drawer [data-tour=ent-insp-values]",
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "加急物料排在前面先检"
+       }
+      ]
+     },
+     {
+      "id": "wms-putaway",
+      "title": "第 3 步：入库上架",
+      "route": "/e/wm_putaway",
+      "say": "检验合格后生成上架任务：系统推荐库位，仓管扫库位确认上架。货架可以在“货架维护”里一键生成库位。",
+      "points": [
+       {
+        "text": "上架任务",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "详情里确认上架",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "货架维护里能一键生成库位"
+       }
+      ]
+     },
+     {
+      "id": "wms-kit",
+      "title": "第 4 步：备料（用料清单）",
+      "route": "/mes/materials",
+      "say": "生产要料时，在制造执行系统的“用料清单”里，按派工算出要备哪些料，点“备料”生成物料申请。",
+      "points": [
+       {
+        "text": "每张工单要的料、已领、缺多少",
+        "target": [
+         "[data-test=mm-table]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "齐套检查",
+        "target": [
+         "[data-test=mm-kit]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "点“备料”生成物料申请，仓库照单发料"
+       }
+      ]
+     },
+     {
+      "id": "wms-req",
+      "title": "第 5 步：发料出库",
+      "route": "/e/material_request",
+      "say": "仓库按物料申请发料。发出去的料记到线边的虚拟库存；用剩的可以退料。报表管理里有工单备料查询、备料汇总、线边虚拟库存和工单物料损耗。",
+      "points": [
+       {
+        "text": "物料申请",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "详情里点“发料”",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "报表管理里有工单备料、线边虚拟库存和物料损耗"
+       }
+      ]
+     },
+     {
+      "id": "wms-out",
+      "title": "出库单查询",
+      "route": "/bp/q/out_doc",
+      "say": "其他出库、报废、退供应商、发货这些出库类单据，在“出库单查询”里按单号汇总在一起看；物料日志查询能看到每次出入库前后的数量。",
+      "points": [
+       {
+        "text": "按单号、物料、日期查",
+        "target": [
+         "[data-test=bpq-search]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "可以导出",
+        "target": [
+         "[data-test=bpq-export]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "物料日志查询能看到每次出入库前后的数量"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "qc",
+    "title": "质量：来料、首件与巡检、最终检验、在库品质、不合格评审",
+    "steps": [
+     {
+      "id": "qc-all",
+      "title": "检验单：来料、过程、最终是同一种单子",
+      "route": "/e/insp_record",
+      "say": "质量这条线里，来料检验、过程检验、首件、巡检、成品检验都是同一种检验单，按类型区分。这一页能看到所有检验单和结果。",
+      "points": [
+       {
+        "text": "按类型、结果筛选",
+        "target": [
+         {
+          "tour": "ent-filters"
+         },
+         {
+          "tour": "ent-toolbar"
+         }
+        ]
+       },
+       {
+        "text": "检验单列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "点开一张：录检验值、判定、看关联的工单和批次"
+       }
+      ]
+     },
+     {
+      "id": "qc-fai",
+      "title": "首件检验与放行",
+      "route": "/quality/fai",
+      "say": "换线或者开新工单，先做首件检验；首件不放行，就不能批量报工。首检放行页列出待放行的首件，质检判定后放行。",
+      "points": [
+       {
+        "text": "首件、批次冻结、返修复检三个页签",
+        "target": [
+         "[data-test=qg-tabs]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "待放行的首件",
+        "target": [
+         "[data-test=fai-cands]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "首件不放行，就不能批量报工"
+       }
+      ]
+     },
+     {
+      "id": "qc-plan",
+      "title": "过程检验：检验计划",
+      "route": "/e/insp_plan",
+      "say": "过程巡检按检验计划自动出任务：多久检一次、检哪些项目、用什么抽样方案，都在计划里定好。",
+      "points": [
+       {
+        "text": "检验计划列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "抽样方案、加严放宽规则在同一个分组",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "抽样方案、加严放宽规则都在同一组里"
+       }
+      ]
+     },
+     {
+      "id": "qc-spc",
+      "title": "SPC 统计过程控制",
+      "route": "/quality/spc",
+      "say": "关键尺寸用 SPC 盯住：保存样本就算出均值、极差，判断有没有超规格，并按 8 条判异规则看有没有异常趋势；超规格的可以自动登记不合格品。",
+      "points": [
+       {
+        "text": "选零件和特性",
+        "target": [
+         "[data-test=spc-filter]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "控制图",
+        "target": [
+         "[data-test=spc-x]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "判异：哪些点违反了哪条规则",
+        "target": [
+         "[data-test=spc-special]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "qc-ncr",
+      "title": "不合格品评审（MRB）",
+      "route": "/e/ncr",
+      "say": "检验判了不合格，就登记到不合格品。评审结论有返修、报废、让步接收、退供应商；返修的回到返修复检。",
+      "points": [
+       {
+        "text": "页签：待处理、评审中、已关闭",
+        "target": [
+         "[data-test=ncr-tabs]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "不合格品列表",
+        "target": [
+         "[data-test=ncr-table]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "返修的产品回到返修复检"
+       }
+      ]
+     },
+     {
+      "id": "qc-stock",
+      "title": "在库品质确认",
+      "route": "/e/bp_stock_qc",
+      "say": "已经在库里的物料也要管：快过期的、怀疑有问题的，在这里发起送检，批次自动冻结等检验。判定合格就解冻，超期复检合格还能按保质期方案延长效期；不合格的保持冻结，并登记不合格品。",
+      "points": [
+       {
+        "text": "在库品质确认单",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "按钮：送检 → 判定 → 品质确认",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "超期复检合格，按保质期方案延长效期"
+       }
+      ]
+     },
+     {
+      "id": "qc-red",
+      "title": "红牌",
+      "route": "/e/bp_red_card",
+      "say": "发现批量问题就挂红牌：可以按批次、按序列号，或者整个物料。红牌一启用就冻结，出库和流转都会被拦住；可以逐项放行，也可以整体解除。",
+      "points": [
+       {
+        "text": "红牌列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "详情：范围明细、启用、放行、解除",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "红牌一启用，出库和流转都会被拦住"
+       }
+      ]
+     },
+     {
+      "id": "qc-andon",
+      "title": "异常处理（安灯）",
+      "route": "/e/andon",
+      "say": "现场的异常走安灯：触发、签到、预解除、解除；发起人觉得没解决可以退回。每个节点通知谁、走站内消息还是企业微信、钉钉、飞书，在“异常类型”里配置。",
+      "points": [
+       {
+        "text": "安灯列表：类型、状态、响应时长",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "详情里：响应、预解除、退回、关闭",
+        "target": [
+         ".el-drawer [data-tour=ent-actions]",
+         {
+          "tour": "ent-table"
+         }
+        ],
+        "click": {
+         "sel": ".hm-main .el-table__body tr.el-table__row td:not(.el-table-column--selection)",
+         "unless": ".el-drawer [data-tour=ent-actions]"
+        }
+       },
+       {
+        "text": "每个节点通知谁、走什么通道，在“异常类型”里配"
+       }
+      ]
+     },
+     {
+      "id": "qc-8d",
+      "title": "问题改进：8D 报告",
+      "route": "/e/report_8d",
+      "say": "重要的质量问题开 8D 报告，按 D1 到 D8 一步步推进，并和不合格品、客诉关联起来。",
+      "points": [
+       {
+        "text": "8D 报告列表",
+        "target": [
+         {
+          "tour": "ent-table"
+         }
+        ]
+       },
+       {
+        "text": "问题类别、经验教训在同一组",
+        "target": [
+         "[data-test=side-nav] a.item.active",
+         "[data-test=side-nav]"
+        ]
+       },
+       {
+        "text": "和不合格品、客诉关联起来，经验教训沉淀下来"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "key": "kit",
+    "title": "行业模板：预览 → 应用 → 看变化",
+    "steps": [
+     {
+      "id": "kit-page",
+      "title": "行业模板页",
+      "route": "/impl/packs",
+      "say": "行业模板，就是把一个行业常用的工序、缺陷代码、检验模板、设备模板、KPI 和报表打成一个包，一键带进系统。卡片上写着每个模板带什么，已经应用的标着“已应用”。下面是应用记录，每次应用都记一行。",
+      "points": [
+       {
+        "text": "官方 / 合作伙伴 / 本企业三栏",
+        "target": [
+         "[data-test=pack-tiers]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "已应用的铸造模板",
+        "target": [
+         "[data-test=pack-foundry]",
+         "[data-test=impl-packs]"
+        ]
+       },
+       {
+        "text": "装配模板：还没应用",
+        "target": [
+         "[data-test=pack-assembly]",
+         "[data-test=impl-packs]"
+        ]
+       },
+       {
+        "text": "应用记录",
+        "target": [
+         "[data-test=pack-history]",
+         "[data-test=impl-packs]"
+        ]
+       }
+      ],
+      "click": {
+       "sel": ".el-overlay-dialog .el-dialog__headerbtn",
+       "if": ".el-overlay-dialog .el-dialog"
+      }
+     },
+     {
+      "id": "kit-preview",
+      "title": "预览：应用之前先看会改什么",
+      "route": "/impl/packs",
+      "say": "点装配模板的“预览并应用”，再点“预览”。应用之前，系统先把要改的东西一条一条算出来：会多出哪个系统和哪些菜单，哪些下拉字段加了哪些选项，每一步建了哪些数据、建几条，KPI 和报表放在哪。这一步只是算，不改数据；心里有数了，再点“应用”。",
+      "points": [
+       {
+        "text": "已经选好了装配模板；可以加选别的，也可以带上演示数据",
+        "target": [
+         "[data-test=pack-chosen]",
+         "[data-test=pack-tiles]",
+         "[data-test=pack-preview]"
+        ]
+       },
+       {
+        "text": "点“预览”：先算出会改什么，这一步不改数据",
+        "target": [
+         "[data-test=pack-preview-btn]",
+         "[data-test=pack-preview]"
+        ],
+        "click": "[data-test=pack-preview-btn]"
+       },
+       {
+        "text": "变化清单：多出哪个系统和菜单、加了哪些下拉选项",
+        "target": [
+         "[data-test=chg-menus]",
+         "[data-test=chg-no-menus]",
+         "[data-test=pack-changes]",
+         "[data-test=pack-preview]"
+        ]
+       },
+       {
+        "text": "每一步建哪些数据：新增几条、已有几条跳过",
+        "target": [
+         "[data-test=pack-steps]",
+         "[data-test=pack-changes]",
+         "[data-test=pack-preview]"
+        ]
+       },
+       {
+        "text": "确认无误，再点“应用”",
+        "target": [
+         "[data-test=pack-apply-btn]",
+         "[data-test=pack-preview]"
+        ]
+       }
+      ],
+      "click": {
+       "sel": "[data-test=pack-preview-assembly]",
+       "unless": "[data-test=pack-dialog]"
+      }
+     },
+     {
+      "id": "kit-after",
+      "title": "应用以后：看变化",
+      "route": "/impl/packs",
+      "say": "点了“应用”，应用记录里就多一行，点“看变化”打开的就是刚才那份清单，里面的链接都能点。装配模板没有专属页面，所以“所有系统”里新出现的装配套件里，只有“模板带来的数据”这一组：它建的工序、缺陷代码、检验模板，点进去就是过滤好的列表。",
+      "points": [
+       {
+        "text": "应用记录：谁、什么时候、应用了什么",
+        "target": [
+         "[data-test=pack-history]",
+         "[data-test=impl-packs]"
+        ]
+       },
+       {
+        "text": "“看变化”：打开这次应用的变化清单",
+        "target": [
+         "[data-test^=pack-app-open-]",
+         "[data-test=pack-history]"
+        ]
+       },
+       {
+        "text": "装配模板没有专属页面：套件里只有“模板带来的数据”这一组"
+       }
+      ],
+      "click": {
+       "sel": ".el-overlay-dialog .el-dialog__headerbtn",
+       "if": ".el-overlay-dialog .el-dialog"
+      }
+     },
+     {
+      "id": "kit-home",
+      "title": "“所有系统”里多了套件",
+      "route": "/",
+      "say": "回到首页看“所有系统”：应用过的模板，对应的套件出现在中间这一排。现在演示库里有铸造和机加；应用了装配，这里就会多出装配。",
+      "points": [
+       {
+        "text": "行业套件这一排",
+        "target": [
+         "[data-test=home-systems] [data-sys^=kit_]",
+         "[data-test=home-systems]"
+        ]
+       },
+       {
+        "text": "点进套件：左侧最后一组是“模板带来的数据”",
+        "target": [
+         "[data-test=home-systems] [data-sys=kit_foundry]",
+         "[data-test=home-systems]"
+        ]
+       },
+       {
+        "text": "点进套件，链接直接打开过滤好的列表"
+       }
+      ],
+      "target": [
+       "[data-test=home-systems]",
+       "[data-test=cockpit]"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "ai",
+    "title": "AI 助手",
+    "steps": [
+     {
+      "id": "ai-switch",
+      "title": "先打开 AI（讲完再关）",
+      "route": "/system/ai",
+      "say": "先说花钱的事：AI 全部有开关，默认关着；后台定时的 AI 默认全关，每天有调用上限。今天要演示 AI，我先把总开关打开（这里，或者右侧 AI 面板顶上的开关都行），讲完再关上。",
+      "points": [
+       {
+        "text": "AI 总开关",
+        "target": [
+         "[data-test=ai-global]",
+         "[data-test=ai-settings]"
+        ]
+       },
+       {
+        "text": "每日上限",
+        "target": [
+         "[data-test=ai-budget-calls]",
+         "[data-test=ai-settings]"
+        ]
+       },
+       {
+        "text": "今天用了多少",
+        "target": [
+         "[data-test=ai-usage]",
+         "[data-test=ai-settings]"
+        ]
+       }
+      ],
+      "ai": true
+     },
+     {
+      "id": "ai-dock",
+      "title": "AI 助手：问页面、问数据",
+      "route": "/e/work_order",
+      "say": "右边是 AI 助手。可以问“产前准备在哪”，它告诉你菜单位置，附上链接；也可以问数据，比如“这周哪条产线不良最多”。它知道你当前打开的是哪一页、选中的是哪条记录。",
+      "points": [
+       {
+        "text": "AI 开关就在面板顶上",
+        "target": [
+         "[data-test=dock-ai-toggle]",
+         "[data-test=assistant-panel]"
+        ]
+       },
+       {
+        "text": "在这里提问",
+        "target": [
+         "[data-test=assistant-input]",
+         "[data-test=assistant-panel]"
+        ]
+       },
+       {
+        "text": "当前页面和选中的记录会一起带给 AI",
+        "target": [
+         "[data-test=dock-context]",
+         "[data-test=assistant-panel]"
+        ]
+       }
+      ],
+      "click": {
+       "sel": "[data-test=ai-toggle]",
+       "unless": "[data-test=assistant-panel]"
+      },
+      "ai": true
+     },
+     {
+      "id": "ai-attach",
+      "title": "附件和多轮对话",
+      "route": "/e/work_order",
+      "say": "客户发来的 Excel、SOP、截图，可以直接拖进来，让它读懂了再干活，比如“按这个表把物料导进去”。一次没说清楚就接着问，它记得前面说过什么。",
+      "points": [
+       {
+        "text": "附件：Excel、Word、PDF、图片",
+        "target": [
+         "[data-test=dock-attach]",
+         "[data-test=assistant-panel]"
+        ]
+       },
+       {
+        "text": "接着上一轮问",
+        "target": [
+         "[data-test=assistant-input]",
+         "[data-test=assistant-panel]"
+        ]
+       },
+       {
+        "text": "要改数据时，AI 先起草，人来确认"
+       }
+      ],
+      "click": {
+       "sel": "[data-test=ai-toggle]",
+       "unless": "[data-test=assistant-panel]"
+      },
+      "ai": true
+     },
+     {
+      "id": "ai-approve",
+      "title": "AI 起草，人来确认",
+      "route": "/approvals",
+      "say": "AI 不会直接改数据。凡是要改东西的，它先起一个草稿，写清楚要改哪几条，由有权限的人点“确认提交”，或者到审批中心来批。所有操作都记在审计日志里，谁让 AI 干了什么，一查就有。",
+      "points": [
+       {
+        "text": "待审批的草稿和流程：点开看清要改什么，再批准或驳回",
+        "target": [
+         "[data-test^=approval-]",
+         {
+          "tour": "page-head"
+         },
+         ".hm-main .page-head"
+        ]
+       },
+       {
+        "text": "AI 起草的改动，列清楚要改哪几条"
+       },
+       {
+        "text": "所有操作都记审计日志，谁让 AI 做了什么一查就有"
+       }
+      ],
+      "target": [
+       {
+        "tour": "page-head"
+       },
+       ".hm-main .page-head"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "ps",
+    "title": "扫码工位和看板",
+    "steps": [
+     {
+      "id": "ps-scan",
+      "title": "扫码工位：一步一步扫，错了当场拦住",
+      "route": "/ps",
+      "say": "扫码工位是过程管理引擎的页面：一道工序要扫哪几个码、每一步核对什么，在“过程定义”里配成步骤。比如上料：扫工单、扫站位、扫料盘，系统按定义核对；对了亮绿色的 OK，错了亮红色的 NG，还响两声，同时可以自动记一条记录、通知班组长。手机和 PDA 上也能用。",
+      "points": [
+       {
+        "text": "步骤：在过程定义里配，扫完一步到下一步",
+        "target": [
+         "[data-test=ps-steps]",
+         "[data-test=scan-station]"
+        ]
+       },
+       {
+        "text": "扫码框：扫码枪、摄像头或者手输回车",
+        "target": [
+         "[data-test=ps-scan]",
+         "[data-test=scan-station]"
+        ]
+       },
+       {
+        "text": "大号结果：OK 绿、NG 红",
+        "target": [
+         "[data-test=ps-result]",
+         "[data-test=scan-station]"
+        ]
+       },
+       {
+        "text": "最近扫码和计数",
+        "target": [
+         "[data-test=ps-history]",
+         "[data-test=ps-counters]",
+         "[data-test=scan-station]"
+        ]
+       }
+      ],
+      "pick": {
+       "entity": "ps_process",
+       "where": [
+        {
+         "status": "active"
+        },
+        {}
+       ],
+       "to": "/ps/run/{code}",
+       "none": "还没有扫码工位：先在“过程定义”里新建一个，配好步骤再来。"
+      }
+     },
+     {
+      "id": "ps-board",
+      "title": "看板",
+      "route": "/board",
+      "say": "过程引擎旁边还有看板：几个指标卡加几张图，数据来自报表数据集，定时刷新，可以全屏挂在车间。",
+      "points": [
+       {
+        "text": "看板列表，点开就是全屏看板",
+        "target": [
+         "[data-test^=board-open-]",
+         "[data-test=board-page]",
+         {
+          "tour": "page-head"
+         }
+        ]
+       },
+       {
+        "text": "指标卡 + 图表，数据来自报表数据集"
+       },
+       {
+        "text": "定时刷新，可以全屏挂在车间"
+       }
+      ],
+      "target": [
+       {
+        "tour": "page-head"
+       },
+       ".hm-main .page-head"
+      ]
+     }
+    ]
+   },
+   {
+    "key": "end",
+    "title": "总结",
+    "steps": [
+     {
+      "id": "end-sum",
+      "title": "总结",
+      "route": "/",
+      "say": "回顾一下今天讲的：一份本体定义，生成页面、接口、权限和 AI 工具；菜单按系统组织，叫法和大家熟悉的一样；生产、仓库、质量三条主流程都能走通；行业模板一键应用，变化看得清清楚楚；AI 助手帮忙查、帮忙起草，人来确认；字段、表单、审批、报表和扫码工位都能自己配，不写代码。",
+      "points": [
+       {
+        "text": "本体：一份定义，生成一整套"
+       },
+       {
+        "text": "三条主流程：生产、仓库、质量"
+       },
+       {
+        "text": "行业模板：预览、应用、看变化"
+       },
+       {
+        "text": "AI：助手起草、人确认"
+       }
+      ],
+      "target": [
+       "[data-test=home-systems]",
+       "[data-test=cockpit]"
+      ]
+     },
+     {
+      "id": "end-full",
+      "title": "想细看：换成“完整讲解”",
+      "route": "/system/present",
+      "say": "今天讲的是主线。想一页一页细看，可以在讲解模式里换成“完整讲解”：当前菜单里的每一页都会按顺序讲一遍，以后加的页面也会自动加进来。谢谢大家！",
+      "points": [
+       {
+        "text": "完整讲解：逐页讲一遍",
+        "target": [
+         "[data-test=present-route-full]",
+         "[data-test=present-settings]"
+        ]
+       },
+       {
+        "text": "讲解进度按人、按路线记着，下次接着讲",
+        "target": [
+         "[data-test=present-route-main]",
+         "[data-test=present-settings]"
+        ]
+       },
+       {
+        "text": "谢谢大家！"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "full": {
+  "title": "完整讲解（逐页）",
+  "desc": "当前菜单里看得到的每一页，按菜单顺序讲一遍。",
+  "start": {
+   "title": "完整讲解：按菜单逐页走一遍",
+   "say": "这条路线把当前菜单里看得到的每一页都走一遍：先说每个系统是干什么的，再说每个分组，然后一页一页讲：它在哪、干什么、有哪些要点，并且把这一页的列、状态和按钮直接读出来。",
+   "points": [
+    "顺序和左侧菜单完全一样：系统 › 分组 › 页面",
+    "每页先高亮它在菜单里的位置，再依次高亮工具栏、列表和按钮",
+    "以后加的页面（比如新的行业套件）会自动加进来"
+   ]
+  },
+  "system": {
+   "title": "{sys}",
+   "say": "下面讲「{sys}」：{desc}。它有 {groups} 个分组、{pages} 个页面，分组是：{list}。",
+   "point": "在“所有系统”里点「{sys}」进入",
+   "point2": "分组：{list}",
+   "point3": "共 {pages} 个页面，下面按菜单顺序一页一页讲"
+  },
+  "group": {
+   "title": "{sys} › {group}",
+   "say": "「{group}」这一组有 {pages} 个页面：{list}。",
+   "point": "左侧菜单里的「{group}」",
+   "point2": "这一组的页面：{list}",
+   "point3": "页面名用的是行业里通用的叫法"
+  },
+  "domain_group": {
+   "title": "{group}",
+   "say": "下面讲「{group}」这一组，共 {pages} 个页面{sections}。",
+   "sections": "，分成 {list} 这几个小节"
+  },
+  "page": {
+   "say": "{do}",
+   "generic": "这一页是「{label}」，在 {loc}。",
+   "where": "位置：{loc}",
+   "more": "要点：{more}",
+   "toolbar_sys": "工具栏按常见顺序：查询、添加、复制、编辑、删除、导入、导出、打印；勾选一行再点复制、编辑、打印",
+   "toolbar_dom": "工具栏：搜索、筛选、视图、导出、新建",
+   "tabs": "页签：{list}",
+   "filters": "；可以按 {list} 筛选",
+   "columns": "列表显示 {list} 等 {n} 列",
+   "states": "；状态：{list}",
+   "actions": "点开一条，详情里的按钮：{list}",
+   "children": "；详情下面带着 {list}",
+   "internal": "这张表由系统自动记录，只能查，不能手工改",
+   "main_area": "页面主体"
+  },
+  "end": {
+   "title": "完整讲解结束",
+   "say": "所有页面都讲完了。想回到重点，可以切回“主线讲解”；也可以打开目录，跳到任何一页再讲一遍。",
+   "points": [
+    "目录：按系统、分组、页面跳到任意一步",
+    "主线讲解：一个小时讲清楚产品"
+   ]
+  }
+ }
+}

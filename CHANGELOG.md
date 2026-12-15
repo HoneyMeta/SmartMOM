@@ -1,5 +1,113 @@
 # Changelog
 
+## 2.0.1 (2026-12-XX)
+
+The operations base grows from a production core to the whole plant: full warehouse, purchasing, sales, planning,
+outsourcing, asset, quality-system, product-development and IoT modules, plus the administration and integration tools
+around them. 24 migrations, one new Python package. A 1.4.0 or 1.5.0 database is upgraded at startup.
+
+Not part of this edition: the die-casting, automotive and electronics industry packs, AI customization (plan mode and
+the studio) and the mobile app.
+
+### Plant and master data
+
+- Customers, suppliers, manufacturers, countries, currencies, units, calendars, shift patterns, work centers, equipment
+  and tooling structures, box and rack types, with review, publishing and version data on the master records.
+- Governance: tasks and exceptions, duplicate search and merging, completeness rates, quality rules. Distribution to
+  other systems with subscriptions, code mapping and reconciliation.
+- Output and raw-material labels: label elements, numbering rules, customer and product labels, label pool, license
+  plates. Pre-production readiness checks for work orders.
+- Process engine for scan stations (`/ps`): processes of scan steps with checks and actions, bound to operations. The
+  steps are edited as structured data; there is no visual designer in this edition.
+
+### Warehouse
+
+- Receiving tasks, put-away, transfers and transfer requests, moves, cycle and spot counts with recounts and
+  adjustments, material issues and returns, miscellaneous receipts and issues, scrap.
+- Waves and picking, replenishment rules, freezes, status and attribute changes, assembly and disassembly.
+- Lot ledger, expiry, serial numbers in stock; age, turnover, ABC, slow-moving, in-transit and safety-stock reports.
+- Interface to a robot control system (tasks, callbacks, device alarms) with a built-in simulation.
+
+### Quality
+
+- Sampling plans with switching rules, skip-lot rules, inspection types, methods and frequencies.
+- Concessions, containment, quality objectives, cost of poor quality, system, process and product audits, management
+  review, contingency plans, risk register, product safety, recalls.
+- Laboratory tests and scope, retained samples, warranty claims, satisfaction surveys, customer scores, training plans
+  and evaluations.
+
+### Production
+
+- Dispatching and production commands, parameter packs and electronic work instructions with read confirmation, loading
+  checks for materials, error-proofing devices, line-side material, transfers between operations, lot genealogy, shift
+  handover, roster, piece rates, terminals and sign-in policies.
+- Boards for production, team, performance, downtime, inventory, quality and SPC.
+
+### Assets and equipment
+
+- Spot checks, patrols and preventive maintenance with their own work pages and records, rectifications, fault reports,
+  tooling life and movements, spare part requests.
+- Fixed assets (acceptance, transfer, disposal, depreciation ledger), work safety (permits, lock-out/tag-out, special
+  equipment, hazards, incidents).
+- Equipment health: health index, degradation analysis, risk, predictions, maintenance suggestions and cases.
+- IoT: thing models, devices, commands with permissions and receipts, firmware updates, linkage rules, video channels,
+  SCADA pages, connection to external IoT platforms.
+
+### Planning, sales, purchasing, outsourcing, product development
+
+- Forecasts, master schedule, capacity load, capable-to-promise, what-if simulation, supply and demand balance, plan
+  exceptions.
+- Customer profiles, credit rules, inquiries, price rules, contracts, order changes, stock reservations, proof of
+  delivery, dunning.
+- Supplier onboarding, certificates, freezes, requests for quotation and comparison, price lists, contracts, order
+  changes, shipping notices, expediting, evaluation, payment requests.
+- Outsourcing with its own BOM, material issue and stock at the supplier, progress, receipts, losses, deductions and
+  settlement.
+- Engineering BOM, variants, special characteristics, mold requests and trials, substances, declarations, regulations
+  and certificates, project stages and tasks.
+
+### Platform
+
+- **Second menu scheme.** "By system" groups the pages into systems (warehouse, quality, execution, assets, ...) with a
+  switcher in the top bar. The default stays "by domain". Set it under System → Interface Settings →
+  Menu Scheme or with `MOM_NAV_SCHEME`.
+- Document flow: create documents from others (pull and push), quantity control, write-back, automatic closing.
+- Rules, formulas, validation rules, lifecycles, service-level rules, alert rules, delegation, electronic signatures.
+- Numbering rules, dictionaries, print templates, list views, feature flags, announcements, app switches.
+- Open platform: applications with keys and scopes, event subscriptions, API monitor. Integration: connectors, jobs,
+  mappings, message flows, certificates.
+- Single sign-on (OIDC), masking rules, role conflicts, sessions and terminals, consent records, retention rules,
+  health and job monitor.
+- Presentation mode: a narrated walk through the menus (narration in Chinese only).
+- The interface is also available in Vietnamese and Traditional Chinese; `MOM_DEMO_LANG=vi` creates Vietnamese demo data.
+- Optional document search service (`rag/`) for the AI assistant. It needs its own models and a vector database and is
+  off until you set it up, see [docs/ai.md](docs/ai.md).
+
+### Security
+
+- Stored credentials are no longer shown after saving. Before, every signed-in user who could open a record type also
+  got its passwords and tokens from the list, the detail, the CSV export and AI queries. In 1.5.0 and earlier this
+  concerned the password in a data source address or its options, and tokens kept as system parameters.
+- Password hashes can no longer be probed with list filters or sorting.
+- Resetting a password no longer writes the new password to the audit log. **Entries written before this version stay
+  as they are, because the log is tamper-evident: change passwords that an administrator set with "Reset password".**
+
+### Fixes
+
+- The time-series roll-up releases its database lock only when it took it. On PostgreSQL the log showed "you don't own a
+  lock" when two roll-ups met.
+- Export on the audit log page works again.
+- Lookups of "the" warehouse of a type take the oldest one instead of any; on PostgreSQL the choice could change.
+
+### Upgrade notes
+
+- Back up first. The migrations run at startup and add tables and columns; no table, column or row is removed. Going
+  back to 1.5.0 means restoring the backup.
+- New package: `opencc-python-reimplemented` (Traditional Chinese). Run `pip install -r requirements.txt`; the Docker
+  image has it.
+- Built-in roles get the permissions for the new modules. Your own roles are not changed: give them access under
+  System → Roles & Permissions.
+
 ## 1.5.0 (2026-12-15)
 
 The AI assistant reads attached files, drafts changes to any record and remembers what a conversation worked on. Pick

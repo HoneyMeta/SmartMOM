@@ -261,13 +261,17 @@ def _next_code(conn, entity, pattern, when):
     return code, key, n
 
 
+CODE_HOOK = None          # fn(conn, 实体, 行) -> 单号 | None：配置了编码规则的单据按规则出号（smartmom/cfgcenter）
+
+
 def insert(conn, entity: str, row: dict, raw=False) -> int:
     e, t = BY_NAME[entity], TABLES[entity]
     row = _i18n.seed_row(row)
     data = row if raw else coerce(entity, row)
     for f in e.fields:
         if f.auto and not data.get(f.name):
-            data[f.name] = next_code(conn, entity, f.auto)
+            data[f.name] = ((CODE_HOOK(conn, entity, data) if CODE_HOOK is not None and f.name == 'code' else None)   # 业务配置中心 › 编码规则
+                            or next_code(conn, entity, f.auto))
         if f.name not in data and f.default is not None:
             data[f.name] = f.default
     now = clock.now()

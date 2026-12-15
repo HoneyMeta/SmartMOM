@@ -4,8 +4,8 @@
 OpenAI 兼容接口。代码里没有默认的接口地址和模型：地址、模型、密钥三项都配齐才算已配置，否则所有功能退回规则版，页面照常可用。
 
 成本控制（ai_switch.py 文件头）：所有模型调用都走 _send()——唯一调用模型的地方。它先检查
-  1) 是谁发起的（_SCOPE）：有人发起的请求（ai_switch 的中间件设 trigger=user）算"按需"；后台循环里的调用算"后台"，
-     要对应的后台功能开着（scope('background', 'watch') 之类；没标功能的后台调用一律拒绝），否则拒绝；
+  1) 是谁发起的（_SCOPE）：有人发起的请求（ai_switch 的中间件设 trigger=user）算"按需"；后台循环 / 线程里的调用算"后台"，
+     要对应的后台功能开着（scope('background', 'watch') 之类；没标的算"其它后台 AI" bg_jobs），否则拒绝；
   2) 每日上限（ai_budget.check）；
 然后调用、计数（次数 + usage.total_tokens，按功能分）。拒绝时抛 ai_budget.AiRefused（消息给人看）。
 llm_available() 也把这两条算进去：后台功能没开 / 额度用完时返回 False，各功能退回规则版。
@@ -92,9 +92,7 @@ def refuse_reason() -> tuple[str, str] | None:
     from . import ai_budget, ai_switch
     s = current_scope()
     if s['trigger'] == 'background':
-        key = s.get('feature')
-        if ai_switch.kind_of(key) != 'background':
-            return 'background', _tr('后台任务里的 AI 调用没有对应的后台开关，这次不调用大模型')
+        key = s.get('feature') if ai_switch.kind_of(s.get('feature')) == 'background' else 'bg_jobs'
         if not ai_switch.enabled(key):
             return 'background', _tr('后台定时的 AI（{label}）没有开启，这次不调用大模型（系统 → AI 功能 → 后台定时）', label=ai_switch.LABEL.get(key, key))
     msg = ai_budget.exceeded_reason()
@@ -142,7 +140,7 @@ def _send(body: dict, *, timeout=120, retries=0) -> dict:
         raise ai_budget.AiRefused(why[1], 'background')
     ai_budget.check()
     s = current_scope()
-    feature = s.get('feature') or ('ask' if s['trigger'] == 'user' else 'other')
+    feature = s.get('feature') or ('ask' if s['trigger'] == 'user' else 'bg_jobs')
     LLM_CALLS['n'] += 1
     body = {'model': cfg['model'], **body}
     url = cfg['base_url'].rstrip('/') + '/chat/completions'
@@ -307,7 +305,7 @@ def run_sql(sql: str, limit=200, user=None):
         if is_pg:
             c.execute(sa.text('SET TRANSACTION READ ONLY'))
             c.execute(sa.text("SET LOCAL statement_timeout = '20s'"))
-        ctes = _scope_ctes(c, user, s, known) if user is not None else []
+        ctes = _scope_ctes(c, user, s, known)
         if ctes:
             if low.startswith('with recursive'):
                 s = 'WITH RECURSIVE ' + ', '.join(ctes) + ', ' + s[len('with recursive'):].lstrip()
@@ -334,22 +332,36 @@ def _escape_colons(s: str) -> str:
     return re.sub(r'(?<![:\w]):(?=[A-Za-z_])', lambda m: '\\:', s)
 
 
+MASKED_TEXT = '******'
+
+
 def _scope_ctes(c, user, sql, known):
-    """数据范围受限时：SQL 里出现的、有归属规则的表 → CTE（同名，指向带 schema 前缀的真表 + 范围条件）。"""
-    from .. import perms
-    if perms.user_scope(user) is None:
-        return []
+    """数据范围受限、或有敏感字段脱敏规则时：SQL 里出现的这些表 → CTE（同名，指向带 schema 前缀的真表）：
+    加范围条件；脱敏字段换成 ******（文本）或 NULL（数字、日期），和列表 / 详情页一样看不到明文。
+    密钥类字段（secretfields.every）谁问都遮：结果要发给模型。"""
+    from .. import perms, secretfields
+    from ..sysadmin import security
+    scoped = user is not None and perms.user_scope(user) is not None
     low = sql.lower()
-    schema = c.execute(sa.text('SELECT current_schema()')).scalar() if c.dialect.name == 'postgresql' else 'main'
+    schema = None
     out = []
     for name in sorted(known):
         if name not in BY_NAME or not re.search(rf'\b{name}\b', low):
             continue
-        base = TABLES[name].to_metadata(sa.MetaData(), schema=schema)
-        cond = perms.scope_cond(user, name, base)
-        if cond is None:
+        masked = security.masked_fields(user, name) | secretfields.every(name) & set(TABLES[name].c.keys())
+        if not scoped and not masked:
             continue
-        q = sa.select(*base.c).where(cond)
+        if schema is None:
+            schema = c.execute(sa.text('SELECT current_schema()')).scalar() if c.dialect.name == 'postgresql' else 'main'
+        base = TABLES[name].to_metadata(sa.MetaData(), schema=schema)
+        cond = perms.scope_cond(user, name, base) if scoped else None
+        if cond is None and not masked:
+            continue
+        cols = [col if col.name not in masked else
+                (sa.literal(MASKED_TEXT).label(col.name) if isinstance(col.type, sa.String) else sa.null().label(col.name)) for col in base.c]
+        q = sa.select(*cols)
+        if cond is not None:
+            q = q.where(cond)
         body = str(q.compile(dialect=c.dialect, compile_kwargs={'literal_binds': True}))
         out.append(f'"{name}" AS ({body})')
     return out
@@ -605,7 +617,12 @@ def _grams(s):
 
 
 def kb_search(q: str, k: int = 3):
-    """知识库检索（二元组打分，按段落取最相关的一段）。智能体的"知识库/SOP 检索"节点和聊天助手共用。"""
+    """知识库检索。智能体的"知识库/SOP 检索"节点和聊天助手共用。
+    RAG 服务在线时走向量库（bge-m3 稠密+稀疏混合检索 + RRF + 重排，见 services/rag.py）；否则退回二元组打分，按段落取最相关的一段。"""
+    from . import rag
+    refs = rag.search_refs(q, k=max(k, 4))
+    if refs:
+        return refs
     with db.engine.connect() as c:
         docs = db.rows(c, 'kb_doc')
     qg = _grams(q)

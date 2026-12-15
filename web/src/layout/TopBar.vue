@@ -8,6 +8,17 @@
       </a>
     </div>
 
+    <!-- System menu scheme: "All systems" switcher, like an app switcher -->
+    <el-popover v-if="sysMode" v-model:visible="navState.switcher" placement="bottom-start" width="min(780px, calc(100vw - 24px))" trigger="click" popper-class="hm-sys-pop">
+      <template #reference>
+        <button class="sysw" data-test="sys-switcher" :aria-label="$t('navSys.allSystems')" :title="$t('navSys.allSystems')">
+          <el-icon class="swi"><Grid /></el-icon><b class="swc">{{ curLabel || $t('navSys.allSystems') }}</b><el-icon class="dd"><ArrowDown /></el-icon>
+        </button>
+      </template>
+      <div class="sw-h"><b>{{ $t('navSys.allSystems') }}</b></div>
+      <SystemTiles compact @picked="navState.switcher = false" />
+    </el-popover>
+
     <button class="cmd" data-test="cmd-bar" :aria-label="$t('topBar.searchAnythingOrAskAi')" @click="$emit('palette')">
       <el-icon class="ci"><Search /></el-icon>
       <span class="ph">{{ $t('topBar.searchAnythingOrAskAi2') }}</span>
@@ -71,6 +82,7 @@
             <el-dropdown-item command="m"><el-icon><Iphone /></el-icon>{{ $t('topBar.mobile') }}</el-dropdown-item>
             <el-dropdown-item command="ai"><el-icon><MagicStick /></el-icon>{{ $t('commandPalette.aiFeatureSettings') }}</el-dropdown-item>
             <el-dropdown-item command="hover-bar" data-test="menu-hover-bar"><el-icon><ChatDotRound /></el-icon>{{ aiState.hoverBarEnabled ? $t('aiLayer.hoverBarMenuOff') : $t('aiLayer.hoverBarMenuOn') }}</el-dropdown-item>
+            <el-dropdown-item command="present" data-test="menu-present"><el-icon><Promotion /></el-icon>{{ pres.enabled ? $t('present.menuOff') : $t('present.menuOn') }}</el-dropdown-item>
             <el-dropdown-item command="out" divided><el-icon><SwitchButton /></el-icon>{{ $t('commandPalette.signOut') }}</el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -89,12 +101,18 @@ import { get, post, session } from '../api';
 import { refreshShell, shell } from './shell';
 import { Moon, Sunny } from '@element-plus/icons-vue';
 import LangSwitch from '../components/LangSwitch.vue';
+import { implState } from '../impl/state';
+import { bySystem, curSystem, navState, visibleSystems } from './nav';
+import SystemTiles from './SystemTiles.vue';
+import { pres, setEnabled } from '../tour/present/present';          // presentation mode quick switch
 import { themeState, toggleDark } from '../design/theme';                // light / dark switch (one dark palette)
 
 defineProps<{ navCollapsed: boolean; mobile: boolean; navDrawer: boolean }>();
 defineEmits<{ palette: []; burger: [] }>();
 const router = useRouter();
 const notices = ref<any[]>([]);
+const sysMode = computed(() => bySystem());
+const curLabel = computed(() => (navState.cur, session.user, implState.packs, implState.modules, visibleSystems().find((s) => s.key === curSystem())?.label || ''));
 const roleText = computed(() => (session.user?.role_list || []).map((r: string) => session.meta?.roles[r] || r).join($t('common.k42')));
 const connCls = computed(() => (!shell.ok ? 'bad' : !shell.collect.total ? 'off' : shell.collect.online === shell.collect.total ? 'good' : shell.collect.online ? 'warn' : 'bad'));
 const connTip = computed(() => !shell.ok ? $t('topBar.canTReachTheSmartmom') : shell.sources.filter((s) => s.enabled).map((s) => $t('common.n012', [s.name, s.status || $t('common.notConnected')])).join($t('common.k764')) || $t('topBar.noDataSourcesEnabled'));
@@ -112,6 +130,7 @@ async function onCmd(c: string) {
   if (c === 'out') { session.token = ''; session.user = null; localStorage.removeItem('mes_token'); router.push('/login'); }
   if (c === 'm') router.push('/m');
   if (c === 'ai') router.push('/system/ai');
+  if (c === 'present') setEnabled(!pres.enabled);
   if (c === 'hover-bar') toggleHoverBar();
   if (c === 'pw') {
     const { value: old } = await ElMessageBox.prompt($t('topBar.currentPassword'), $t('topBar.changePassword'), { inputType: 'password' });
@@ -131,6 +150,12 @@ async function onCmd(c: string) {
 .logo img { width: 28px; height: 28px; flex: none; }
 .bt { font-size: var(--hm-fs-lg); font-weight: 650; white-space: nowrap; }
 
+.sysw { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-md); background: var(--hm-surface);
+  cursor: pointer; font: inherit; font-size: var(--hm-fs-sm); color: var(--hm-text-2); max-width: 300px; min-width: 0; }
+.sysw:hover { border-color: var(--hm-primary); color: var(--hm-text); }
+.swi { color: var(--hm-text-2); font-size: 16px; } .swc { color: var(--hm-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sysw .dd { font-size: 11px; color: var(--hm-text-3); }
+.sw-h { padding: 2px 0 10px; }
 .cmd { flex: 1 1 auto; max-width: 560px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-md);
   background: var(--hm-surface-2); cursor: text; font: inherit; color: var(--hm-text-3); transition: border-color var(--hm-dur-1), box-shadow var(--hm-dur-1), background var(--hm-dur-1); min-width: 0; }
 .cmd:hover { border-color: var(--hm-border-strong); background: var(--hm-surface); }
@@ -152,7 +177,7 @@ kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); color: var(-
 .ib .el-icon { font-size: 17px; }
 .ib.hot { color: var(--hm-fault-ink); } .ib.hot .cnt { font-weight: 700; }
 .cnt { font-size: 13px; }
-.bdg :deep(.el-badge__content) { top: 6px; right: 8px; }
+.bdg :deep(.el-badge__content) { top: 6px; right: 14px; padding-inline: 4px; }
 .apl { font-size: var(--hm-fs-sm); }
 .ai-btn { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 9px; border-radius: var(--hm-r-md); cursor: pointer; font: inherit; font-weight: 650; font-size: var(--hm-fs-sm);
   color: var(--hm-text-2); border: 1px solid var(--hm-border); background: var(--hm-surface); }
@@ -175,9 +200,10 @@ kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); color: var(-
 /* below 1600px: the switch alone (label in the tooltip), and the clock's date gives back the switch's room, so the search box
    keeps the width it had before the switch */
 @media (max-width: 1599px) { .dm-t, .clock .d { display: none; } .dm { padding: 0; } }
+@media (max-width: 1399px) { .cmd kbd { display: none; } }
 @media (max-width: 1279px) { .apl, .un, .cl, .clock .d { display: none; } }
 @media (max-width: 1023px) {
-  .cmd .ph, kbd { display: none; }
+  .swc, .cmd .ph, kbd { display: none; }
   .brand { width: auto; padding-left: 10px; }
   .cmd { flex: none; width: 36px; justify-content: center; padding: 0; }
 }
@@ -186,6 +212,7 @@ kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); color: var(-
   .brand { gap: 3px; padding: 0; }
   .burger { display: grid; place-items: center; width: 32px; height: 38px; padding: 0; margin: 0; }
   .bt, .conn, .clock, .user .dd { display: none; }
+  .sysw { gap: 4px; padding-inline: 6px; }
   .right { gap: 1px; }
   .ib { padding-inline: 5px; }
   .bdg :deep(.el-badge__content) { top: 4px; right: 15px; padding-inline: 4px; }

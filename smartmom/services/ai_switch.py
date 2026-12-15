@@ -4,7 +4,8 @@
 - 总开关默认关闭；管理员在"系统 → AI 功能"打开。
 - 功能分三类（KIND）：
     demand      按需：有人点了 / 问了才调用大模型（助手、日报的"生成"、各页面的 AI 解读…）。总开关打开后默认可用。
-    background  后台定时：没有人操作也会调用大模型（AI 值守巡检、定时日报、自动化 / 智能体自动运行、技能定时运行）。
+    background  后台定时：没有人操作也会调用大模型（AI 值守巡检、定时日报、自动化 / 智能体自动运行、技能定时运行、
+                其它后台任务）。
                 默认关闭，界面标"后台定时运行，会持续消耗额度"；旧库升级时（policy < 2）一律先关掉。
     local       不调用大模型（本地计算 / 对外接口），只是功能开关。
 - 每日上限（budget）：每天最多调用次数 / token 数（默认 300 次 / 40 万 token），到了就拒绝并说明原因，见 services/ai_budget.py。
@@ -18,8 +19,9 @@
     if enabled('tool_wear'): ...          # 功能是否开启（总开关 && 功能开关）
     require('daily')                      # 没开启就抛 403（接口里用）
 
-新功能：在 FEATURES 里加一行，后台定时的写进 KIND；接口前缀写进 ROUTES 由中间件统一拦截（或在接口里调用 require）。
+新功能：在 FEATURES 里加一行（模块里 append 也行：key, 名称, 说明），后台定时的写进 KIND；接口前缀写进 ROUTES 由中间件统一拦截（或在接口里调用 require）。
 """
+from ..env import get as env_get
 from ..i18n import _tr
 import json
 import re
@@ -55,10 +57,11 @@ FEATURES = [
     ('automation', '自动化', '一句话自动化规则（历史回放、启用 / 暂停）；智能体按事件 / 定时 / Webhook 自动运行（还需开启"智能体编排"）'),
     ('daily_auto', '定时 AI 日报', '按"报表 → 生产日报"里设的时间每天自动生成日报，并调用大模型写解读'),
     ('skills_schedule', '技能定时运行', '定时运行的技能写结论时调用大模型'),
+    ('bg_jobs', '其它后台 AI', '其它后台定时任务（设备预测维护、主数据治理、委外 / 计划 / 采购的定时分析等）里调用大模型写说明'),
 ]
 LABEL = {k: n for k, n, _ in FEATURES}
 # 没写的 = demand（按需）
-KIND = {'watch': 'background', 'automation': 'background', 'daily_auto': 'background', 'skills_schedule': 'background',
+KIND = {'watch': 'background', 'automation': 'background', 'daily_auto': 'background', 'skills_schedule': 'background', 'bg_jobs': 'background',
         'tool_wear': 'local', 'charge_opt': 'local', 'mcp': 'local'}
 KIND_LABEL = {'demand': '按需（有人使用时才调用大模型）', 'background': '后台定时（没有人操作也会调用大模型）', 'local': '不调用大模型'}
 BG_WARN = '后台定时运行，会持续消耗额度'
@@ -66,7 +69,7 @@ POLICY = 2                     # 2 = 1.1.0 成本控制（后台定时默认关�
 BUDGET_DEFAULT = {'calls': 300, 'tokens': 400000}
 BUDGET_RANGE = {'calls': (1, 100000), 'tokens': (1000, 200_000_000)}
 
-# 接口 → 功能（按顺序匹配，先写更具体的）。method 为 None 表示所有方法。
+# 接口 → 功能（按顺序匹配，先写更具体的）。method 为 None 表示所有方法；功能为空元组 = 不拦（如助手的菜单问答，AI 关着也能用）。
 ROUTES = [
     (None, re.compile(r'^/api/assistant/nav$'), ()),
     (None, re.compile(r'^/api/agents/\d+/webhook$'), ('automation', 'agents')),
@@ -123,8 +126,7 @@ def _clean_budget(b, cur=None) -> dict:
 def _load():
     with db.engine.connect() as c:
         raw = db.setting(c, 'ai_switches')
-    v = {'global': False, 'features': {k: default_on(k) for k, _, _ in FEATURES}, 'demo': False, 'record': False,
-         'budget': dict(BUDGET_DEFAULT), 'policy': POLICY}
+    v = {'global': False, 'features': {k: default_on(k) for k in _keys()}, 'demo': False, 'record': False, 'budget': dict(BUDGET_DEFAULT), 'policy': POLICY}
     if raw:
         try:
             d = json.loads(raw)

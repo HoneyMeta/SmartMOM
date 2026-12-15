@@ -121,16 +121,18 @@ let PAGE = null;
   await page.waitForSelector('[data-test=ai-global]');
   await page.click('[data-test=ai-global]');
   await page.waitForSelector('[data-test=ai-global].is-checked');
-  for (const k of ['ask', 'agents', 'watch']) { await page.click(`[data-test=ai-feat-${k}]`); await page.waitForSelector(`[data-test=ai-feat-${k}].is-checked`); }
-  await page.click('[data-test=ai-mode] label:has-text("演示模式")');
+  // 2026-11 成本策略：按需功能（ask / agents）总开关一开就可用；后台定时的（watch）默认关，要单独打开；演示回放不在界面上（MOM_AI_DEMO_UI=1 才显示）
+  for (const k of ['ask', 'agents']) { if (!(await page.locator(`[data-test=ai-feat-${k}].is-checked`).count())) await page.click(`[data-test=ai-feat-${k}]`); await page.waitForSelector(`[data-test=ai-feat-${k}].is-checked`); }
+  await page.click('[data-test=ai-feat-watch]');
+  await page.waitForSelector('[data-test=ai-feat-watch].is-checked');
   await page.waitForTimeout(600);
   await page.reload();
   await page.waitForSelector('[data-test=ai-global]');
   await page.waitForTimeout(500);
   const persisted = (await page.locator('[data-test=ai-global].is-checked').count()) === 1 && (await page.locator('[data-test=ai-feat-ask].is-checked').count()) === 1
-    && (await page.locator('[data-test=ai-feat-daily].is-checked').count()) === 0;
+    && (await page.locator('[data-test=ai-feat-watch].is-checked').count()) === 1 && (await page.locator('[data-test=ai-feat-daily_auto].is-checked').count()) === 0;
   const sw = await api('GET', '/api/ai/switches', null, tok);
-  ok('设置页：开关刷新后仍在（服务端已保存）', persisted && sw.global && sw.features.ask && sw.demo, `mode=${sw.mode}`);
+  ok('设置页：开关刷新后仍在（服务端已保存）', persisted && sw.global && sw.features.ask && sw.features.watch && !sw.features.daily_auto, `mode=${sw.mode}`);
   await shot('settings-1440');
 
   // ---------- 5. AI 面板收起/展开，内容重排 ----------

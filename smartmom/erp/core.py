@@ -360,7 +360,7 @@ def code_of(c, entity, rid) -> str:
 
 
 def wh_of_type(c, wtype):
-    r = db.get(c, 'warehouse', wtype=wtype)
+    r = next(iter(db.rows(c, 'warehouse', order=TABLES['warehouse'].c.id, limit=1, wtype=wtype)), None)          # 同类型有几个仓库时取最早建的（PostgreSQL 不排序时顺序会变）
     return r['id'] if r else None
 
 

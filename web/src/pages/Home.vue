@@ -15,6 +15,12 @@
       </div>
     </header>
 
+    <!-- System menu scheme: the systems as entry tiles -->
+    <section v-if="sysMode" class="ck-sys" data-test="home-systems">
+      <h3 class="ck-sys-h">{{ $t('navSys.allSystems') }}</h3>
+      <SystemTiles />
+    </section>
+
     <!-- AI status bar: one-line situation + one-click question; with AI off, only the rule-based summary -->
     <section v-if="!stripHidden" class="ai-strip" data-test="ai-strip" v-ai="briefAi">
       <div class="brief">
@@ -167,11 +173,14 @@ import FactoryMap from '../components/home/FactoryMap.vue';
 import FeedList from '../components/home/FeedList.vue';
 import OrderTimeline from '../components/home/OrderTimeline.vue';
 import MomDomains from '../components/home/MomDomains.vue';
+import SystemTiles from '../layout/SystemTiles.vue';
+import { bySystem } from '../layout/nav';
 import ReportWidget from '../impl/ReportWidget.vue';           // M3: reports pinned to Home from the Report Designer
 import { usePoll } from '../components/home/usePoll';
 import { fmtNum, fmtPct } from '../design/format';
 
 const router = useRouter();
+const sysMode = computed(() => bySystem());
 const cockpit = usePoll<any>('/api/home/cockpit', 10000);
 const live = usePoll<any>('/api/home/live', 3000);
 const feed = usePoll<any>('/api/home/feed', 10000);
@@ -350,6 +359,8 @@ onUnmounted(() => { ro?.disconnect(); offActs(); clearTimeout(saveT); window.rem
 .ck-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ck-actions :deep(.el-button) { margin: 0; }
 .ck-actions :deep(.el-button .el-icon) { margin-inline-end: 5px; }
+
+.ck-sys-h { margin: 0 0 8px; font-size: var(--hm-fs-lg); font-weight: 650; }
 
 .ai-strip { position: relative; display: flex; align-items: center; gap: 8px 16px; padding: 10px 42px 10px 12px; border-radius: var(--hm-r-md); border: 1px solid var(--hm-border); background: var(--hm-surface); }
 .brief { flex: 1; min-width: min(300px, 100%); }

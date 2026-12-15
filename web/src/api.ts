@@ -49,7 +49,7 @@ export function ent(name: string) { return session.meta?.entities.find((e: any) 
 export function canWrite(module: string) { return !!session.user?.writable?.includes(module); }
 export const fmt = (v: any, d = 1) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(d)) : String(v));
 export const pct = (v: any, d = 1) => (v === null || v === undefined ? '—' : (v * 100).toFixed(d) + '%');
-/** Token for URLs the browser opens itself (downloads, print pages); also carries the UI language as ?lang= (docs/dev/i18n-notes.md). */
+/** Token for URLs the browser opens itself (downloads, print pages); also carries the UI language as ?lang=. */
 export const tok = () => encodeURIComponent(session.token) + '&lang=' + lang;
 
 // ---------------- AI assistant (legacy API; new code uses askAi / v-ai from web/src/ai) ----------------

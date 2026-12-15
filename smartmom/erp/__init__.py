@@ -130,7 +130,7 @@ def erp_meta(user=Depends(principal)):
 
 
 def _register_importers():
-    """登记到 M3 的通用导入框架（docs/dev/import.md）：客户零件号、供货清单、价格表 / 明细、物料计划参数、预测、费率、期初应收 / 应付。"""
+    """登记到 M3 的通用导入框架：客户零件号、供货清单、价格表 / 明细、物料计划参数、预测、费率、期初应收 / 应付。"""
     try:
         from ..impl import importer as imp
     except Exception:          # noqa: BLE001  M3 还没合进来时跳过

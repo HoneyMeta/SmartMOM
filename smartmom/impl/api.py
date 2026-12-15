@@ -496,7 +496,7 @@ def setup_state(user=Depends(principal)):
         st = db.setting(c, 'setup_state') or 'done'
         company = db.setting(c, 'company', '')
     return {'state': st, 'pending': st == 'pending', 'modules': sorted(packs.enabled_modules()), 'packs': packs.applied_codes(), 'company': company,
-            'can_setup': perms.can(user, P_SETUP)}
+            'can_setup': perms.can(user, P_SETUP), 'pack_content': packs.nav_content()}
 
 
 @router.get('/api/impl/setup')
@@ -624,8 +624,13 @@ async def cf_file_upload(request: Request, user=Depends(principal)):
     import re
     import secrets
     name, data, _ = await _upload_body(request)
-    if len(data) > 20 * 1024 * 1024:
-        raise HTTPException(413, _tr('文件太大（最多 20 MB）'))
+    with db.engine.connect() as c:          # 系统管理 › 文件配置：大小上限、允许的扩展名
+        max_mb = float(db.setting(c, 'file_max_mb') or 20)
+        allow = {x.strip().lower().lstrip('.') for x in (db.setting(c, 'file_ext_allow') or '').split(',') if x.strip()}
+    if len(data) > max_mb * 1024 * 1024:
+        raise HTTPException(413, _tr('文件太大（最多 {n} MB）', n=round(max_mb, 1)))
+    if allow and os.path.splitext(name or '')[1].lower().lstrip('.') not in allow:
+        raise HTTPException(415, _tr('不允许上传这种文件：{e}', e=os.path.splitext(name or '')[1] or '?'))
     tok_ = secrets.token_hex(12)
     safe = re.sub(r'[\\/:*?"<>|]', '_', os.path.basename(name or 'file'))[:120]
     with open(os.path.join(_files_dir(), tok_), 'wb') as f:

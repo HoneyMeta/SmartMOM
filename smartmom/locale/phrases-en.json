@@ -2985,5 +2985,8 @@
 "默认供应商": "Default supplier",
 "默认工序类型": "Default Operation Type",
 "默认项目": "Default project",
-"齐套": "Fully kitted"
+"齐套": "Fully kitted",
+"过高": "too high",
+"过低": "too low",
+"偏高": "high"
 }

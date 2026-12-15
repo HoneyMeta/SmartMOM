@@ -8,12 +8,24 @@
 //   route: page opened before entering the step (path only; with ? compares the full URL)  click: element clicked on entering the step (CSS, e.g. first table row to open detail)
 //   done: completion condition (when met the card shows "✓ Done"; steps with manual=false advance automatically once met):
 //         { route: '/e/report' } on this page | { seen: target } target visible | { all: [] } { any: [] } { not: … }
+//   click may also be { sel, unless?, if? }: skipped when `unless` is already shown (open the AI panel only if it is closed) or `if` is not
+//   (close a dialog only when one is open); the first visible match is clicked
+//
+// Presentation mode (kind 'present', web/src/tour/present) uses the same engine with two step extras:
+//   resolve: async, run just before the step is entered (e.g. pick the first matching record through the API): { route?, click?, note? }
+//            overrides the static route / click; note is a hint for the presenter (e.g. "no released work order yet")
+//   points:  [{ text, target?, click? }] parts spotlighted one after another (tour.spot = current one, auto-advancing unless tour.spotHold);
+//            the presenter panel shows the texts, the overlay draws the spotlight and a caption. The card is not shown in this mode.
 import { createApp, reactive } from 'vue';
 import type { Router } from 'vue-router';
 
-export type GuideStep = { id: string; title: string; do: string; why?: string; target?: any; route?: string; click?: string; done?: any; manual?: boolean; delay?: number };
+export type GuideClick = string | { sel: string; unless?: string; if?: string };
+export type GuidePoint = { text: string; target?: any; click?: GuideClick };
+export type GuidePlan = { route?: string; click?: GuideClick | GuideClick[]; note?: string };
+export type GuideStep = { id: string; title: string; do: string; why?: string; target?: any; route?: string; click?: GuideClick | GuideClick[]; done?: any; manual?: boolean; delay?: number;
+  resolve?: () => Promise<GuidePlan | null | void>; points?: GuidePoint[]; [extra: string]: any };
 export type Guide = {
-  key: string; title: string; desc: string; kind: 'welcome' | 'module' | 'task';
+  key: string; title: string; desc: string; kind: 'welcome' | 'module' | 'task' | 'present';
   /** Which pages this tour covers (the page "?" finds tours by path) */
   routes?: string[]; kw?: string; steps: GuideStep[]; outro?: string;
 };
@@ -24,13 +36,18 @@ export const tour = reactive<any>({
   hold: false,   // For UI tests: don't auto-advance
   /** >0 when the page header (HmPageHead) has a "?", so the shell doesn't add another on the breadcrumb row */
   heads: 0,
+  // Presentation mode: current point (-1 = none yet), when it was shown, auto-advance paused, hint from resolve, spotlight hidden (e.g. outline open)
+  spot: -1, spotAt: 0, spotHold: false, note: '', pause: false,
 });
 
 let _router: Router | null = null;
 let _defs: () => Guide[] = () => [];
+const _extra: (() => Guide[])[] = [];
 export function setTourRouter(r: Router) { _router = r; }
 export function setGuideSource(f: () => Guide[]) { _defs = f; }
-export const guideDef = (key: string) => _defs().find((g) => g.key === key) || null;
+/** More tours from elsewhere (the presentation routes are built at run time from the menu and /api/meta). */
+export function addGuideSource(f: () => Guide[]) { if (!_extra.includes(f)) _extra.push(f); }
+export const guideDef = (key: string) => _defs().find((g) => g.key === key) || _extra.flatMap((f) => f()).find((g) => g.key === key) || null;
 
 function save() {
   try {
@@ -80,25 +97,62 @@ export async function go(i: number) {
   if (i >= n) { tour.finished = true; tour.i = n; setGuideAt(tour.key, null); save(); return; }
   const my = ++goSeq;
   tour.i = Math.max(0, i); tour.finished = false; tour.ok = false; tour.okAt = 0; tour.stepAt = Date.now();
+  tour.spot = -1; tour.spotAt = Date.now(); tour.spotHold = false; tour.note = '';
   save();
   const s = step()!;
+  let plan: GuidePlan | null = null;
+  if (s.resolve) {
+    tour.busy = true;
+    try { plan = (await s.resolve()) || null; } catch { plan = null; }
+    if (my !== goSeq) return;
+    tour.note = plan?.note || '';
+  }
   // Which page this step is on: its own route if set, else the nearest previous step's route (jumping to step N, or the user wandering to another page, both return to that page first)
-  let route = s.route;
+  let route = plan?.route || s.route;
   for (let k = tour.i; !route && k >= 0; k--) route = tour.def.steps[k].route;
-  tour.busy = !!((route && !samePath(route)) || s.click);
+  const click = plan?.click ?? s.click;
+  tour.busy = !!((route && !samePath(route)) || click || s.points?.length);
   try {
     if (route && _router && !samePath(route)) { await _router.push(route); await sleep(250); }
     if (my !== goSeq) return;
-    if (s.click) {
-      await until(() => document.querySelector(s.click!), 5000);
-      if (my !== goSeq) return;
-      (document.querySelector(s.click) as HTMLElement | null)?.click();
-      await sleep(400);
-    }
-    if (s.target) { await until(() => hasCandidate(s.target), 5000); if (my === goSeq) revealTarget(s.target); }
+    for (const c of click ? (Array.isArray(click) ? click : [click]) : []) { if (my !== goSeq) return; await clickIt(c, my); }
+    if (my !== goSeq) return;
+    if (s.points?.length) await spotTo(0, my);
+    else if (s.target) { await until(() => hasCandidate(s.target), 5000); if (my === goSeq) revealTarget(s.target); }
   } catch { /* navigation interrupted */ }
   if (my === goSeq) tour.busy = false;
 }
+const shownSel = (sel: string) => { try { return Array.from(document.querySelectorAll(sel)).some((e) => e.getClientRects().length > 0); } catch { return false; } };
+const firstShown = (sel: string) => { try { const all = Array.from(document.querySelectorAll(sel)); return (all.find((e) => e.getClientRects().length > 0) || all[0] || null) as HTMLElement | null; } catch { return null; } };
+async function clickIt(c: GuideClick, my: number, wait = 5000) {
+  const sel = typeof c === 'string' ? c : c.sel, unless = typeof c === 'string' ? '' : c.unless || '', only = typeof c === 'string' ? '' : c.if || '';
+  if ((unless && shownSel(unless)) || (only && !shownSel(only))) return;
+  if (!(await until(() => firstShown(sel), wait))) return;
+  if (my !== goSeq) return;
+  firstShown(sel)?.click();
+  await sleep(400);
+}
+/** Presentation mode: spotlight point k of the current step (runs its click first, scrolls its target into view). */
+export async function spotTo(k: number, my = goSeq) {
+  const pts = step()?.points || [];
+  if (!pts.length) return;
+  const j = Math.max(0, Math.min(pts.length - 1, k)), p = pts[j];
+  tour.spot = j; tour.spotAt = Date.now();
+  try {
+    if (p.click) await clickIt(p.click, my, 2000);
+    if (p.target && my === goSeq) { await until(() => hasCandidate(p.target), 2500); if (my === goSeq && tour.spot === j) revealTarget(p.target); }
+  } catch { /* page changed meanwhile */ }
+  tour.spotAt = Date.now();
+}
+/** What the spotlight shows now: the current point's target, else the step's target. */
+export function activeTarget(): any {
+  const s = step();
+  if (!s || tour.finished) return null;
+  for (let k = tour.spot; k >= 0; k--) { const t = s.points?.[k]?.target; if (t) return t; }          // a text-only point keeps the last spotlight
+  return s.target || null;
+}
+/** How long a point stays lit before the next one (reading pace, Chinese ≈ 5 characters a second). */
+export const spotDwell = (p: GuidePoint | undefined) => Math.max(3500, Math.min(9000, 2200 + 190 * String(p?.text || '').length));
 
 // ---------------- Conditions ----------------
 export function cond(c: any): boolean {
@@ -199,6 +253,10 @@ function loop() {
     if (s && !tour.finished && !tour.busy) {
       if (!tour.ok && s.done && cond(s.done)) { tour.ok = true; tour.okAt = Date.now(); }
       if (tour.ok && s.manual === false && !tour.hold && Date.now() - tour.okAt > (s.delay ?? 1200)) next();
+      // Presentation mode: light the step's points one after another (the presenter can pause it or click a point)
+      const pts = s.points || [];
+      if (tour.def?.kind === 'present' && pts.length && !tour.spotHold && !tour.hold && !tour.pause && tour.spot < pts.length - 1
+        && Date.now() - tour.spotAt > spotDwell(pts[tour.spot])) spotTo(tour.spot + 1);
     }
     timer = setTimeout(tick, 400);
   };
@@ -222,7 +280,7 @@ export function ensureOverlay() {
 export function resumeTour() {
   let st: any = null;
   try { st = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { /* */ }
-  if (!st?.key) return;
+  if (!st?.key || String(st.key).startsWith('present')) return;          // presentation mode resumes from the server (tour/present)
   const def = guideDef(st.key);
   if (!def) { try { sessionStorage.removeItem(KEY); } catch { /* */ } return; }
   Object.assign(tour, { on: true, def, key: st.key, min: !!st.min, finished: false });
@@ -231,4 +289,4 @@ export function resumeTour() {
   loop();
 }
 
-(window as any).__hmTour = Object.assign((window as any).__hmTour || {}, { tour, go, next, prev, startGuide, stopTour, resolveTarget, hasCandidate, guideDef, cond });
+(window as any).__hmTour = Object.assign((window as any).__hmTour || {}, { tour, go, next, prev, startGuide, stopTour, resolveTarget, hasCandidate, guideDef, cond, spotTo, activeTarget });

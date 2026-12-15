@@ -2,6 +2,7 @@
   <div class="page rep">
     <HmPageHead :title="$t('common.productionReports')" :sub="$t('reports.machineAutoReportsAreAggregated', [interval])">
       <el-segmented v-model="mode" :options="[{ label: $t('reports.groupedTotals'), value: 'group' }, { label: $t('common.details'), value: 'list' }]" data-test="rep-mode" />
+      <el-button v-if="can(entPerm('report', 'create'))" type="primary" data-test="rep-manual" @click="openManual"><el-icon><Plus /></el-icon>{{ $t('reports.manualReport') }}</el-button>
     </HmPageHead>
     <HmToolbar>
       <el-select v-model="range" style="width: 130px" data-test="rep-range"><el-option v-for="r in RANGES" :key="r.v" :label="r.l" :value="r.v" /></el-select>
@@ -69,9 +70,24 @@
         <el-table-column :label="$t('reports.timeSlot')" width="170"><template #default="{ row }"><span class="hm-num small">{{ fmtTime(row.start) }} – {{ fmtTime(row.end, 'time') }}</span></template></el-table-column>
         <el-table-column :label="$t('common.source')" width="190"><template #default="{ row }"><HmTag :tone="row.source === 'auto' ? 'neutral' : 'primary'">{{ row.source_text }}</HmTag></template></el-table-column>
         <el-table-column prop="employee__label" :label="$t('reports.reportedBy')" width="110"><template #default="{ row }">{{ row.employee__label || (row.source === 'auto' ? $t('common.equipment') : '—') }}</template></el-table-column>
+        <el-table-column v-for="f in cfCols" :key="f.name" :label="f.label" min-width="90" :data-test="'rep-cf-' + f.name"><template #default="{ row }">{{ cfText(f, row) }}</template></el-table-column>
       </el-table>
       <div class="pg"><el-pagination v-model:current-page="page" :page-size="50" :total="total" layout="total, prev, pager, next" @current-change="loadList" /></div>
     </HmCard>
+
+    <!-- Manual report (custom fields and approval flows apply, e.g. cavity number required for operators, large scrap needs the team leader) -->
+    <el-dialog v-model="man.open" :title="$t('reports.manualReport')" width="min(560px, 96vw)" append-to-body data-test="rep-manual-dlg">
+      <el-form label-width="96px">
+        <el-form-item :label="$t('common.operation')" required>
+          <el-select v-model="man.wo_op" filterable style="width:100%" data-test="rep-manual-op"><el-option v-for="o in man.ops" :key="o.id" :value="o.id" :label="`${o.work_order__label} · ${o.seq} ${o.process__label || ''}`" /></el-select></el-form-item>
+        <el-form-item :label="$t('common.good')"><el-input-number v-model="man.good" :min="0" data-test="rep-manual-good" /></el-form-item>
+        <el-form-item :label="$t('common.defective')"><el-input-number v-model="man.ng" :min="0" data-test="rep-manual-ng" /></el-form-item>
+        <el-form-item v-if="man.ng" :label="$t('common.defect')"><el-select v-model="man.defect" clearable style="width:100%"><el-option v-for="x in man.defects" :key="x.id" :value="x.id" :label="`${x.code} ${x.name}`" /></el-select></el-form-item>
+      </el-form>
+      <CfInputs ref="manCf" v-model="man.cf" entity="report" />
+      <template #footer><el-button @click="man.open = false">{{ $t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="man.busy" :disabled="!man.wo_op || man.good + man.ng <= 0" data-test="rep-manual-submit" @click="submitManual">{{ $t('station.submitReport') }}</el-button></template>
+    </el-dialog>
 
     <!-- Records of an operation on a machine -->
     <el-drawer v-model="recOpen" :title="recTitle" size="min(720px, 96vw)" destroy-on-close>
@@ -104,6 +120,7 @@
           <el-descriptions-item :label="$t('reports.productionPeriod')"><span class="hm-num">{{ det.item.start }} – {{ fmtTime(det.item.end, 'time') }}</span></el-descriptions-item>
           <el-descriptions-item :label="$t('reports.enteredAt')"><span class="hm-num">{{ det.entered_at }}</span><span v-if="det.updated_at !== det.entered_at" class="muted small">{{ $t('reports.lastAdded0', [fmtTime(det.updated_at, 'time')]) }}</span></el-descriptions-item>
           <el-descriptions-item :label="$t('common.operator')" data-test="rep-operator">{{ det.operator.text }}</el-descriptions-item>
+          <el-descriptions-item v-for="f in cfCols" :key="f.name" :label="f.label">{{ cfText(f, det.item) }}</el-descriptions-item>
         </el-descriptions>
 
         <HmCard v-if="det.casting" :title="$t('reports.castingInfo')" :sub="$t('reports.n0PcsInThisSlot', [det.parts_total])" class="mt-s" data-test="rep-casting">
@@ -134,10 +151,14 @@
 
 <script setup lang="ts">
 import { $t } from '../i18n';
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { askAi, registerAiActions } from '../ai';
-import { get, tok } from '../api';
+import { ent, get, tok } from '../api';
+import { newKey, submitReport } from '../components/biz/bizkit';
+import CfInputs from '../impl/CfInputs.vue';
+import { can, entPerm } from '../perm';
+import { ElMessage } from 'element-plus';
 import InstructionPanel from '../components/biz/InstructionPanel.vue';
 import { fmtNum, fmtTime } from '../design';
 
@@ -189,6 +210,26 @@ async function openRecords(w: any, o: any, d: any) {
 }
 async function openDetail(row: any) { det.value = await get(`/api/reports/${row.id}/detail`); detOpen.value = true; }
 function exportCsv() { window.open(`/api/e/report.csv?token=${tok()}`); }
+// Custom fields (M3): columns in the detail list and the record drawer
+const cfCols = computed(() => (ent('report')?.fields || []).filter((f: any) => f.cf && f.list !== false));
+const cfText = (f: any, r: any) => { const v = r?.[f.name]; if (v === null || v === undefined || v === '') return '—'; return f.t === 'ref' ? r[f.name + '__label'] || v : f.enum?.[v] || v; };
+const man = reactive<any>({ open: false, ops: [], defects: [], wo_op: null, good: 0, ng: 0, defect: null, cf: {}, busy: false, key: '' });
+const manCf = ref<any>(null);
+async function openManual() {
+  Object.assign(man, { open: true, wo_op: null, good: 0, ng: 0, defect: null, cf: {}, busy: false, key: newKey('rep') });
+  man.ops = (await get('/api/e/wo_op?size=200')).items.filter((o: any) => ['ready', 'running'].includes(o.status));
+  if (man.ops.length === 1) man.wo_op = man.ops[0].id;
+  if (!man.defects.length) man.defects = (await get('/api/e/defect_code?size=50&sort=code')).items;
+}
+async function submitManual() {
+  const miss = manCf.value?.missing() || [];
+  if (miss.length) { ElMessage.warning($t('common.required') + miss.join($t('common.k42'))); return; }
+  man.busy = true;
+  try {
+    const r = await submitReport({ wo_op: man.wo_op, qty_good: man.good, qty_ng: man.ng, defect: man.defect, source: 'manual', ...man.cf }, man.key);
+    if (r) { man.open = false; await load(); }
+  } finally { man.busy = false; }
+}
 
 const off = registerAiActions('row', [
   { id: 'rep-detail', label: $t('reports.viewReportDetails'), icon: 'Document', order: 105, when: (it) => it.entity === 'report' && !!it.id, run: (it) => openDetail({ id: it.id }) },

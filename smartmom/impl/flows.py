@@ -27,6 +27,7 @@ from ..schema import BY_NAME, ROLES, TABLES, approval_t
 OPS = {'=': '等于', '!=': '不等于', '>': '大于', '>=': '大于等于', '<': '小于', '<=': '小于等于', 'in': '属于', 'contains': '包含', 'empty': '为空', 'not_empty': '不为空'}
 BASE_ACTIONS = {'create': '新建', 'update': '修改', 'delete': '删除'}
 EXECUTORS: dict = {}          # (实体或键, 动作) -> (中文名, fn(body, user, record_id) -> dict)
+REJECT_HOOKS: list = []       # fn(conn, 流程单)：驳回时（同一事务），如运行时实体的"审批中"退回原状态（impl/runtime.py）
 _bypass: contextvars.ContextVar = contextvars.ContextVar('hm_flow_bypass', default=None)
 
 
@@ -66,6 +67,10 @@ def _num(v):
 
 def cond_ok(conds, rec: dict) -> bool:
     for c in conds or []:
+        if isinstance(c.get('any'), list):          # {"any": [条件…]}：任一满足（如 数量超过 500 或涉及安全件）
+            if not any(cond_ok([x], rec) for x in c['any']):
+                return False
+            continue
         f, op, val = c.get('field'), c.get('op') or '=', c.get('value')
         v = rec.get(f)
         if op == 'empty':
@@ -105,8 +110,9 @@ def cond_text(conds, entity=None) -> str:
         labs = {f.name: f.label for f in BY_NAME[entity].fields}
         from . import cf
         labs.update({d['key']: d['label'] for d in cf.fields(entity)})
-    return _tr(' 且 ').join(f"{labs.get(c.get('field'), c.get('field'))} {OPS.get(c.get('op') or '=', c.get('op'))}"
-                      + ('' if c.get('op') in ('empty', 'not_empty') else f" {c.get('value')}") for c in conds or []) or _tr('总是')
+    return _tr(' 且 ').join(('(' + _tr(' 或 ').join(cond_text([x], entity) for x in c['any']) + ')') if isinstance(c.get('any'), list) else
+                           f"{labs.get(c.get('field'), c.get('field'))} {OPS.get(c.get('op') or '=', c.get('op'))}"
+                           + ('' if c.get('op') in ('empty', 'not_empty') else f" {c.get('value')}") for c in conds or []) or _tr('总是')
 
 
 # ───────────────────────── 流程定义 ─────────────────────────
@@ -167,6 +173,11 @@ def validate_flow(body: dict) -> dict:
 def _conds(cs):
     out = []
     for c in cs or []:
+        if isinstance((c or {}).get('any'), list):
+            sub = _conds(c['any'])
+            if sub:
+                out.append({'any': sub})
+            continue
         if not c or not c.get('field'):
             continue
         op = c.get('op') or '='
@@ -285,7 +296,7 @@ def can_decide(user, ap) -> bool:
         return False
     who = ap['assignee_role'] or ''
     if who.startswith('user:'):
-        return user['username'] == who[5:] or auth.is_admin(user)
+        return user['username'] == who[5:] or auth.is_admin(user) or who[5:] in auth.acting(user)[1]
     return auth.has_role(user, who)
 
 
@@ -332,6 +343,8 @@ def decide(aid: int, decision: str, reason: str, user) -> dict:
         requester = auth.user_by_name(inst['requester']) or {'username': inst['requester'], 'role_list': [], 'name': inst['requester']}
         if decision == 'reject':
             c.execute(it.update().where(it.c.id == inst['id']).values(steps=steps, status='rejected', finished_at=now))
+            for h in REJECT_HOOKS:
+                h(c, inst)
             _notify(c, inst, _tr('被驳回：{title}', title=inst['title']), _tr('{name}（{v}）：{reason}', name=steps[i]['name'], v=user.get('name') or user['username'], reason=reason), 'warn')
             return {'status': 'rejected', 'inst': inst['id']}
         if i + 1 < len(steps):

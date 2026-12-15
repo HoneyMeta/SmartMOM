@@ -5,3 +5,4 @@ config/llm.local.json
 web/node_modules/
 web/dist/
 *.log
+config/*.local.json

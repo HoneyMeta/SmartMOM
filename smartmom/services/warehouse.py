@@ -26,8 +26,17 @@ def _stock_add(c, material, wh, qty, lot=None, loc=None):
         c.execute(st.insert().values(material=material, warehouse=wh, location=loc, lot=lot, qty=qty, created_at=now, updated_at=now))
 
 
+MOVE_GUARDS: list = []        # fn(conn, 类型, 仓库, 库位)：出入库前的检查（可抛 HTTPException 拦下），如主数据中心的"库区 / 库位限制出库"（smartmom/mdm/facility.py）
+MOVE_CHECKS: list = []        # fn(conn, 类型, 物料, 数量, 仓库, 调入仓库, 批次, 库位)：同上，带物料 / 数量 / 批次（仓储覆盖：负库存、冻结 / 过期批次、非良品、盘点冻结、仓库未启用）
+MOVE_AFTER: list = []         # fn(conn, 类型, 物料, 数量, 仓库, 调入仓库, 批次, 库位, 流水 id | None)：库存更新之后（同一事务；仓储覆盖：库位落点、状态库存、即时库存、上架任务）
+
+
 def move(c, ttype, material, qty, wh, to_wh=None, lot=None, ref='', who='系统', reason='', loc=None, txn=True):
-    """记一笔出入库并更新库存。"""
+    """记一笔出入库并更新库存。返回出入库记录 id（txn=False 时 None）。"""
+    for g in MOVE_GUARDS:
+        g(c, ttype, wh, loc)
+    for g in MOVE_CHECKS:
+        g(c, ttype, material, qty, wh, to_wh, lot, loc)
     if ttype == 'in':
         _stock_add(c, material, wh, qty, lot, loc)
     elif ttype == 'out':
@@ -37,9 +46,13 @@ def move(c, ttype, material, qty, wh, to_wh=None, lot=None, ref='', who='系统'
         _stock_add(c, material, to_wh, qty, lot)
     elif ttype == 'adjust':
         _stock_add(c, material, wh, qty, lot, loc)
+    tid = None
     if txn:
-        db.insert(c, 'stock_txn', {'ttype': ttype, 'material': material, 'qty': qty, 'warehouse': wh, 'to_warehouse': to_wh, 'lot': lot, 'ref_doc': ref,
-                                   'employee': who, 'time': clock.now(), 'reason': reason, 'location': loc}, raw=True)
+        tid = db.insert(c, 'stock_txn', {'ttype': ttype, 'material': material, 'qty': qty, 'warehouse': wh, 'to_warehouse': to_wh, 'lot': lot, 'ref_doc': ref,
+                                         'employee': who, 'time': clock.now(), 'reason': reason, 'location': loc}, raw=True)
+    for h in MOVE_AFTER:
+        h(c, ttype, material, qty, wh, to_wh, lot, loc, tid)
+    return tid
 
 
 # 手工新增的出入库记录（通用接口、审批通过后新建）：新建时过账一次，之后修改不再过账。
@@ -124,7 +137,7 @@ if _ledger_guard not in GUARDS:
 
 
 def _wh(c, wtype):
-    r = db.get(c, 'warehouse', wtype=wtype)
+    r = next(iter(db.rows(c, 'warehouse', order=TABLES['warehouse'].c.id, limit=1, wtype=wtype)), None)          # 同类型有几个仓库时取最早建的（PostgreSQL 不排序时顺序会变）
     return r['id'] if r else None
 
 
@@ -138,6 +151,12 @@ def _blank_material(c, product):
 def on_part_move(c, part, ev, ts):
     if not part.get('product'):
         return
+    from ..wm import stockops
+    with stockops.observed():
+        _part_move(c, part, ev)
+
+
+def _part_move(c, part, ev):
     if ev == 'to_raw_store':
         wh = _wh(c, 'blank')
         if wh:

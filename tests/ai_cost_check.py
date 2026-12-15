@@ -6,8 +6,8 @@ B upgrade: an old switch record (no policy marker) with AI watch / automation on
   saving writes the marker so the admin's later choice sticks.
 C master off: no model call, AiRefused('off'), nothing counted.
 D on-demand call (user scope): counted once with usage.total_tokens under its feature; LLM_CALLS also counts; usage stored in ai_usage.
-E background: unlabelled background calls are always refused; labelled ones (watch, scheduled daily report, scheduled skills,
-  automation) only while that background feature is on; the background loop makes no model call while they are off.
+E background: labelled calls (watch, scheduled daily report, scheduled skills, automation) go out only while that background
+  feature is on, unlabelled ones only while bg_jobs is on; the background loop makes no model call while they are off.
 F budget: calls limit and token limit refuse further calls with a clear message, llm_available() turns false, the admin gets one inbox
   notice, usage shows exceeded; raising the limit resumes; values are clamped.
 G HTTP: a real request through the middleware counts as on-demand; /api/ai/usage; equipment explanations follow "ask";
@@ -123,7 +123,8 @@ v = ai_switch.get()
 ok('master switch off by default', v['global'] is False, v)
 ok('on-demand features on by default (ask, daily, kb, agents, skills)', all(v['features'][k] for k in ('ask', 'daily', 'kb', 'agents', 'skills')), v['features'])
 bg = [k for k, _, _ in ai_switch.FEATURES if ai_switch.kind_of(k) == 'background']
-ok('background features: watch / automation / daily_auto / skills_schedule', set(bg) == {'watch', 'automation', 'daily_auto', 'skills_schedule'}, bg)
+ok('background features: watch / automation / daily_auto / skills_schedule / bg_jobs',
+   set(bg) == {'watch', 'automation', 'daily_auto', 'skills_schedule', 'bg_jobs'}, bg)
 ok('background features off by default', not any(v['features'][k] for k in bg), {k: v['features'][k] for k in bg})
 ok('MCP off by default', v['features']['mcp'] is False)
 ok('daily budget defaults 300 calls / 400k tokens', v['budget'] == {'calls': 300, 'tokens': 400000}, v['budget'])
@@ -185,6 +186,12 @@ try:
     ok('unlabelled background call refused', False)
 except ai_budget.AiRefused as ex:
     ok('unlabelled background call refused (code background)', ex.code == 'background', ex)
+switches(features={'bg_jobs': True})
+ok('unlabelled background code: allowed while bg_jobs is on', ai.llm_available())
+with ai.scope('background', 'watch'):
+    ok('bg_jobs does not open a labelled feature (watch stays refused)', not ai.llm_available())
+switches(features={'bg_jobs': False})
+ok('unlabelled background code refused again after switching bg_jobs off', not ai.llm_available())
 with ai.scope('background', 'watch'):
     ok('AI watch scope with watch off: refused', not ai.llm_available())
 switches(features={'watch': True})

@@ -233,11 +233,17 @@ aff = [x for x in pv['impact'] if x['affected']]
 ok('假设 CNC 全部停机 10 小时 → 列出受影响工单和"设备停机"原因', aff and any(r_['type'] == 'machine_down' for x in aff for r_ in x['reasons']) and any((x['delta_min'] or 0) > 0 for x in aff),
    '；'.join(f"{x['code']} +{x['delta_min']}min" for x in aff[:4]))
 wcode = get(f'/api/e/work_order/{wid}')['item']['code']
-eta = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.mktime(time.strptime(now, '%Y-%m-%d %H:%M:%S')) + 3 * 86400))
+# 到料 / 模具可用时间要晚于这张工单原计划完工：设备排得满时（例如先跑过 e2e，全部示范工单都已下达），
+# 工单本来就排在 3 天以后，“3 天后到料”挡不住它，推迟 0 分钟是对的，测不出约束
+_t_eta = time.mktime(time.strptime(now, '%Y-%m-%d %H:%M:%S')) + 3 * 86400
+_ends = [o['plan_end'] for o in my_ops if o.get('plan_end')]
+if _ends:
+    _t_eta = max(_t_eta, time.mktime(time.strptime(max(_ends)[:19], '%Y-%m-%d %H:%M:%S')) + 86400)
+eta = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(_t_eta))
 s, pv, _ = post('/api/production/schedule/preview', {'kitting': [{'work_order': wcode, 'material': 'CM-PIG', 'eta': eta, 'short': 2}]})
 x = next(x for x in pv['impact'] if x['code'] == wcode)
 first = min((v for k, v in pv['ops'].items() if int(k) in {o['id'] for o in my_ops} and v['start'] and v['conflicts']), key=lambda v: v['start'], default=None)
-ok('假设缺料（3 天后到料）→ 工单推迟并标"缺料"', any(r_['type'] == 'shortage' for r_ in x['reasons']) and (x['delta_min'] or 0) > 0, f"{wcode} +{x['delta_min']} min")
+ok('假设缺料（到料晚于原计划完工）→ 工单推迟并标"缺料"', any(r_['type'] == 'shortage' for r_ in x['reasons']) and (x['delta_min'] or 0) > 0, f"{wcode} +{x['delta_min']} min")
 names = [e['name'] for e in get('/api/station/options')['employees']]
 s, pv, _ = post('/api/production/schedule/preview', {'absent': names})
 ok('假设全员缺勤 → "无合格操作工"', any(r_['type'] == 'no_skill' for x in pv['impact'] for r_ in x['reasons']))
@@ -259,18 +265,21 @@ ok('按 BOM 刷新物料齐套', s == 200 and r['lines'] > 0, f"{r.get('lines')}
 
 # ---------------- 8. 追溯对账 ----------------
 rc = get('/api/trace/recon')
-ok('追溯对账 6 步', [s_['key'] for s_ in rc['steps']] == ['heat', 'ladle', 'part', 'machining', 'inspection', 'outbound'], rc['heat'])
-ok('每一步数量平衡（进入 = 转出 + 报废 + 在制 + 冻结）', all(s_['in'] == s_['out'] + s_['scrap'] + s_['wip'] + s_['hold'] + s_['diff'] for s_ in rc['steps']) and all(s_['diff'] == 0 for s_ in rc['steps'][2:]),
-   ' → '.join(f"{s_['label']} {s_['in']}/{s_['out']}" for s_ in rc['steps']))
-ok('链条衔接：上一步转出 = 下一步进入', all(rc['steps'][i]['out'] == rc['steps'][i + 1]['in'] for i in range(2, 5)))
-stored = [p for p in get(f"/api/e/part?f_heat={rc['heat']}&size=500")['items'] if p['status'] in ('fg', 'shipped')]
-if stored:
-    post('/api/e/stock_txn', {'ttype': 'in', 'material': mat['id'], 'qty': 1, 'warehouse': fg['id'], 'ref_doc': stored[0]['sn'], 'reason': 'biz_check 重复入库'})
-    rc2 = get('/api/trace/recon?heat=' + rc['heat'])
-    ob = rc2['steps'][-1]
-    ok('重复入库单被对账标为差异', not ob['ok'] and not rc2['ok'] and any(not c['ok'] for c in ob['checks']), next((f"{c['name']}：{c['a']} vs {c['b']}" for c in ob['checks'] if not c['ok']), ''))
+if 'steps' not in rc:   # 404 = 库里还没有带炉次的零件：这一节要先跑 tests/e2e.py（虚拟工厂生产一段）
+    ok('追溯对账：需要带炉次的零件数据（先跑 tests/e2e.py）', False, rc.get('detail', rc))
 else:
-    ok('重复入库单被对账标为差异（跳过：该炉次还没有入库件）', True)
+    ok('追溯对账 6 步', [s_['key'] for s_ in rc['steps']] == ['heat', 'ladle', 'part', 'machining', 'inspection', 'outbound'], rc['heat'])
+    ok('每一步数量平衡（进入 = 转出 + 报废 + 在制 + 冻结）', all(s_['in'] == s_['out'] + s_['scrap'] + s_['wip'] + s_['hold'] + s_['diff'] for s_ in rc['steps']) and all(s_['diff'] == 0 for s_ in rc['steps'][2:]),
+       ' → '.join(f"{s_['label']} {s_['in']}/{s_['out']}" for s_ in rc['steps']))
+    ok('链条衔接：上一步转出 = 下一步进入', all(rc['steps'][i]['out'] == rc['steps'][i + 1]['in'] for i in range(2, 5)))
+    stored = [p for p in get(f"/api/e/part?f_heat={rc['heat']}&size=500")['items'] if p['status'] in ('fg', 'shipped')]
+    if stored:
+        post('/api/e/stock_txn', {'ttype': 'in', 'material': mat['id'], 'qty': 1, 'warehouse': fg['id'], 'ref_doc': stored[0]['sn'], 'reason': 'biz_check 重复入库'})
+        rc2 = get('/api/trace/recon?heat=' + rc['heat'])
+        ob = rc2['steps'][-1]
+        ok('重复入库单被对账标为差异', not ob['ok'] and not rc2['ok'] and any(not c['ok'] for c in ob['checks']), next((f"{c['name']}：{c['a']} vs {c['b']}" for c in ob['checks'] if not c['ok']), ''))
+    else:
+        ok('重复入库单被对账标为差异（跳过：该炉次还没有入库件）', True)
 
 # ---------------- 9. 图纸 ----------------
 kb = get('/api/kb/list?kind=drawing')

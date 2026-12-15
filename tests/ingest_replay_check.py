@@ -58,6 +58,47 @@ ok('补传的数据照常记进历史', 'E-OLD' in msgs and 'Stopped' in states,
 ok('补传的报警和状态变化不触发联动', CALLS == [], CALLS)
 ok('补传结束后标记清掉', ING.replaying is False)
 
+# 采集到的炉次和发运：账面库存不够、仓库不允许负库存时也要记下来（东西已经用掉 / 发走了），人工出库照样拦
+from fastapi import HTTPException  # noqa: E402
+from smartmom.services import warehouse as WH  # noqa: E402
+
+with db.engine.begin() as c:
+    raw = db.get(c, 'warehouse', wtype='raw') or db.get(c, 'warehouse', db.insert(c, 'warehouse', {'code': 'RP-RAW', 'name': 'raw', 'wtype': 'raw'}, raw=True))
+    fg = db.get(c, 'warehouse', wtype='fg') or db.get(c, 'warehouse', db.insert(c, 'warehouse', {'code': 'RP-FG', 'name': 'fg', 'wtype': 'fg'}, raw=True))
+    for w in (raw, fg):
+        db.update(c, 'warehouse', w['id'], {'allow_neg': False}, raw=True)
+    mid = (db.get(c, 'material', code='CM-CARB') or {}).get('id') or db.insert(c, 'material', {'code': 'CM-CARB', 'name': 'carburizer', 'mtype': 'raw', 'unit': 't'}, raw=True)
+    if not db.get(c, 'charge_material', code='CM-CARB'):
+        db.insert(c, 'charge_material', {'code': 'CM-CARB', 'name': 'carburizer', 'stock_t': 0}, raw=True)
+    pid = db.insert(c, 'material', {'code': 'RP-FGP', 'name': 'finished part', 'mtype': 'product', 'unit': 'pcs'}, raw=True)
+
+
+def on_hand(m, w):
+    with db.engine.connect() as c:
+        return sum(float(r['qty'] or 0) for r in db.rows(c, 'stock', material=m, warehouse=w))
+
+
+def manual(m, w, q):
+    try:
+        with db.engine.begin() as c:
+            WH.move(c, 'out', m, q, w)
+        return 200
+    except HTTPException as e:
+        return e.status_code
+
+
+have = on_hand(mid, raw['id'])
+ok('人工出库超过库存：照样拦下', manual(mid, raw['id'], max(have, 0) + 5) == 409)
+ING.on_event('rp', {'kind': 'heat', 'phase': 'end', 'heat': 'RP-H1', 'kg': (max(have, 0) + 5) * 100000, 'kwh': 1500, 'station': 'RP-1', 'ts': (t0 + timedelta(minutes=5)).isoformat()})
+with db.engine.connect() as c:
+    h = db.get(c, 'heat', code='RP-H1')
+ok('采集到的炉次：炉料账面不够也记下来', h and h['status'] == 'done', h and h['status'])
+ok('炉料照实倒冲，账面记成负数', on_hand(mid, raw['id']) < 0, on_hand(mid, raw['id']))
+with db.engine.begin() as c:
+    WH.on_part_move(c, {'product': pid, 'sn': 'RP-SN1', 'heat': None}, 'shipped', t0)
+ok('采集到的发运：成品账面不够也记下来', on_hand(pid, fg['id']) == -1, on_hand(pid, fg['id']))
+ok('人工发成品超过库存：照样拦下', manual(pid, fg['id'], 1) == 409)
+
 ING._alarm(eid, 'E-LIVE2', t0 + timedelta(minutes=5))
 ok('补传之后的实时报警照常触发', ('alarm', 'E-LIVE2') in CALLS, CALLS)
 

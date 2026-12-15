@@ -3,6 +3,8 @@
  "name": "机加",
  "version": "1.0.0",
  "kind": "industry",
+ "publisher": "SmartMOM",
+ "license": "free",
  "industry": "机械加工（加工中心 / 数控车，去毛刺、在线测量、内窥检测）",
  "description": "CNC 机加、去毛刺、内窥检测工序；加工中心 / 去毛刺单元设备类型；机加缺陷代码；刀具寿命监测、NC 程序管理、机加不良统计等机加模块；刀具寿命利用率、首检一次合格率等 KPI。",
  "requires": [

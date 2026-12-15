@@ -1,4 +1,4 @@
-// Form config (docs/dev/config.md "Form Config"): groups and orders fields by the entity's form (from /api/meta), marks required / hidden / read-only by the current user's role.
+// Form config: groups and orders fields by the entity's form (from /api/meta), marks required / hidden / read-only by the current user's role.
 // Hidden fields are also left out of the list and the detail drawer (hiddenFor).
 import { $t } from '../i18n';
 import { roleList } from './state';

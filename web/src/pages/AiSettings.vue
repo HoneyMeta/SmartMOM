@@ -7,6 +7,9 @@
       </template>
     </HmPageHead>
     <el-alert v-if="!isAdmin" type="info" :closable="false" show-icon :title="$t('aiSettings.onlyAdministratorsCanChangeAi')" style="margin-bottom:14px" />
+    <el-alert v-if="s && (s.demo || s.record) && !s.demo_ui" type="warning" :closable="false" show-icon :title="$t('aiSettings.demoStillOn')" style="margin-bottom:14px" data-test="ai-demo-left">
+      <el-button v-if="isAdmin" size="small" type="warning" plain @click="save({ demo: false, record: false })">{{ $t('aiSettings.turnDemoOff') }}</el-button>
+    </el-alert>
 
     <div v-if="s" class="top grid">
       <div class="master hm-card" :class="{ on: s.global }">
@@ -119,7 +122,7 @@ function apply(v: any) {
 }
 async function load() {
   apply(await get('/api/ai/switches'));
-  if (isAdmin.value) recs.value = (await get('/api/ai/demo/recordings', true).catch(() => ({ items: [] }))).items;
+  if (isAdmin.value && s.value?.demo_ui) recs.value = (await get('/api/ai/demo/recordings', true).catch(() => ({ items: [] }))).items;
 }
 // Toggling several switches in a row: requests are queued and sent in order, only the last response refreshes the UI (switches aren't disabled while saving so clicks aren't swallowed; stale responses don't override newer clicks)
 let chain: Promise<any> = Promise.resolve(), seq = 0;

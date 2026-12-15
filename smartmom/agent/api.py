@@ -460,7 +460,9 @@ def _visible(user):
     roles = user['role_list']
     if set(roles) & {'admin', 'manager'}:
         return sa.true()
-    mine = approval_t.c.assignee_role == 'user:' + user['username']          # M3 审批流程：指定人审批
+    ar, au = auth.acting(user)                                                # 代理与委托：代理的角色 / 账号的单子也看得到
+    roles = list(set(roles) | ar)
+    mine = approval_t.c.assignee_role.in_(['user:' + user['username']] + ['user:' + u for u in au])          # M3 审批流程：指定人审批
     return sa.or_(approval_t.c.assignee_role.in_(roles), mine) if roles else mine
 
 

@@ -9,6 +9,7 @@
   flows.py       审批流程（挂在实体动作上，接审批中心）
   reports.py     报表设计器（数据集、查询、导出、定时、钉到工作台）
   packs.py       行业模板（铸造 / 机加 / 注塑 / 装配）与开局向导
+  procengine.py  过程管理引擎（扫码工位）和看板；logic.py 步骤里的声明式动作
   api.py         REST 接口
 install(app) 在 app.build_app() 里调用一次。
 """
@@ -23,3 +24,5 @@ def install(app):
     from . import api
     app.include_router(api.router)
     api.on_startup(app)
+    from . import procengine
+    procengine.install(app)      # 过程管理引擎：扫码工位 + 看板（procengine.py / logic.py）

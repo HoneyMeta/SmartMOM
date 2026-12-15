@@ -96,6 +96,8 @@ a { color: var(--hm-primary); text-decoration: none; } a:hover { text-decoration
   --el-table-border-color: var(--hm-border); --el-table-header-text-color: var(--hm-text-2); --el-table-text-color: var(--hm-text); font-size: var(--hm-fs-sm); }
 .el-table .cell { white-space: nowrap; }
 .el-table th.el-table__cell { font-weight: var(--hm-fw-semibold); font-size: var(--hm-fs-xs); letter-spacing: .02em; }
+/* Vietnamese labels run long: table headers wrap onto two lines instead of being cut off */
+html[lang='vi'] .el-table th.el-table__cell > .cell, html[lang='vi'] .hm-table thead th { white-space: normal; overflow-wrap: break-word; line-height: 1.3; }
 .el-table .el-table__cell { padding: 6px 0; }
 .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell { background: var(--hm-row-stripe); }
 .el-table td .mono, .el-table td.is-num { font-variant-numeric: tabular-nums; }
