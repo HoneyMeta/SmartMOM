@@ -40,6 +40,16 @@ def section(t):
     print(f'\n===== {t}', flush=True)
 
 
+def roll_up(ts, **kw):
+    """The test server rolls up once a minute under the same lock; a call that meets it is skipped as busy, so try again."""
+    for _ in range(50):
+        r = ts.rollup_job(**kw)
+        if r.get('skipped') != 'busy':
+            return r
+        time.sleep(0.2)
+    return r
+
+
 # ───────────────────────── 多进程取单号（PostgreSQL） ─────────────────────────
 def _code_worker(args):
     url, data, n, threads = args
@@ -414,7 +424,7 @@ def main():
     if ts.mode() == 'timescale':
         ts.refresh(t0 - timedelta(hours=1), t0 + timedelta(hours=2))
     else:
-        ts.rollup_job(until=t0 + timedelta(minutes=3))
+        roll_up(ts, until=t0 + timedelta(minutes=3))
     m = ts.rollup(num, t0, t0 + timedelta(minutes=3), '1m')
     exp = [rows[i * 240:(i + 1) * 240] for i in range(3)]
     ok = len(m) == 3 and all(m[i]['n'] == 240 and m[i]['min'] == min(x[2] for x in exp[i]) and m[i]['max'] == max(x[2] for x in exp[i])
@@ -445,7 +455,7 @@ def main():
     if ts.mode() == 'timescale':
         ts.refresh(t0 - timedelta(hours=1), t0 + timedelta(hours=2))
     else:
-        ts.rollup_job()
+        roll_up(ts)
     m2 = ts.rollup(num, t0, t0 + timedelta(minutes=1), '1m')
     h2 = ts.rollup(num, t0, t0 + timedelta(hours=1), '1h')
     check('迟到 / 补传的数据会重算已汇总的分钟和小时', m2[0]['n'] == 241 and m2[0]['max'] == 1000.0 and h2[0]['n'] == 721, f"n={m2[0]['n']} max={m2[0]['max']}")

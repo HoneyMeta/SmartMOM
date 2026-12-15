@@ -342,10 +342,11 @@ def rollup_job(max_minutes=360, until: datetime | None = None) -> dict:
     if mode() == 'timescale':
         return {'mode': 'timescale', 'skipped': True}
     t0 = time.time()
-    lock = db.engine.connect()
+    lock, held = db.engine.connect(), False
     try:
         if lock.dialect.name == 'postgresql':
-            if not lock.execute(sa.text('SELECT pg_try_advisory_lock(hashtext(:k))'), {'k': 'honeymes.ts.rollup'}).scalar():
+            held = bool(lock.execute(sa.text('SELECT pg_try_advisory_lock(hashtext(:k))'), {'k': 'honeymes.ts.rollup'}).scalar())
+            if not held:
                 return {'skipped': 'busy'}
         with db.engine.connect() as c:
             wm = _watermark(c)
@@ -388,7 +389,7 @@ def rollup_job(max_minutes=360, until: datetime | None = None) -> dict:
                 db.set_setting(w, 'ts_rollup_wm', end.strftime('%Y-%m-%d %H:%M:%S'), _tr('时序汇总水位（ts.rollup_job 维护）'))
             _wm[0], _wm[1] = end, time.time()
     finally:
-        if lock.dialect.name == 'postgresql':
+        if held:
             try:
                 lock.execute(sa.text('SELECT pg_advisory_unlock(hashtext(:k))'), {'k': 'honeymes.ts.rollup'})
             except Exception:
