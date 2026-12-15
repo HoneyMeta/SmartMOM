@@ -40,6 +40,7 @@
           <el-button v-if="E.name === 'equipment'" size="small" @click="router.push('/equipment/oee?eid=' + detail.item.id)">OEE</el-button>
           <el-button v-if="aiOn('ask')" size="small" @click="askAI" data-test="ask-ai"><el-icon><MagicStick /></el-icon>{{ $t('entityPage.askAi') }}</el-button>
           <span class="grow" />
+          <el-button v-if="!E.internal && canDo('create')" size="small" data-test="ent-copy" @click="copyRow(detail.item)"><el-icon><CopyDocument /></el-icon>{{ $t('common.copy') }}</el-button>
           <el-button v-if="!E.internal && canDo('update')" size="small" @click="openForm(detail.item)"><el-icon><Edit /></el-icon>{{ $t('entityPage.edit') }}</el-button>
           <el-popconfirm v-if="!E.internal && canDo('delete')" :title="$t('entityPage.deleteThisRecord')" @confirm="remove(detail.item)">
             <template #reference><el-button size="small" type="danger" plain><el-icon><Delete /></el-icon></el-button></template>
@@ -57,10 +58,13 @@
             <el-table-column v-for="f in childCols(child as string)" :key="f.name" :label="f.label" :min-width="colWidth(f)">
               <template #default="{ row }"><Cell :f="f" :row="row" /></template>
             </el-table-column>
-            <el-table-column v-if="Object.keys(ent(child as string)?.actions || {}).length || !ent(child as string)?.internal" label="" width="140" fixed="right">
+            <el-table-column v-if="Object.keys(ent(child as string)?.actions || {}).length || !ent(child as string)?.internal" label="" width="150" fixed="right">
               <template #default="{ row }">
                 <el-button v-for="(lab, a) in acts(child as string, row)" v-show="can(entPerm(child as string, a as string))" :key="a" link type="primary" size="small" @click="doAction(child as string, row, a as string, lab)">{{ lab }}</el-button>
                 <el-button v-if="!ent(child as string)?.internal && can(entPerm(child as string, 'update'))" link size="small" @click="openForm(row, child as string)">{{ $t('common.edit') }}</el-button>
+                <el-popconfirm v-if="!ent(child as string)?.internal && can(entPerm(child as string, 'delete'))" :title="$t('entityPage.deleteThisRecord')" @confirm="removeChild(child as string, row)">
+                  <template #reference><el-button link type="danger" size="small" :data-test="'child-del-' + child">{{ $t('common.delete') }}</el-button></template>
+                </el-popconfirm>
               </template>
             </el-table-column>
           </el-table>
@@ -77,6 +81,7 @@
             <span v-else-if="f.roRole" class="muted">{{ form[f.name + '__label'] || form[f.name] || '—' }}</span>
             <el-select v-else-if="f.t === 'enum'" v-model="form[f.name]" clearable style="width:100%"><el-option v-for="(v, k) in f.enum" :key="k" :label="v" :value="k" /></el-select>
             <RefSelect v-else-if="f.t === 'ref'" v-model="form[f.name]" :entity="f.ref" :label="form[f.name + '__label']" />
+            <PickSelect v-else-if="f.pick" v-model="form[f.name]" :kind="f.pick" :many="f.many" />
             <el-input-number v-else-if="f.t === 'int' || f.t === 'float'" v-model="form[f.name]" :step="f.t === 'int' ? 1 : 0.01" :controls="false" style="width:100%" />
             <el-switch v-else-if="f.t === 'bool'" v-model="form[f.name]" />
             <el-date-picker v-else-if="f.t === 'date'" v-model="form[f.name]" type="date" value-format="YYYY-MM-DD" style="width:100%" />
@@ -128,6 +133,7 @@ import { aiOn } from '../ai';
 import { askAssistant, canWrite, del, ent, get, post, put, setAssistantRecord, tok } from '../api';
 import { can, entPerm } from '../perm';
 import RefSelect from '../components/RefSelect.vue';
+import PickSelect from '../components/PickSelect.vue';   // text fields with master data behind them (units, currencies, roles): pick, don't type
 import CfFile from '../impl/CfFile.vue';                    // M3: file type for custom fields
 import { hiddenFor, layoutGroups, missingRequired } from '../impl/forms';    // M3: form config (groups, role-based required / hidden / read-only)
 import InspGaugeSelect from '../components/exec/InspGaugeSelect.vue';
@@ -188,6 +194,7 @@ const Cell = defineComponent({
       const f = p.f, v = p.row[f.name];
       if (v === null || v === undefined || v === '') return h('span', { class: 'muted' }, '—');
       if (f.t === 'ref') return h('span', p.row[f.name + '__label'] || '#' + v);
+      if (f.pick && p.row[f.name + '__label']) return h('span', { title: String(v) }, p.row[f.name + '__label']);     // roles: names, codes on hover
       if (f.t === 'enum') return STATUS_NAMES.includes(f.name) || f.name === 'level' ? h('span', { class: 'tag-st st-' + v }, f.enum?.[v] || v) : h('span', f.enum?.[v] || v);
       if (f.t === 'bool') return h('span', { class: v ? 'ok' : 'muted' }, v ? '✓' : '—');
       if (f.t === 'float') return h('span', { class: 'mono' }, Math.abs(v) >= 100 ? (+v).toFixed(1) : (+v).toFixed(Math.abs(v) < 1 ? 4 : 2).replace(/0+$/, '').replace(/\.$/, ''));
@@ -218,6 +225,7 @@ async function openDetail(row: any) {
 }
 function openForm(row?: any, entity?: string) {
   formEntity.value = entity || props.entity;
+  copyFrom.value = null;
   for (const k of Object.keys(form)) delete form[k];
   const fe = ent(formEntity.value);
   if (row) Object.assign(form, row);
@@ -258,13 +266,37 @@ async function save() {
   // on create an emptied field is left out as before, so the field's default still applies.
   if (form.id) for (const k of Object.keys(body)) if (body[k] === undefined) body[k] = null;
   for (const f of ent(e)?.fields || []) if (f.t === 'json' && !f.ro) body[f.name] = textToJson(body[f.name], jsonOrig[f.name]);
-  const r = form.id ? await put(`/api/e/${e}/${form.id}`, body) : await post(`/api/e/${e}`, body);
-  if (r?.pending_approval) ElMessage.warning(r.msg); else ElMessage.success($t('common.saved'));          // Approval workflow: submitted for approval, takes effect only once approved
+  // A copy also copies the record's detail lines (inspection items, route steps, order lines…) on the server, in the same transaction
+  const src = !form.id && e === props.entity ? copyFrom.value : null;
+  const r = form.id ? await put(`/api/e/${e}/${form.id}`, body) : await post(`/api/e/${e}${src ? '?copy_from=' + src : ''}`, body);
+  if (r?.pending_approval) ElMessage.warning(r.msg);          // Approval workflow: submitted for approval, takes effect only once approved
+  else ElMessage.success(src && r?.copied ? $t('entityPage.copiedWithLines', [r.copied]) : $t('common.saved'));
   formOpen.value = false; load();
+  if (src && r?.id) { copyFrom.value = null; openDetail({ id: r.id }); return; }          // show the new copy with its lines
   if (drawer.value && detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
+}
+// Copy a record into a new form: no id, code, unique, read-only or generated fields; status / result start from their defaults (a copy of an approved or closed record is new).
+// copyFrom: the record being copied; saving the form copies its detail lines too (crud.copy_children)
+const copyFrom = ref<number | null>(null);
+function copyRow(row: any) {
+  openForm();
+  copyFrom.value = row.id;
+  for (const f of E.value.fields) {
+    if (f.ro || f.auto || f.unique || f.name === 'code' || row[f.name] === undefined) continue;
+    if (f.t === 'enum' && (['status', 'result'].includes(f.name) || f.default === 'pending')) continue;
+    if (f.t === 'json' && row[f.name] != null) { jsonOrig[f.name] = row[f.name]; form[f.name] = jsonToText(row[f.name]); } else form[f.name] = row[f.name];
+    if (row[f.name + '__label']) form[f.name + '__label'] = row[f.name + '__label'];
+  }
 }
 async function remove(row: any) {
   await del(`/api/e/${props.entity}/${row.id}`); ElMessage.success($t('common.deleted')); drawer.value = false; load();
+}
+// Delete one detail line in the drawer (inspection item, route step…); the server refuses lines still referenced elsewhere
+async function removeChild(child: string, row: any) {
+  const r = await del(`/api/e/${child}/${row.id}`);
+  if (r?.pending_approval) ElMessage.warning(r.msg); else ElMessage.success($t('common.deleted'));
+  load();
+  if (detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
 }
 
 // States in which an action is available (actions not in the table are always available)

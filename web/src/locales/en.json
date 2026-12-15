@@ -1766,7 +1766,8 @@
   "thisInspectionHasNoTemplate": "This inspection has no template selected",
   "toolBreakage": "Tool breakage",
   "tryAnotherKeywordOrClear": "Try another keyword or clear the filters",
-  "whatIsThisAlarm0": "What is this alarm ({0}) about? What other alarms and downtime has this machine had recently?"
+  "whatIsThisAlarm0": "What is this alarm ({0}) about? What other alarms and downtime has this machine had recently?",
+  "copiedWithLines": "Copied, with {0} detail lines"
  },
  "erpAiActions": {
   "ai": " (AI)",

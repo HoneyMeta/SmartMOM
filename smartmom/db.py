@@ -49,11 +49,71 @@ def init(url: str | None = None, migrate_db: bool = True):
         if problems:
             raise RuntimeError(_tr('数据库结构和 schema.py 不一致（改了 schema.py 却没写迁移？见 docs/dev/foundation.md「迁移」）：\n  ')
                                + '\n  '.join(problems))
+        if engine.dialect.name == 'postgresql':
+            align_sequences(engine)
     return engine
 
 
 def is_pg(conn_or_engine=None) -> bool:
     return (conn_or_engine or engine).dialect.name == 'postgresql'
+
+
+# ───────────── PostgreSQL 自增序列：落后于表里已有的最大 id 时推上去 ─────────────
+# 带着 id 导入过数据（数据库工具导入、从别的库拷数据）后，序列还停在旧位置：新增时拿到已被占用的 id，撞主键。
+# 以前提示“编码重复”，再保存一次又成功（失败的那次也让序列前进了一格），看起来像跟填的值有关。
+_SEQ_SQL = """
+SELECT c.relname AS tbl, a.attname AS col, pg_get_serial_sequence(quote_ident(n.nspname) || '.' || quote_ident(c.relname), a.attname) AS seq
+FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
+WHERE i.indisprimary AND i.indnatts = 1 AND c.relkind = 'r' AND n.nspname = current_schema()"""
+
+
+def _seq_behind(conn, tbl: str, col: str, seq: str):
+    """(表里最大 id, 序列下一个值)；序列下一个值 <= 最大 id 就是落后了。"""
+    q = conn.dialect.identifier_preparer.quote
+    return conn.execute(sa.text(f'SELECT (SELECT max({q(col)}) FROM {q(tbl)}), '
+                                f'(SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END FROM {seq})')).one()
+
+
+def fix_seq(conn, table: str) -> bool:
+    """一张表：序列落后就推到最大 id（下一个新增拿最大 id + 1）。推过返回 True。只管 PostgreSQL。"""
+    if conn.dialect.name != 'postgresql':
+        return False
+    r = conn.execute(sa.text(_SEQ_SQL + ' AND c.relname = :t'), {'t': table}).first()
+    if not r or not r.seq:
+        return False
+    mx, nxt = _seq_behind(conn, r.tbl, r.col, r.seq)
+    if mx is None or mx < nxt:
+        return False
+    conn.execute(sa.text('SELECT setval(:s, :m)'), {'s': r.seq, 'm': mx})
+    import logging
+    logging.getLogger('mes.db').warning('ID sequence of %s was behind the data (max id %s, next %s): moved to %s', table, mx, nxt, mx)
+    return True
+
+
+def align_sequences(eng=None) -> list:
+    """启动时（PostgreSQL）：所有表的自增序列对齐到已有最大 id（只往前推，不往回拨）。返回推过的表。出错只记日志，不挡启动。"""
+    import logging
+    log = logging.getLogger('mes.db')
+    eng = eng or engine
+    moved = []
+    if eng.dialect.name != 'postgresql':
+        return moved
+    try:
+        with eng.begin() as c:
+            for r in c.execute(sa.text(_SEQ_SQL)).all():
+                if not r.seq:
+                    continue
+                mx, nxt = _seq_behind(c, r.tbl, r.col, r.seq)
+                if mx is not None and mx >= nxt:
+                    c.execute(sa.text('SELECT setval(:s, :m)'), {'s': r.seq, 'm': mx})
+                    moved.append(f'{r.tbl} ({nxt} -> {mx + 1})')
+    except Exception as ex:   # noqa: BLE001
+        log.warning('ID sequence check skipped: %s', ex)
+        return moved
+    if moved:
+        log.warning('ID sequences were behind the data and have been moved: %s', ', '.join(moved))
+    return moved
 
 
 def migrate(eng):
@@ -220,6 +280,21 @@ def insert(conn, entity: str, row: dict, raw=False) -> int:
         data = {**data, **xt}
     _audit(conn, 'create', entity, rid, None, data)
     return rid
+
+
+def insert_safe(conn, entity: str, row: dict, raw=False) -> int:
+    """界面新增用：PostgreSQL 上插入时撞了唯一约束，先看是不是自增序列落后（撞的是主键）——是就推上序列再插一次。
+    插入包在保存点里，失败不会弄坏整个事务。别的唯一冲突（真的编码重复）照常抛出。SQLite 不会有这个问题，直接插。"""
+    if conn.dialect.name != 'postgresql':
+        return insert(conn, entity, row, raw)
+    for attempt in (0, 1):
+        try:
+            with conn.begin_nested():
+                return insert(conn, entity, dict(row), raw)
+        except sa.exc.IntegrityError as ex:
+            if attempt or getattr(ex.orig, 'sqlstate', None) != '23505' or not fix_seq(conn, TABLES[entity].name):
+                raise
+    raise AssertionError('unreachable')
 
 
 def update(conn, entity: str, rid: int, row: dict, raw=False):

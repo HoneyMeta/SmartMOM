@@ -1766,7 +1766,8 @@
   "thisInspectionHasNoTemplate": "这张检验单没有选模板",
   "toolBreakage": "断刀",
   "tryAnotherKeywordOrClear": "换个关键词或清空筛选",
-  "whatIsThisAlarm0": "这条报警（{0}）是怎么回事？这台设备最近还有哪些报警和停机？"
+  "whatIsThisAlarm0": "这条报警（{0}）是怎么回事？这台设备最近还有哪些报警和停机？",
+  "copiedWithLines": "已复制，明细 {0} 条一起复制"
  },
  "erpAiActions": {
   "ai": "（AI）",

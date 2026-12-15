@@ -24,6 +24,8 @@ class F:
     search: bool = False
     unique: bool = False
     hint: str = ''
+    pick: str | None = None      # 文本字段改成下拉选择：uom 计量单位 / currency 币种 / role 角色（值仍存文本，见 PICKS）
+    many: bool = False           # 可多选：存成英文逗号分隔
 
 
 @dataclass
@@ -336,6 +338,20 @@ from .schema_erp import extend as _erp_extend  # noqa: E402
 _erp_extend(ENTITIES)
 
 BY_NAME = {e.name: e for e in ENTITIES}
+
+# 有基础数据的文本字段：表单里从下拉里选，不手填（计量单位取「计量单位」，币别取 ISO 币种代码，角色取角色）；存的值不变（单位编码 / 币种代码 / 角色编码，
+# 多选用英文逗号连起来），读这些字段的代码不用改。下拉的数据来自 /api/pick/<类型>（crud.py），列表和详情里角色显示成角色名（attach_labels）。
+# 质检、工艺参数、采集点这类测量单位（℃、MPa、%）不在这里：计量单位表里没有，仍然手填。
+PICKS = {
+    ('uom', False): ['material.unit', 'bom.unit', 'uom_conv.from_unit', 'uom_conv.to_unit', 'spare_part.unit'],
+    ('currency', False): ['customer.currency', 'price_list.currency', 'sales_order.currency', 'purchase_order.currency'],
+    ('role', True): ['sys_user.roles'],
+}
+for (_kind, _many), _names in PICKS.items():
+    for _n in _names:
+        _en, _fn = _n.split('.')
+        _f = next(f for f in BY_NAME[_en].fields if f.name == _fn)
+        _f.pick, _f.many = _kind, _many
 COLTYPE = {'str': sa.String(200), 'text': sa.Text, 'int': sa.Integer, 'float': sa.Float, 'bool': sa.Boolean, 'date': sa.Date, 'datetime': sa.DateTime,
            'enum': sa.String(40), 'ref': sa.Integer, 'json': sa.JSON}
 # 非 int 外键：按字段名特判

@@ -6,6 +6,7 @@
 from .i18n import _tr
 import csv
 import io
+import re
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
@@ -68,12 +69,65 @@ def attach_labels(conn, entity: str, items: list[dict]):
         for r in items:
             if r.get(f.name):
                 r[f.name + '__label'] = lab.get(r[f.name], f'#{r[f.name]}')
+    picks = [f for f in e.fields if f.pick == 'role']
+    if picks and items:
+        _pick_labels(conn, items, picks)
     for h in LABEL_HOOKS:
         h(conn, entity, items)
     for r in items:                       # 密码 / 密钥 / 令牌 / PIN 的哈希不出通用接口（列表、详情、导出）；界面用不到，谁都不给
         for k in HASH_FIELDS & r.keys():
             del r[k]
     return items
+
+
+def _split(v) -> list:
+    return [x.strip() for x in str(v or '').replace(chr(0xff0c), ',').split(',') if x.strip()]
+
+
+def _pick_labels(conn, items, fields):
+    """角色字段（schema.PICKS）补 <字段>__label：列表和详情显示角色名，不显示编码。"""
+    from . import i18n
+    from .schema import ROLES
+    roles = {**ROLES, **{k: v['name'] for k, v in perms.roles().items()}}
+    sep = chr(0x3001) if i18n.lang().startswith('zh') else ', '
+    for f in fields:
+        for r in items:
+            xs = _split(r.get(f.name))
+            if xs:
+                r[f.name + '__label'] = sep.join(_tr(roles.get(x) or x) for x in xs)
+
+
+# 币种下拉：社区版没有币种主数据，列 ISO 4217 在用的代码；常用的在前、带名称
+CURRENCY_NAMES = {'CNY': '人民币', 'USD': '美元', 'EUR': '欧元', 'GBP': '英镑', 'JPY': '日元', 'HKD': '港元', 'TWD': '新台币', 'KRW': '韩元', 'SGD': '新加坡元',
+                  'MYR': '马来西亚林吉特', 'THB': '泰铢', 'VND': '越南盾', 'IDR': '印尼盾', 'INR': '印度卢比', 'AUD': '澳元', 'CAD': '加元', 'CHF': '瑞士法郎',
+                  'MXN': '墨西哥比索', 'BRL': '巴西雷亚尔'}
+CURRENCY_CODES = [*CURRENCY_NAMES, *(x for x in (
+    'AED AFN ALL AMD ANG AOA ARS AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BSD BTN BWP BYN BZD CDF CLP COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB FJD FKP '
+    'GEL GHS GIP GMD GNF GTQ GYD HNL HTG HUF ILS IQD IRR ISK JMD JOD KES KGS KHR KMF KPW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR '
+    'MVR MWK MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SHP SLE SOS SRD SSP STN SVC SYP SZL TJS TMT TND '
+    'TOP TRY TTD TZS UAH UGX UYU UZS VES VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG').split())]
+
+
+@router.get('/api/pick/{kind}')
+def pick_options(kind: str, user=Depends(principal)):
+    """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种。登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称。
+    角色的选项前端直接用 /api/meta 的 roles。"""
+    if kind == 'uom':
+        t = TABLES['uom']
+        q = sa.select(t.c.code, t.c.name).order_by(t.c.id)
+        with db.engine.connect() as c:
+            rows = c.execute(q.where(t.c.active.isnot(False)) if 'active' in t.c else q).all()
+        from . import i18n
+        opts = {}
+        for a, b in rows:
+            if not i18n.is_zh():          # 预置的计数单位编码是中文：英文界面给英文写法，和字段默认值（件 → pcs）、英文演示数据一致，不把中文编码存进英文数据
+                a, b = i18n.UNIT_EN.get(a, a), i18n.seed_value(b) if a not in i18n.UNIT_EN else ''
+            if a:
+                opts.setdefault(a, a if not b or b == a else f'{a} {b}')
+        return [{'value': a, 'label': x} for a, x in opts.items()]
+    if kind == 'currency':
+        return [{'value': x, 'label': f'{x} {_tr(CURRENCY_NAMES[x])}' if x in CURRENCY_NAMES else x} for x in CURRENCY_CODES]
+    raise HTTPException(404, _tr('没有这个接口'))
 
 
 def out(items):
@@ -84,6 +138,44 @@ def _ent(entity):
     if entity not in BY_NAME:
         raise HTTPException(404, _tr('没有实体 {entity}', entity=entity))
     return BY_NAME[entity], TABLES[entity]
+
+
+_SQLITE_STATE = {'UNIQUE': '23505', 'NOT NULL': '23502', 'CHECK': '23514', 'FOREIGN KEY': '23503'}
+
+
+def integrity_msg(entity: str, ex) -> str:
+    """数据库约束冲突 → 写明是哪个字段、什么问题。以前一律提示“编码重复”，没有唯一字段的表（检验项目）撞了主键也这么报，
+    让人以为是填的值有问题。PostgreSQL 看 SQLSTATE 和错误详情里的“(列)=(值)”（中英文服务器都是这个格式），SQLite 看错误文字。"""
+    o = getattr(ex, 'orig', None)
+    diag = getattr(o, 'diag', None)
+    state = getattr(o, 'sqlstate', None)
+    cols, val = [], None
+    m = re.search(r'\(([^()]*)\)=\((.*)\)', getattr(diag, 'message_detail', None) or '')
+    if m:
+        cols, val = [x.strip().strip('"') for x in m.group(1).split(',')], m.group(2)
+    if not cols and getattr(diag, 'column_name', None):
+        cols = [diag.column_name]
+    if not state:
+        m = re.search(r'(UNIQUE|NOT NULL|CHECK|FOREIGN KEY) constraint failed:?[ \t]*([^\n]*)', str(o or ex))
+        if m:
+            state = _SQLITE_STATE[m.group(1)]
+            if state in ('23505', '23502'):
+                cols = [x.strip().split('.')[-1] for x in m.group(2).split(',') if x.strip()]
+    labels = {f.name: f.label for f in BY_NAME[entity].fields} if entity in BY_NAME else {}
+    names = chr(0x3001).join(_tr(labels.get(x, x)) for x in cols)          # 顿号
+    if state == '23505':
+        if cols == ['id']:
+            return _tr('保存没成功：自动编号和已有数据冲突，请再保存一次')
+        if val is not None and len(val) <= 60:
+            return _tr('{label}重复：{v}', label=names or _tr('编码'), v=val)
+        return _tr('{label}重复', label=names or _tr('编码'))
+    if state == '23502':
+        return _tr('请填写{label}', label=names) if names else _tr('有必填的字段没填')
+    if state == '23503':
+        return _tr('{label}选的记录不存在', label=names) if names else _tr('引用的记录不存在')
+    if state == '23514':
+        return _tr('有字段的值不符合要求')
+    return _tr('保存没成功：{e}', e=str(o or ex).strip().splitlines()[0][:200] if str(o or ex).strip() else '')
 
 
 def guard(entity, op, body, user, row=None):
@@ -218,7 +310,7 @@ def get_(entity: str, rid: int, user=Depends(principal)):
 
 
 @router.post('/api/e/{entity}')
-def create(entity: str, body: dict = Body(...), user=Depends(principal)):
+def create(entity: str, body: dict = Body(...), user=Depends(principal), request: Request = None):
     e, _ = _ent(entity)
     if e.internal:
         raise HTTPException(400, _tr('{label}由系统自动记录，不能手工新增', label=e.label))
@@ -232,9 +324,9 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal)):
             if f.req and body.get(f.name) in (None, '') and not f.auto:
                 raise HTTPException(400, _tr('请填写{label}', label=f.label))
         try:
-            rid = db.insert(c, entity, {k: v for k, v in body.items() if k not in ('id', 'created_at', 'updated_at')})
-        except sa.exc.IntegrityError:
-            raise HTTPException(400, _tr('编码重复'))
+            rid = db.insert_safe(c, entity, {k: v for k, v in body.items() if k not in ('id', 'created_at', 'updated_at')})
+        except sa.exc.IntegrityError as ex:
+            raise HTTPException(400, integrity_msg(entity, ex))
         except ValueError as ex:
             raise HTTPException(400, str(ex))
         h = HOOKS.get((entity, 'after_save'))
@@ -242,7 +334,90 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal)):
             h(c, rid, user)
         for h in SAVE_HOOKS:
             h(c, entity, rid, user, 'create')
-    return {'ok': True, 'id': rid}
+        res = {'ok': True, 'id': rid}
+        src_id = request.query_params.get('copy_from') if request is not None else None
+        if src_id:          # 复制：表单里是主表的值，明细（子表）在这里从原记录一起复制，同一事务
+            try:
+                src = db.get(c, entity, int(src_id))
+            except ValueError:
+                src = None
+            if not src:
+                raise HTTPException(404, _tr('记录不存在'))
+            _need(user, entity, 'read')
+            _scoped(user, entity, src)
+            res['copied'] = copy_children(c, entity, src, db.get(c, entity, rid), user)
+    return res
+
+
+# 复制记录时一起复制的明细（子表）：外键必填、自己没有唯一编码的子表，就是这条记录的明细行（检验项目、工艺步骤、订单明细…）。
+# 有自己编码的子表（报工记录、维修工单、库位…）是关联的业务记录，不复制；下面这些形同明细，实为生成的数据或履历，也不复制。
+COPY_SKIP = {'wo_op',              # 工单工序：下达时按工艺路线生成
+             'ctrl_doc_rev', 'ecn_wo'}         # 文件版本、变更涉及的在制工单：各自那一次的履历
+# 明细照抄，但这些字段留默认值：订单明细生成过的工单属于原订单；变更任务从头做起
+COPY_FRESH = {'so_line': {'work_order'}, 'ecn_task': {'status'}}
+
+
+def copy_kids(entity) -> list:
+    """复制 entity 的记录时一起复制的子表：[(子实体, 外键字段, 父表上对应的字段)]。"""
+    kids = []
+    for ch in BY_NAME[entity].children:
+        ce = BY_NAME.get(ch[0])
+        if ce is None or ce.internal or ce.name in COPY_SKIP:
+            continue
+        fk = next((f for f in ce.fields if f.name == ch[1]), None)
+        if fk is None or not fk.req or any(f.unique for f in ce.fields):
+            continue
+        kids.append((ch[0], ch[1], ch[2] if len(ch) > 2 else 'id'))
+    return kids
+
+
+def copy_children(c, entity, src: dict, dst: dict, user, depth=0, moved=None) -> int:
+    """把 src 的明细复制到 dst 下（调用方的事务里，出错整体回滚）。每条明细按新建处理：权限、数据范围、守卫、保存钩子照常；
+    只读字段不复制（和界面上新建一样，由保存钩子重算），自定义字段照抄。明细自己的明细（订单明细的交货计划）也复制。
+    moved：已复制的 (实体, 原 id) -> 新 id；明细里别的引用字段指向它们的（交货计划上的销售订单）改指新的。返回复制的条数。"""
+    from .impl import cf          # 自定义字段（ext 列，不在表定义里）
+    moved = {(entity, src['id']): dst['id']} if moved is None else moved
+    n = 0
+    for child, fk, key in copy_kids(entity):
+        ce, ct = BY_NAME[child], TABLES[child]
+        rows = [dict(x) for x in c.execute(sa.select(ct).where(ct.c[fk] == src[key]).order_by(ct.c.id)).mappings()]
+        if not rows:
+            continue
+        _need(user, child, 'create')
+        xs = cf.read_many(c, child, [r['id'] for r in rows])
+        skip = {'id', 'created_at', 'updated_at', 'ext', fk} | {f.name for f in ce.fields if f.ro or f.auto} | COPY_FRESH.get(child, set())
+        made = []
+        for r in rows:
+            body = {k: v for k, v in out([r])[0].items() if k not in skip}
+            body[fk] = dst[key]
+            for f in ce.fields:
+                if f.t == 'ref' and f.name in body and (f.ref, r.get(f.name)) in moved:
+                    body[f.name] = moved[(f.ref, r[f.name])]
+            _scoped(user, child, body, write=True)
+            if guard(child, 'create', body, user) is not None:
+                raise HTTPException(400, _tr('新建{label}要走审批，复制时不能一起复制', label=ce.label))
+            try:
+                nid = db.insert_safe(c, child, body)
+            except sa.exc.IntegrityError:
+                raise HTTPException(400, _tr('{label}里有不能重复的值，没法一起复制', label=ce.label))
+            except ValueError as ex:
+                raise HTTPException(400, str(ex))
+            if xs.get(r['id']) and db.EXT_WRITE is not None:
+                db.EXT_WRITE(c, child, nid, xs[r['id']])
+            moved[(child, r['id'])] = nid
+            made.append((r, nid))
+        # 保存钩子等这张表的明细都建好再跑：明细之间互相引用的，逐条校验会过不去
+        for r, nid in made:
+            h = HOOKS.get((child, 'after_save'))
+            if h:
+                h(c, nid, user)
+            for h in SAVE_HOOKS:
+                h(c, child, nid, user, 'create')
+            n += 1
+        if depth < 2:
+            for r, nid in made:
+                n += copy_children(c, child, r, db.get(c, child, nid), user, depth + 1, moved)
+    return n
 
 
 @router.put('/api/e/{entity}/{rid}')
@@ -265,8 +440,8 @@ def update_(entity: str, rid: int, body: dict = Body(...), user=Depends(principa
             return g
         try:
             db.update(c, entity, rid, data)
-        except sa.exc.IntegrityError:
-            raise HTTPException(400, _tr('编码重复'))
+        except sa.exc.IntegrityError as ex:
+            raise HTTPException(400, integrity_msg(entity, ex))
         except ValueError as ex:
             raise HTTPException(400, str(ex))
         h = HOOKS.get((entity, 'after_save'))

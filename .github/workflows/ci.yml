@@ -81,6 +81,12 @@ jobs:
       - name: AI cost control (on-demand / background switches, daily limit, usage; fake model)
         run: python tests/ai_cost_check.py
 
+      - name: Forms (pick lists, copy with detail lines, constraint messages)
+        run: |
+          python tests/pick_fields_check.py
+          python tests/copy_lines_check.py
+          python tests/save_errors_check.py
+
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
 
@@ -125,6 +131,8 @@ jobs:
         run: python tests/foundation_check.py --db pgplain
       - name: Built-in ERP on PostgreSQL
         run: python tests/erp_check.py --db pg
+      - name: Constraint messages and id sequences on PostgreSQL
+        run: python tests/save_errors_check.py --db pg
 
   replayer-e2e:
     name: End to end (SmartMOM + replayer)

@@ -1,5 +1,6 @@
 <template>
   <RefSelect v-if="f?.t === 'ref'" :model-value="modelValue" :entity="f.ref" :label="label" @update:model-value="out" />
+  <PickSelect v-else-if="f?.pick" :model-value="modelValue" :kind="f.pick" :many="f.many" @update:model-value="out" />
   <el-select v-else-if="f?.t === 'enum'" :model-value="modelValue" clearable style="width: 100%" @update:model-value="out">
     <el-option v-for="(lab, k) in f.enum" :key="k" :label="lab" :value="k" />
   </el-select>
@@ -13,9 +14,10 @@
 </template>
 
 <script setup lang="ts">
-// One field of an ERP document form: control chosen by the type in the entity schema (/api/meta) (reference → RefSelect, options → dropdown, date, number, switch, text).
+// One field of an ERP document form: control chosen by the type in the entity schema (/api/meta) (reference → RefSelect, unit / currency / role → PickSelect, options → dropdown, date, number, switch, text).
 import { computed } from 'vue';
 import RefSelect from '../components/RefSelect.vue';
+import PickSelect from '../components/PickSelect.vue';
 import { field } from './docs';
 
 const props = defineProps<{ modelValue: any; entity: string; name: string; label?: string }>();

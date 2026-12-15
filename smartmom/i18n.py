@@ -134,7 +134,7 @@ def tr_obj(o, skip=frozenset()):
     return walk(o)
 
 
-META_SKIP = frozenset({'name', 'module', 'ref', 't', 'auto', 'default', 'mkey', 'children'})
+META_SKIP = frozenset({'name', 'module', 'ref', 't', 'auto', 'default', 'mkey', 'children', 'pick'})
 
 
 def tr_meta(ents):
@@ -287,6 +287,10 @@ def seed_row(row: dict) -> dict:
                 pass
         out[k] = seed_value(v)
     return out
+
+
+# The built-in count units have Chinese codes. The unit pick list offers these in the English interface, so that English data gets no Chinese codes
+UNIT_EN = {'件': 'pcs', '个': 'pcs', '套': 'sets', '台': 'units', '箱': 'boxes', '托': 'pallets'}
 
 
 # ---------------- logic on texts that may be translated ----------------
