@@ -294,15 +294,17 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v1.4.0 (2026-12-13)</b></summary>
+<summary><b>Latest release v1.5.0 (2026-12-15)</b></summary>
 
-- Route import reads three more columns per step: outsourced, outsourcing supplier and outsourcing lead time in days,
-  so outsourced steps no longer have to be edited one by one after the import.
-- Units of measure (`/e/uom`) and unit conversions (`/e/uom_conv`) have menu entries, in the Factory Model &
-  Connectivity group after Material.
-- Menu search shows the full menu name (long names wrap), the group beside it and the whole path on hover.
-- Industry templates page: the KPI and history tables no longer push the page sideways. Full history in
-  [CHANGELOG.md](CHANGELOG.md).
+- The AI assistant reads attached files (Excel, CSV, Word, PDF, images): it maps the columns, checks every row and
+  imports them in one go after you approve.
+- It can draft creating, changing or running an action on any record. You see the values before and after, and nothing
+  runs until you approve. Follow-ups such as "the customers just imported" refer to the right records.
+- Units, currencies and user roles are picked from a list. Records can be copied together with their detail lines, and
+  detail lines can be deleted in place.
+- Save errors name the field that is duplicated or missing. On PostgreSQL, new records can be saved again after data was
+  imported with its ids.
+- One database migration, run at startup, and two new Python packages. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 

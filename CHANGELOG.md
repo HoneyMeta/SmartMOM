@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.5.0 (2026-12-15)
+
+The AI assistant reads attached files, drafts changes to any record and remembers what a conversation worked on. Pick
+lists, copying with detail lines and clearer save errors in the forms. One migration (`v0835_assistant`), two new
+Python packages.
+
+### AI assistant
+
+- Attachments: add Excel, CSV, Word, PDF, text or image files to a conversation (paper clip; 15 MB per file, 20 files
+  per conversation). Tables are read as they come: title rows, merged and two-row headers,
+  totals rows, notes below the table. `.xls` files need the `xlrd` package, which is not installed by default.
+- Import from an attachment: the assistant maps the columns to the fields of the target record type, checks every row
+  (missing references, wrong types, duplicates, existing records) and shows a draft with the counts. The rows are
+  written in one transaction after you approve.
+- Drafts for any record type: create, change, run an action, or a batch of up to 50 of these. The draft shows the
+  values before and after; approving runs it with your permissions, through the same checks as the pages (required
+  fields, data scope, approval flows), and writes the audit log. Before, the assistant could only draft a fixed set of
+  operations.
+- Follow-up questions know what the conversation has touched: "set the customers just imported to cash" changes exactly
+  those records. Longer tasks show their steps, and the outcome of an approved draft is fed back to the assistant.
+- "Where is ..." questions are answered from the menu with links to the pages, and "what does the foundry template add"
+  from the industry template itself. Neither calls the model, and the first works with the AI master switch off.
+- The assistant gets a short table catalogue and looks up fields when it needs them, instead of the full database
+  schema in every request. This cuts the tokens per question.
+- In demo mode a question without a recording is answered "not recorded", with the recorded questions as suggestions.
+  Before, it got an unrelated KPI line.
+- Deleting a conversation deletes its attachments.
+- Tests: `nav_search_check`, `assistant_nav_check`, `assistant_ops_check`, `assistant_files_check` and
+  `assistant_chat_check` (in CI, with a fake model), `assistant_ui.js` (browser).
+
+### Forms
+
+- Units, currencies and user roles are picked from a list instead of typed. The stored value is the same code as before,
+  and values that are not in the list are kept. Units come from Units of Measure, currencies from ISO 4217. The English
+  interface offers the built-in count units as pcs, sets, units, boxes and pallets. Lists and details show role names
+  instead of role codes.
+- Copy button in the record drawer: opens a new record with the same values and copies its detail lines when you save
+  (inspection items, route steps, order lines with their delivery schedule, control plan rows and so on). Codes,
+  status, quantities already shipped and the link to a generated work order are not copied. If a line can't be copied,
+  nothing is saved. API: `POST /api/e/<entity>?copy_from=<id>`.
+- Detail lines can be deleted in the drawer. Lines that other records refer to are refused, as before.
+- Save errors name the field and, on PostgreSQL, the value ("Duplicate Code: T-001"). Before, every database
+  constraint was reported as a duplicate code.
+- Tests: `pick_fields_check`, `copy_lines_check` and `save_errors_check` (in CI).
+
+### PostgreSQL
+
+- Rows imported with their ids by a database tool leave the id sequence behind, and the next records could not be saved.
+  Sequences are now moved past the highest id at startup (never back), and a save that still hits this is retried once.
+
+### Upgrade notes
+
+- Migration `v0835_assistant` adds the table `assistant_file` and one column to `assistant_thread`. It runs at startup.
+- New packages for PDF attachments: `pypdfium2` and `pdfplumber`. Run `pip install -r requirements.txt`; the Docker image
+  has them. Without them, everything except PDF attachments works.
+- Attachments are stored under `assistant_files/` in the data directory. The built-in backup includes them.
+
 ## 1.4.0 (2026-12-13)
 
 Outsourcing columns in the route import, menu entries for units of measure, and two layout fixes. No migration.
