@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from .. import db, perms
 from ..crud import action, label_of
 from ..schema import TABLES
-from .common import quiet, acted, count, counter, fnum, need, saved, to_date, today, tool, tree_saved
+from .common import quiet, acted, count, counter, deleted, fnum, need, saved, to_date, today, tool, tree_saved
 
 router = APIRouter()
 
@@ -71,27 +71,53 @@ def _mbom_line_saved(c, rid, user, op):
     need(fnum(ln.get('qty'), 0) > 0, _tr('用量要大于 0'))
     if not ln.get('unit'):
         quiet(c, 'mbom_line', rid, {'unit': (db.get(c, 'material', ln['component']) or {}).get('unit')})
-    if b.get('vstatus') == 'active':
+    if _synced(b):
         sync_bom(c, b['id'])
+
+
+@deleted('mbom_line')
+def _mbom_line_deleted(c, row):
+    """生效版本删明细行：bom 里那份跟着去掉，否则 MRP / 领料还按删掉的行算，制造 BOM 也因为“还被引用”删不掉。"""
+    b = db.get(c, 'mbom', row['mbom']) if row.get('mbom') else None
+    if b and _synced(b):
+        sync_bom(c, b['id'])
+
+
+def base_changed(c, entity, cur, data, user):
+    """crud.BEFORE_UPDATE：生效版本改了抬头的基准数量，按新的基准数量重新同步（不大于 0 的由 _mbom_saved 拦下，整个事务回滚）。"""
+    if entity == 'mbom' and 'base_qty' in data and _synced(cur):
+        new = fnum(data['base_qty'], 0)
+        if new > 0 and new != fnum(cur.get('base_qty'), 1):
+            sync_bom(c, cur['id'], base=new)
+
+
+def _synced(b) -> bool:
+    """只有生效的生产版本同步到 bom；成本 / 计划 / 维修用途的版本不动生产用的那份。"""
+    return b.get('vstatus') == 'active' and (b.get('usage') or 'prod') == 'prod'
+
+
+def line_usage(ln, base=1) -> float:
+    """每 1 个产品的用量 = 明细用量 ÷ 抬头基准数量。"""
+    return round(fnum(ln.get('qty'), 0) / (fnum(base, 1) or 1), 8)
 
 
 def _lines(c, mid):
     return db.rows(c, 'mbom_line', mbom=mid, order=TABLES['mbom_line'].c.seq)
 
 
-def sync_bom(c, mid) -> int:
+def sync_bom(c, mid, base=None) -> int:
     """生效版本 → bom（MRP / 齐套 / 用料清单读的那张表）：这个产品的 BOM 行换成本版本的明细（用量 = 明细用量 ÷ 基准数量）。"""
     b = db.get(c, 'mbom', mid)
     bt = TABLES['bom']
     c.execute(bt.delete().where(bt.c.product == b['product']))
-    base = fnum(b.get('base_qty'), 1) or 1
+    base = base or fnum(b.get('base_qty'), 1) or 1
     n = 0
     d0 = today()
     for ln in _lines(c, mid):
         a, z = to_date(ln.get('valid_from')), to_date(ln.get('valid_to'))
         if (a and a > d0) or (z and z < d0):
             continue
-        db.insert(c, 'bom', {'product': b['product'], 'component': ln['component'], 'qty': round(fnum(ln['qty']) / base, 6), 'unit': ln.get('unit'),
+        db.insert(c, 'bom', {'product': b['product'], 'component': ln['component'], 'qty': line_usage(ln, base), 'unit': ln.get('unit'),
                              'remark': f"{b['code']} {b['version']}#{ln.get('seq') or ''}", 'mbom': mid, 'loss_pct': ln.get('loss_pct')}, raw=True)
         n += 1
     db.update(c, 'mbom', mid, {'sync_status': 'ok'}, raw=True)

@@ -148,6 +148,7 @@ jobs:
       - name: Business modules (master data, production, planning, purchasing, subcontracting, sales, warehouse, quality, product data)
         run: |
           python tests/cov_mdm_check.py
+          python tests/bom_sync_check.py
           python tests/cov_mes_check.py
           python tests/cov_plan_check.py
           python tests/cov_purchase_check.py

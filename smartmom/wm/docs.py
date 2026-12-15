@@ -1108,7 +1108,8 @@ def _asm_from_bom(c, h, body, user):
     if not comps and 'mbom' in TABLES:
         mb = db.rows(c, 'mbom', TABLES['mbom'].c.product == h['product'], limit=1)
         if mb:
-            comps = [{'component': x['component'], 'qty': x['qty']} for x in K.lines(c, 'mbom_line', 'mbom', mb[0]['id'])]
+            from ..mdm.material import line_usage
+            comps = [{'component': x['component'], 'qty': line_usage(x, mb[0].get('base_qty'))} for x in K.lines(c, 'mbom_line', 'mbom', mb[0]['id'])]
             src = 'mbom'
             db.update(c, 'wm_assembly', h['id'], {'bom_code': mb[0].get('code'), 'bom_ver': mb[0].get('version')}, raw=True)
     K.need(comps, _tr('{m} 没有 BOM', m=K.mat_label(c, h['product'])))

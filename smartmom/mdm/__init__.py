@@ -68,7 +68,7 @@ def install(app):
     if _spec not in schema.SPEC_HOOKS:
         schema.SPEC_HOOKS.append(_spec)
     common.lc_entities()
-    for h, lst in ((common.on_save, crud.SAVE_HOOKS), (common.on_delete, crud.DELETE_HOOKS), (common.on_action, crud.ACTION_HOOKS)):
+    for h, lst in ((common.on_save, crud.SAVE_HOOKS), (common.on_delete, crud.DELETE_HOOKS), (common.on_action, crud.ACTION_HOOKS), (material.base_changed, crud.BEFORE_UPDATE)):
         if h not in lst:
             lst.append(h)
     for g in (common.guard, facility.guard, material.guard, govern.guard, govern.merge_guard):
