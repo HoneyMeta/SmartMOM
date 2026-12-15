@@ -107,6 +107,10 @@ def install(app):
     for lst, fn in ((crud.SAVE_HOOKS, _on_save), (crud.ACTION_HOOKS, _on_action), (crud.GUARDS, _guard)):
         if fn not in lst:
             lst.append(fn)
+    from ..wm import docs as wm_docs
+    pre = wm_docs.PRE_POST.setdefault('wm_prod_in', [])
+    if flows.prod_in_device_check not in pre:      # 立库已直接入库的件不再做生产入库（不受策略开关影响）
+        pre.append(flows.prod_in_device_check)
     if _spec not in schema.SPEC_HOOKS:
         schema.SPEC_HOOKS.append(_spec)
     from ..mes_ext import floor

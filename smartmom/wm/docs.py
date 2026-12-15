@@ -296,7 +296,10 @@ def post(ent):
         from . import guards
         check_once(ent, 'post', r)          # 程序内部代为过账（发货作业、收货完成）不经过接口守卫，这里再拦一次
         guards.period_check(c, r.get('doc_date'), _tr(BY_NAME[ent].label))
-        res = POST[ent](c, r, dlines(c, ent, r['id']), body, user) or {}
+        ls = dlines(c, ent, r['id'])
+        for chk in PRE_POST.get(ent, ()):
+            chk(c, r, ls, user)
+        res = POST[ent](c, r, ls, body, user) or {}
         db.update(c, ent, r['id'], {'exec_status': 'done', 'posted_by': K.who(user), 'posted_at': K.now()}, raw=True)
         recalc(c, ent, r['id'])
         return {'msg': res.get('msg') or _tr('已过账'), **{k: v for k, v in res.items() if k != 'msg'}}
@@ -373,6 +376,7 @@ def _creator(c, ent, rid):
 POST: dict = {}
 REVERSE: dict = {}
 CHECK: dict = {}
+PRE_POST: dict = {}          # 单据 -> [fn(c, 抬头, 明细, 用户)]：过账前的检查（同一事务，可抛 HTTPException 拦下；别的模块挂上，所有过账入口都走）
 
 
 def _post(ent):

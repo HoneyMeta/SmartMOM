@@ -527,6 +527,126 @@ ln = rows('wm_prod_in_line', doc=pi['id'])
 ok('J3 production receipt from the work order: completed minus received (10 - 3)', pi['work_order'] == W1 and pi['status'] == 'draft' and ln and ln[0]['qty'] == 7, (pi, ln))
 okk, _ = raises(lambda: act('work_order', W2, 'to_prod_in'), 409)
 ok('J4 nothing completed -> refused', okk)
+
+
+# J9-J20: completed = max(work order "done", good of the last operation). Manual reports only count on the operations (the work order's
+# done is raised by equipment data only), so a work order reported by hand never proposed a receipt; equipment-fed ones must not count twice.
+def try_(fn):
+    try:
+        return fn()
+    except HTTPException as ex:
+        return {'error': ex.detail}
+
+
+def pin_qty(r):
+    return rows('wm_prod_in_line', doc=r['id'])[0]['qty'] if r.get('id') else r
+
+
+WM_ = new('work_order', {'product': P1, 'qty': 10, 'line': LINE['id']})          # default route R1: PROC -> PROC2, reported by hand
+act('work_order', WM_, 'release')
+om_ = rows('wo_op', order=TABLES['wo_op'].c.seq, work_order=WM_)
+for oid, g in ((om_[0]['id'], 8), (om_[1]['id'], 6)):
+    rr = asgi('POST', '/api/production/report', {'wo_op': oid, 'qty_good': g, 'qty_ng': 0})
+    assert rr['status'] == 200, rr
+fq_ = try_(lambda: act('work_order', WM_, 'fqc'))
+ok('J9 manual reports (last operation good 6, work order done 0): the receipt inspection lot is 6 (was empty)',
+   fq_.get('id') and get('insp_record', fq_['id'])['lot_qty'] == 6, (fq_, get('work_order', WM_)['qty_done']))
+r9 = try_(lambda: act('work_order', WM_, 'to_prod_in'))
+ok('J10 production receipt from a manually reported work order: last operation good 6 - received 0 = 6 (was refused "all received")', pin_qty(r9) == 6, r9)
+asgi('POST', '/api/production/report', {'wo_op': om_[1]['id'], 'qty_good': 2, 'qty_ng': 0})
+r10 = try_(lambda: act('work_order', WM_, 'to_prod_in'))
+ok('J11 two more good on the last operation: only 8 - 6 = 2 proposed, the draft receipt already made is not proposed again', pin_qty(r10) == 2, r10)
+r11 = try_(lambda: act('work_order', WM_, 'to_prod_in'))
+ok('J12 everything completed is on a receipt -> refused', 'error' in r11, r11)
+setpol('prod.close_need_in', 'true')
+okk, det = raises(lambda: act('work_order', WM_, 'close'), 409)
+ok('J13 policy "receipts before close": completed 8 (manual), posted 0 -> close refused (was closed: completed counted as 0)',
+   okk and '8' in str(det) and get('work_order', WM_)['status'] != 'closed', (det, get('work_order', WM_)['status']))
+setpol('prod.close_need_in', 'false')
+
+# equipment-fed work order through the real ingest path (ING.on_part): "machined" = automatic report on the machining operation; "stored" (AS/RS) =
+# automatic report on the storage operation + work order done + the part booked straight into finished-goods stock (services/warehouse.on_part_move)
+from smartmom.db import clock  # noqa: E402
+from smartmom.ingest import ING  # noqa: E402
+FGW = (rows('warehouse', wtype='fg') or [None])[0]
+FGW = FGW['id'] if FGW else new('warehouse', {'code': 'BT-FG', 'name': 'BT finished goods', 'wtype': 'fg'})
+PMx = new('process', {'code': 'BT-PM', 'name': 'BT machining', 'ptype': 'machining'})
+PSx = new('process', {'code': 'BT-PS', 'name': 'BT storage', 'ptype': 'storage'})
+RD_ = new('route', {'code': 'BT-RD', 'name': 'BT equipment line', 'product': None, 'status': 'active'})
+new('route_step', {'route': RD_, 'seq': 10, 'process': PMx, 'station_group': 'BTM'})
+new('route_step', {'route': RD_, 'seq': 20, 'process': PSx, 'station_group': 'BTS'})
+WD_ = new('work_order', {'product': P1, 'qty': 10, 'line': LINE['id'], 'route': RD_})
+act('work_order', WD_, 'release')
+tx(lambda c: db.update(c, 'work_order', WD_, {'status': 'in_progress'}, raw=True))        # as ingest does when the first part is born
+SNS = [f'BT-DV{i:02d}' for i in range(8)]
+tx(lambda c: [db.insert(c, 'part', {'sn': s, 'product': P1, 'work_order': WD_, 'status': 'wip', 'born_at': clock.now(), 'rework_count': 0}, raw=True) for s in SNS])
+
+
+def dev_ev(sns, event):
+    for s in sns:
+        ING.on_part('BT', {'sn': s, 'event': event, 'station': 'BT-ST'})
+
+
+def fg_stock():
+    return sum(float(x['qty'] or 0) for x in rows('stock', material=P1, warehouse=FGW))
+
+
+def pin_for(wo, qty):
+    h = new('wm_prod_in', {'doc_date': str(prep.today()), 'warehouse': FGW, 'work_order': wo, 'doc_type': DT_})
+    new('wm_prod_in_line', {'doc': h, 'seq': 10, 'material': P1, 'qty': qty, 'state': 'good'})
+    act('wm_prod_in', h, 'submit')
+    if get('wm_prod_in', h)['status'] == 'submitted':
+        act('wm_prod_in', h, 'approve')
+    return h
+
+
+S0 = fg_stock()
+dev_ev(SNS, 'machined')
+dev_ev(SNS[:5], 'stored')
+od_ = rows('wo_op', order=TABLES['wo_op'].c.seq, work_order=WD_)
+ok('J14 equipment-fed: 5 parts stored by AS/RS events -> work order done 5, storage operation good 5, finished-goods stock +5 booked by the events',
+   get('work_order', WD_)['qty_done'] == 5 and od_[1]['qty_good'] == 5 and od_[0]['qty_good'] == 8 and fg_stock() - S0 == 5,
+   (get('work_order', WD_)['qty_done'], od_[0]['qty_good'], od_[1]['qty_good'], fg_stock() - S0))
+r12 = try_(lambda: act('work_order', WD_, 'to_prod_in'))
+fq2 = try_(lambda: act('work_order', WD_, 'fqc'))
+ok('J15 all 5 completed are already in stock: "Create production receipt" proposes nothing (was 5: booked twice), the receipt inspection lot is empty',
+   'error' in r12 and '立库' in str(r12['error']) and fq2.get('id') and not get('insp_record', fq2['id'])['lot_qty'], (r12, fq2))
+GR = new('wms_request', {'kind': 'gr', 'work_order': WD_, 'warehouse': FGW})
+q_gr = get('wms_request', id=GR)['qty']
+tx(lambda c: db.update(c, 'wms_request', GR, {'qty': 5}, raw=True))
+gx = try_(lambda: act('wms_request', GR, 'execute', {}))
+ok('J16 receipt request (built-in WMS execution) for the same work order: proposes 0 (was 5), executing 5 is refused, stock unchanged',
+   not q_gr and 'error' in gx and fg_stock() - S0 == 5, (q_gr, gx, fg_stock() - S0))
+tx(lambda c: db.update(c, 'wms_request', GR, {'wms_status': 'rejected'}, raw=True))
+P5 = pin_for(WD_, 5)
+det16 = try_(lambda: act('wm_prod_in', P5, 'post'))
+try:
+    tx(lambda c: crud.run_action(c, 'wm_prod_in', db.get(c, 'wm_prod_in', P5), 'post', {}, ADMIN))     # as the receiving task posts it
+    det16b = 'posted'
+except HTTPException as ex:
+    det16b = ex.detail
+ok('J17 a production receipt typed by hand for those 5: posting refused with the numbers (page and receiving-task path), stock stays +5 (was +10)',
+   'error' in det16 and all(s in str(det16['error']) for s in ('完工 5', '5 件已由立库', '最多 0', '这一单 5')) and det16b == det16['error']
+   and get('wm_prod_in', P5)['exec_status'] != 'done' and fg_stock() - S0 == 5, (det16, det16b, fg_stock() - S0))
+try_(lambda: act('wm_prod_in', P5, 'void', {'note': 'bp_check'}))
+asgi('POST', '/api/production/report', {'wo_op': od_[1]['id'], 'qty_good': 1, 'qty_ng': 0})
+r14 = try_(lambda: act('work_order', WD_, 'to_prod_in'))
+ok('J18 mixed: one piece put away by hand on the storage operation (operation good 6, 5 of them stored by AS/RS) -> 1 proposed', pin_qty(r14) == 1, r14)
+p14 = r14.get('id')
+if p14:
+    act('wm_prod_in', p14, 'submit')
+    if get('wm_prod_in', p14)['status'] == 'submitted':
+        act('wm_prod_in', p14, 'approve')
+    try_(lambda: act('wm_prod_in', p14, 'post'))
+dev_ev(SNS[5:7], 'stored')
+r15 = try_(lambda: act('work_order', WD_, 'to_prod_in'))
+ok('J19 the receipt of 1 posts; two more parts stored by AS/RS -> stock +8 for 8 completed (7 AS/RS + 1 receipt), nothing more proposed',
+   p14 and get('wm_prod_in', p14)['exec_status'] == 'done' and fg_stock() - S0 == 8 and 'error' in r15, (p14 and get('wm_prod_in', p14)['exec_status'], fg_stock() - S0, r15))
+setpol('prod.close_need_in', 'true')
+okk, det = raises(lambda: act('work_order', WD_, 'close'), 409)
+ok('J20 policy "receipts before close": AS/RS bookings count as received (7 + 1 >= 8) -> close allowed (was refused until the AS/RS pieces were received again)',
+   not okk and get('work_order', WD_)['status'] == 'closed', (okk, det, get('work_order', WD_)['status']))
+setpol('prod.close_need_in', 'false')
 with db.engine.begin() as c:
     db.insert(c, 'mat_lot', {'lot': 'BT-SQ1', 'material': M1, 'expiry': prep.today(), 'status': 'ok'}, raw=True)
 sq = new('bp_stock_qc', {'material': M1, 'lot': 'BT-SQ1', 'reason': 'recheck', 'qty': 5})

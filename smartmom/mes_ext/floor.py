@@ -1087,13 +1087,17 @@ def bom_list(work_order: int = 0, status: str = '', user=Depends(perms.require('
 
 # ───────────────────────── 入库 / 退料申请（WMS） ─────────────────────────
 def _gr_room(c, r):
+    """入库申请的余量：末道合格 − 立库入库事件已直接入了库的（services/warehouse.device_stocked：这些件不再申请入库，不然库存加两遍）− 已申请的。
+    返回 (工单, 末道合格, 已申请 + 立库已入库, 立库已入库)。"""
+    from ..services.warehouse import device_stocked
     wo = db.get(c, 'work_order', r['work_order'])
     ops = db.rows(c, 'wo_op', order=TABLES['wo_op'].c.seq, work_order=wo['id'])
     last_good = (ops[-1]['qty_good'] or 0) if ops else (wo['qty_done'] or 0)
     t = TABLES['wms_request']
     asked = c.execute(sa.select(sa.func.coalesce(sa.func.sum(t.c.qty), 0)).where((t.c.work_order == wo['id']) & (t.c.kind == 'gr') & (t.c.id != r['id'])
                                                                                 & t.c.wms_status.in_(('submitted', 'confirmed', 'done')))).scalar() or 0
-    return wo, last_good, asked
+    dev = device_stocked(c, wo)
+    return wo, last_good, asked + dev, dev
 
 
 @saved('wms_request')
@@ -1105,7 +1109,7 @@ def _wms_saved(c, rid, user, op):
     if not r['by']:
         vals['by'] = who(user)
     if r['kind'] == 'gr' and not r['qty']:
-        wo, good, asked = _gr_room(c, r)
+        wo, good, asked, _ = _gr_room(c, r)
         vals['qty'] = max(0, good - asked)
     if vals:
         db.update(c, 'wms_request', rid, vals, raw=True)
@@ -1116,10 +1120,12 @@ def _wms_submit(c, r, body, user):
     need(r['qty'] and r['qty'] > 0, _tr('请填数量'))
     if r['kind'] == 'gr':
         rule = {'over': fnum(db.setting(c, 'mes_gr_over_pct', '0')), 'short': fnum(db.setting(c, 'mes_gr_short_pct', '100'))}
-        wo, good, asked = _gr_room(c, r)
+        wo, good, asked, dev = _gr_room(c, r)
         room = good - asked
-        need(r['qty'] <= room * (1 + rule['over'] / 100) + 1e-9, _tr('超收：末道工序合格 {g}，已申请入库 {a}，本次最多 {m}（超收容差 {o}%）', g=good, a=asked,
-                                                                    m=round(room * (1 + rule['over'] / 100), 3), o=rule['over']))
+        m_ = round(room * (1 + rule['over'] / 100), 3)
+        need(r['qty'] <= room * (1 + rule['over'] / 100) + 1e-9,
+             _tr('超收：末道工序合格 {g}，其中立库已直接入库 {d}，已申请入库 {a}，本次最多 {m}（超收容差 {o}%）', g=good, d=dev, a=asked - dev, m=m_, o=rule['over']) if dev
+             else _tr('超收：末道工序合格 {g}，已申请入库 {a}，本次最多 {m}（超收容差 {o}%）', g=good, a=asked, m=m_, o=rule['over']))
     db.update(c, 'wms_request', r['id'], {'wms_status': 'submitted', 'submitted_at': now(), 'msg': None}, raw=True)
     wo = db.get(c, 'work_order', r['work_order'])
     m = db.get(c, 'material', r['material']) if r['material'] else None
@@ -1137,7 +1143,7 @@ def _wms_exec(c, r, body, user):
     wo = db.get(c, 'work_order', r['work_order'])
     mat = r['material'] or wo['product']
     if r['kind'] == 'gr':
-        wo_, good, asked = _gr_room(c, r)
+        wo_, good, asked, _ = _gr_room(c, r)
         need(r['qty'] <= (good - asked) * (1 + fnum(db.setting(c, 'mes_gr_over_pct', '0')) / 100) + 1e-9, _tr('超收：最多 {m}', m=good - asked))
         move(c, 'in', mat, r['qty'], r['warehouse'], lot=r['lot'], ref=wo['code'], who=who(user), reason=_tr('生产入库'))
     else:

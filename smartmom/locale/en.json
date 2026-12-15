@@ -18304,5 +18304,9 @@
 "单据已过账，不能重复过账": "This document has already been posted and cannot be posted again",
 "调拨单已调出，不能重复调出": "This transfer has already been shipped out and cannot be shipped out again",
 "{h} 太长（最多 120 个字符）": "{h} is too long (120 characters at most)",
-"这个 {h} 已经用于另一个内容不同的请求，重新提交请换一个新的键": "This {h} was already used for a request with different content; use a new key for a new submission"
+"这个 {h} 已经用于另一个内容不同的请求，重新提交请换一个新的键": "This {h} was already used for a request with different content; use a new key for a new submission",
+"不能入库：工单 {w} 完工 {c:g} 件，其中 {d:g} 件已由立库入库事件直接入了库（库存已加），生产入库最多 {r:g} 件；已确认入库 {a:g} 件，这一单 {b:g} 件，超出 {x:g} 件。立库已入库的件不用再做生产入库": "Cannot receive: work order {w} has {c:g} completed, of which {d:g} were already booked into stock by the AS/RS storage events, so production receipts can cover at most {r:g}; posted {a:g}, this receipt {b:g}, {x:g} over. Pieces stored by the AS/RS need no production receipt",
+"还没有完工数：最后一道工序还没有合格品": "Nothing completed yet: the last operation has no good pieces",
+"完工 {c:g} 件都已入库：其中 {d:g} 件由立库入库事件直接入了库，其余在生产入库单上": "All {c:g} completed pieces are in stock: {d:g} were booked directly by the AS/RS storage events, the rest are on production receipts",
+"超收：末道工序合格 {g}，其中立库已直接入库 {d}，已申请入库 {a}，本次最多 {m}（超收容差 {o}%）": "Over-receipt: last operation good {g}, of which {d} already booked by the AS/RS, requested {a}, at most {m} this time (tolerance {o}%)"
 }

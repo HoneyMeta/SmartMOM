@@ -86,8 +86,11 @@ def policy_guard(entity, op, body, user, row):
             q = c.execute(ln.select().with_only_columns(ln.c.qty).select_from(ln.join(h, h.c.id == ln.c.doc))
                           .where((h.c.work_order == row['id']) & (h.c.exec_status == 'done'))).scalars().all()
             got = sum(float(x or 0) for x in q)
-            if got + 1e-9 < float(row.get('qty_done') or 0):
-                raise HTTPException(409, _tr('不能关单：生产入库 {a:g} 少于完工 {b:g}（策略：工单关单前入库数须达到合格完工数）', a=got, b=float(row.get('qty_done') or 0)))
+            from .flows import completed_qty, device_stocked
+            done = completed_qty(c, row)          # 人工报工的工单按最后一道工序的合格数
+            got += device_stocked(c, row)         # 立库入库事件已经直接入了库的件算已入库
+            if got + 1e-9 < done:
+                raise HTTPException(409, _tr('不能关单：生产入库 {a:g} 少于完工 {b:g}（策略：工单关单前入库数须达到合格完工数）', a=got, b=done))
     if entity == 'wm_prod_in' and op == 'post' and row and row.get('work_order'):
         with db.engine.connect() as c:
             wo = db.get(c, 'work_order', row['work_order'])

@@ -171,6 +171,18 @@ def _part_move(c, part, ev):
             move(c, 'out', part['product'], 1, wh, ref=part['sn'], who=_tr('立库'), reason=_tr('发运'), lot=part.get('heat'))
 
 
+def device_stocked(c, wo) -> float:
+    """工单的零件被立库入库事件（零件 stored → 上面的 _part_move）直接记进成品库存的数量：入库流水 物料 = 工单产品、关联单据 = 这张工单的零件码。
+    这些件已经在库存里了：生成生产入库单 / 生产入库送检 / 生产入库过账 / 入库申请 / 关单策略都要扣掉，不然同一批件入两遍库。
+    没有成品库（立库没入账）或人工报工的工单是 0。"""
+    if not wo or not wo.get('product') or not wo.get('id'):
+        return 0.0
+    st, pt = TABLES['stock_txn'], TABLES['part']
+    sns = sa.select(pt.c.sn).where(pt.c.work_order == wo['id'])
+    q = sa.select(sa.func.coalesce(sa.func.sum(st.c.qty), 0)).where((st.c.ttype == 'in') & (st.c.material == wo['product']) & st.c.ref_doc.in_(sns))
+    return float(c.execute(q).scalar() or 0)
+
+
 def on_agv_delivery(c, agv, dest, ts):
     """同一台 AGV 同一时刻送达的零件算一趟任务。"""
     t = TABLES['agv_task']
