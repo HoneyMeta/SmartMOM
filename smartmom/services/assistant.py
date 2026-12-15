@@ -32,7 +32,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
-from .. import auth, db
+from .. import auth, db, secretfields
 from ..auth import current_user
 from ..crud import attach_labels, out
 from ..db import clock
@@ -295,7 +295,7 @@ def record_context(rec):
     e = BY_NAME[rec['entity']]
     d = {}
     for f in e.fields:
-        if f.name not in r:          # 哈希列（attach_labels 已去掉）
+        if f.name in secretfields.every(rec['entity']):
             continue
         v = r.get(f.name + '__label', r.get(f.name))
         if v not in (None, ''):

@@ -189,11 +189,11 @@
 </template>
 
 <script setup lang="ts">
-import { $t } from '../i18n';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useRoute, useRouter } from 'vue-router';
 import { get, post, put, session } from '../api';
+import { $t } from '../i18n';
 import RefSelect from '../components/RefSelect.vue';
 
 const router = useRouter(), route = useRoute();

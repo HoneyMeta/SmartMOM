@@ -463,7 +463,7 @@ def snapshot(c) -> dict:
                         for s in db.rows(c, 'workstation')},
            'devices': {e['code']: {k: _js(e.get(k)) for k in ('name', 'etype', 'template', 'model', 'vendor', 'ideal_cycle_s', 'x', 'y', 'w', 'd', 'rot', 'model3d')}
                        | {'line': (ln.get(e['line']) or {}).get('code')} for e in eq},
-           'datasources': {d['code']: {'protocol': d['protocol'], 'endpoint': secretfields.value(d['endpoint']), 'prefix': d['prefix'], 'enabled': d['enabled']} for d in dss.values()},
+           'datasources': {d['code']: {'protocol': d['protocol'], 'endpoint': secretfields.address(d['endpoint']), 'prefix': d['prefix'], 'enabled': d['enabled']} for d in dss.values()},
            'points': {}}
     for p in db.rows(c, 'tag_point'):
         k = f"{(dss.get(p['datasource']) or {}).get('code', '?')}|{p['code'] or p['name']}"
@@ -493,7 +493,11 @@ def diff(a: dict, b: dict) -> dict:
         A, B = (a or {}).get(grp) or {}, (b or {}).get(grp) or {}
         ch = []
         for k in sorted(set(A) & set(B)):
-            f = {x: [secretfields.value(v) if x == 'endpoint' else v for v in (A[k].get(x), B[k].get(x))] for x in set(A[k]) | set(B[k]) if _ne(A[k].get(x), B[k].get(x)) and x != 'status'}
+            f = {x: [A[k].get(x), B[k].get(x)] for x in set(A[k]) | set(B[k]) if _ne(A[k].get(x), B[k].get(x)) and x != 'status'}
+            if grp == 'datasources' and 'endpoint' in f:          # 旧版本的快照里是完整地址
+                f['endpoint'] = [secretfields.address(v) for v in f['endpoint']]
+                if f['endpoint'][0] == f['endpoint'][1]:
+                    del f['endpoint']
             if f:
                 ch.append({'key': k, 'fields': f})
         out[grp] = {'added': sorted(set(B) - set(A)), 'removed': sorted(set(A) - set(B)), 'changed': ch}

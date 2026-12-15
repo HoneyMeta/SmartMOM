@@ -17,9 +17,9 @@ import sqlalchemy as sa
 
 from . import context, db, secretfields
 from .schema import TABLES, audit_t
-from .secretfields import EDITOR_ONLY, HASH_FIELDS
+from .secretfields import HASH_FIELDS
 
-SENSITIVE = {'password_hash', 'password', 'key_hash', 'token', 'api_key', 'secret', 'client_secret', 'pem'} | HASH_FIELDS
+SENSITIVE = {'password', 'token', 'api_key', 'secret'} | HASH_FIELDS
 SKIP_ENTITIES = {'part_event', 'ai_log', 'tag_latest', 'tag_sample'}       # 高频的系统流水，不逐条审计
 _seal_lock = threading.Lock()
 
@@ -31,13 +31,22 @@ def _safe(v):
     return json.loads(json.dumps(v, ensure_ascii=False, default=lambda x: db.jsonable(x) if isinstance(x, datetime) or hasattr(x, 'isoformat') else str(x)))
 
 
-def _scrub(v):
-    """操作参数里的密码、密钥不进审计（重置密码的参数、连接器凭据…）。"""
+def scrub(v):
+    """操作参数里的密码、密钥不进审计（重置密码的参数…）；连接地址只遮密码。查询审计时也过一遍：旧版本记下的明文不再显示。"""
     if isinstance(v, dict):
-        return {k: ('***' if x else x) if k in SENSITIVE and k != 'token' else _scrub(x) for k, x in v.items()}          # token：上传文件的标识，不是密钥
-    if isinstance(v, list):
-        return [_scrub(x) for x in v]
-    return v
+        return {k: ('***' if x else x) if k != 'token' and (k in SENSITIVE or secretfields.setting_secret(k)) else scrub(x) for k, x in v.items()}          # token：上传文件的标识，不是密钥
+    if isinstance(v, (list, tuple)):
+        return [scrub(x) for x in v]
+    return secretfields.scrub(v)
+
+
+def _scrub_diff(conn, entity, entity_id, diff: dict) -> dict:
+    """改动里的密钥只记改过，不记内容：哈希、口令类参数、连接选项、凭据；连接地址只遮密码。"""
+    if entity == 'setting' and 'value' in diff:
+        k = next((x for x in diff.get('key') or () if x), None) or conn.execute(sa.select(TABLES['setting'].c.key).where(TABLES['setting'].c.id == entity_id)).scalar()
+        diff = {**diff, 'value': ['***' if x else x for x in diff['value']] if secretfields.setting_secret(k) else [secretfields.scrub(x) for x in diff['value']]}
+    cfg = secretfields.every(entity) if entity else ()
+    return {k: ['***', '***'] if k in SENSITIVE else [secretfields.shown(k, x, entity) for x in v] if k in cfg and isinstance(v, (list, tuple)) else v for k, v in diff.items()}
 
 
 def _who(user):
@@ -55,11 +64,10 @@ def audit(conn, action: str, entity: str | None = None, entity_id: int | None = 
         if secretfields.setting_secret(k):
             diff = {**diff, 'value': ['***' if x else x for x in diff['value']]}
     if diff:
-        cfg = EDITOR_ONLY.get(entity) or ()          # 配置里可能带密码：只记改过，不记内容（网址只遮密码）
-        diff = {k: (['***', '***'] if k in SENSITIVE else [secretfields.value(x) for x in v] if k in cfg else v) for k, v in diff.items()}
+        diff = _scrub_diff(conn, entity, entity_id, diff)
     conn.execute(audit_t.insert().values(
         time=db.clock_wall(), user=_who(user)[:80], kind=(kind or action)[:40], action=(action or '')[:60], entity=entity, entity_id=entity_id,
-        target=(target or (f'{entity}:{entity_id}' if entity else ''))[:190], diff=_safe(diff), detail=_scrub(_safe(detail)),
+        target=(target or (f'{entity}:{entity_id}' if entity else ''))[:190], diff=_safe(diff), detail=scrub(_safe(detail)),
         source=(source or context.current_source())[:20], ip=context.ip()))
 
 
@@ -185,4 +193,8 @@ def query(f: dict, limit=200, offset=0):
     with db.engine.connect() as c:
         total = c.execute(sa.select(sa.func.count()).select_from(t).where(*conds)).scalar()
         rows = [dict(r) for r in c.execute(sa.select(t).where(*conds).order_by(t.c.id.desc()).limit(limit).offset(offset)).mappings()]
+        for r in rows:          # 以前记下的明文（重置密码的参数、令牌）也不显示；库里的行不改，哈希链照样核对得上
+            r['detail'] = scrub(r['detail'])
+            if isinstance(r['diff'], dict):
+                r['diff'] = _scrub_diff(c, r['entity'], r['entity_id'], r['diff'])
     return total, rows

@@ -700,6 +700,9 @@ ok('劣化分析：振动均方根本周期值比基准高、判劣化、给建�
    vib and {k: vib[k] for k in ('current', 'baseline', 'deviation', 'judge')})
 dg1 = PH.degradation(cnc3, 1, user=ADMIN)
 ok('劣化分析：平稳设备判正常', dg1['rows'] and all(r['judge'] in ('normal', 'attention') for r in dg1['rows']), [(r['feature'], r['deviation']) for r in dg1['rows']])
+slope = {x: next((r for r in PH.degradation(x, 1, user=ADMIN)['rows'] if r['feature'] == 'FT-TEMP-SLOPE'), None) for x in (cnc2, cnc3)}
+ok('劣化分析：在升温的设备仍判劣化，每天升 0.03 ℃ 的不判', slope[cnc2] and slope[cnc2]['judge'] in ('degrading', 'severe') and slope[cnc3] and slope[cnc3]['judge'] == 'normal',
+   {k: v and (v['current'], v['deviation'], v['judge']) for k, v in slope.items()})
 rk = PH.risk_analysis(user=ADMIN)
 ok('风险分析：可能性 × 关键度，车间矩阵', rk['rows'][0]['code'] == 'CNC2' and rk['rows'][0]['risk'] == 'high' and any(m['high'] >= 1 for m in rk['matrix']))
 key = 'TEST:stuck'

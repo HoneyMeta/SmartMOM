@@ -21,8 +21,7 @@ from typing import Callable
 
 import sqlalchemy as sa
 
-from .. import context, db, perms
-from ..crud import HASH_FIELDS
+from .. import context, db, perms, secretfields
 from ..db import clock
 from ..schema import BY_NAME, ENTITIES, TABLES, ts_point_t
 
@@ -300,8 +299,8 @@ def t_get_record(a):
         attach_labels(c, ent, [r])
     rec = out([r])[0]
     e = BY_NAME[ent]
-    show = {f.label: (f.enum or {}).get(rec.get(f.name), rec.get(f.name + '__label', rec.get(f.name))) for f in e.fields
-            if f.name not in HASH_FIELDS and rec.get(f.name) not in (None, '')}
+    show = {f.label: f.enum[rec[f.name]] if f.enum and isinstance(rec.get(f.name), str) and rec[f.name] in f.enum else rec.get(f.name + '__label', rec.get(f.name)) for f in e.fields          # JSON 字段的值是字典，不能拿去查下拉选项
+            if f.name not in secretfields.HASH_FIELDS and rec.get(f.name) not in (None, '')}
     acts = [{'key': k, 'label': lab} for k, lab in (e.actions or {}).items() if (ent, k) in _crud_actions() and (u is None or perms.can(u, perms.entity_perm(ent, k)))]
     return {'rows': [rec], 'count': 1, 'data': {'entity': ent, 'entity_label': e.label, 'id': rec['id'], 'code': rec.get('code') or rec.get('sn') or '',
                                                 'fields': show, 'actions': acts},
@@ -370,7 +369,7 @@ def t_describe_entity(a):
     u = actor()
     fields = []
     for f in e.fields:
-        if f.name in HASH_FIELDS:
+        if f.name in secretfields.HASH_FIELDS:
             continue
         d = {'name': f.name, 'label': f.label, 'type': f.t}
         if f.req and not f.auto:
@@ -458,11 +457,12 @@ def t_query_records(a):
     sc = perms.scope_cond(u, ent, t) if u is not None else None
     if sc is not None:
         conds.append(sc)
-    by = {f.name: f for f in e.fields}
+    secret = secretfields.every(ent) | set(secretfields.TEXTS.get(ent, ()))          # 密钥类字段不出结果，也不能拿来筛选、排序（否则能一位一位试出来）
+    by = {f.name: f for f in e.fields if f.name not in secret}
     with db.engine.connect() as c:
         kw = _s(a.get('q'), 80)
         if kw:
-            cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in e.fields if f.t == 'str'][:3]
+            cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in by.values() if f.t == 'str'][:3]
             if cols:
                 conds.append(sa.or_(*[x.ilike(f'%{kw}%') for x in cols]))
         flt = a.get('filters') or {}
@@ -488,7 +488,7 @@ def t_query_records(a):
                 conds.append({'eq': col == v, 'ne': col != v, 'gt': col > v, 'gte': col >= v, 'lt': col < v, 'lte': col <= v}[op])
         sort = _s(a.get('sort') or e.order or '-id', 60)
         desc = sort.startswith('-')
-        sc_col = t.c.get(sort.lstrip('-'), t.c.id)
+        sc_col = t.c.get(sort.lstrip('-'), t.c.id) if sort.lstrip('-') not in secret else t.c.id
         q = sa.select(t)
         cq = sa.select(sa.func.count()).select_from(t)
         for x in conds:
@@ -497,7 +497,7 @@ def t_query_records(a):
         rows = [dict(r) for r in c.execute(q.order_by(sc_col.desc() if desc else sc_col.asc(), t.c.id.desc() if desc else t.c.id.asc()).limit(lim)).mappings()]
         attach_labels(c, ent, rows)
     want = [x for x in (a.get('fields') or []) if x in by] or \
-        [f.name for f in e.fields if f.list and f.t not in ('json', 'text') and f.name not in HASH_FIELDS][:10]
+        [f.name for f in by.values() if f.list and f.t not in ('json', 'text')][:10]
     out_rows = []
     for r in rows:
         o = {'id': r['id']}

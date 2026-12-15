@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
-from . import db
+from . import db, secretfields
 from .crud import action
 from .db import clock
 from .ingest import GATE, ING
@@ -290,6 +290,7 @@ class Collector:
 
     def set_status(self, ds, msg, code='', **kw):
         """msg = catalogue id (Chinese source), rendered in the reader's language; code = machine state for logic."""
+        kw = {k: secretfields.scrub(v) for k, v in kw.items()}          # 报错里可能带着完整的连接地址
         if self.status.raw(ds['id']) == (msg, code, kw):
             return
         self.status.put(ds['id'], msg, code, **kw)
@@ -410,7 +411,7 @@ class Collector:
 
     # ---------- MQTT / Sparkplug B ----------
     async def mqtt_loop(self, ds, discover_only=False):
-        from amqtt.client import MQTTClient
+        from . import mqttlink
         ds = {**ds, '_discover_only': discover_only}
         spb = ds['protocol'] == 'sparkplug'
         prefix = ds['prefix'] or ''
@@ -425,10 +426,12 @@ class Collector:
             births = None
             sub = prefix + '#'
         while True:
-            cli = MQTTClient(client_id=f"smartmom-{ds['code']}-{int(time.time() * 1000) % 1000000}")
+            cli = mqttlink.client(f"smartmom-{ds['code']}-{int(time.time() * 1000) % 1000000}")
+            up = None
             try:
                 await cli.connect(url.rstrip('/') + '/')
-                await cli.subscribe([(sub, 0)])
+                await mqttlink.subscribe(cli, [(sub, 0)])
+                up = time.time()
                 self.set_status(ds, '已连接（只发现）', 'connected') if discover_only else self.set_status(ds, '已连接', 'connected')
                 n = 0
                 while True:
@@ -437,7 +440,7 @@ class Collector:
                         await cli.disconnect()
                         return
                     try:
-                        msg = await asyncio.wait_for(cli.deliver_message(), timeout=5) if discover_only else await cli.deliver_message()
+                        msg = await mqttlink.next_message(cli, 5 if discover_only else None)
                     except asyncio.TimeoutError:
                         continue
                     try:
@@ -458,12 +461,12 @@ class Collector:
                 raise
             except Exception as ex:
                 self.set_status(ds, conn_hint(ex), 'error', detail=str(ex)[:300])
-                log.warning('mqtt %s: %s', url, ex)
+                log.warning('mqtt %s: %s', secretfields.address(url), secretfields.scrub(str(ex)))
                 try:
                     await cli.disconnect()
                 except Exception:
                     pass
-                await asyncio.sleep(5)
+                await asyncio.sleep(1 if up and time.time() - up > 30 else 5)      # 一直好好的突然断了：马上重连，少丢数据
 
     def on_mqtt(self, ds, prefix, topic, data):
         rest = topic[len(prefix):] if topic.startswith(prefix) else topic
@@ -545,6 +548,7 @@ class Collector:
                                         continue
                                     ok = dv.StatusCode is None or dv.StatusCode.is_good()
                                     self.emit(ds, p, dv.Value.Value, _utc_naive(dv.SourceTimestamp), 0 if ok else 2)
+                            await cli.check_connection()         # 读失败按坏值跳过，连接断了要走重连
                             await asyncio.sleep(period)
                             if INDEX.dirty:
                                 break

@@ -4,7 +4,7 @@
 
 The operations base grows from a production core to the whole plant: full warehouse, purchasing, sales, planning,
 outsourcing, asset, quality-system, product-development and IoT modules, plus the administration and integration tools
-around them. 26 migrations, one new Python package. A 1.4.0 or 1.5.0 database is upgraded at startup.
+around them. 26 migrations, one new Python package. A 1.4.0 or 1.5.x database is upgraded at startup.
 
 Not part of this edition: the die-casting, automotive and electronics industry packs, AI customization (plan mode and
 the studio) and the mobile app.
@@ -90,12 +90,12 @@ the studio) and the mobile app.
 
 ### Security
 
-- Stored credentials are no longer shown after saving. Before, every signed-in user who could open a record type also
-  got its passwords and tokens from the list, the detail, the CSV export and AI queries. In 1.5.0 and earlier this
-  concerned the password in a data source address or its options, and tokens kept as system parameters.
-- Password hashes can no longer be probed with list filters or sorting.
-- Resetting a password no longer writes the new password to the audit log. **Entries written before this version stay
-  as they are, because the log is tamper-evident: change passwords that an administrator set with "Reset password".**
+- The credential protection of 1.5.1 covers the new modules: connectors, message channels, single sign-on, certificates,
+  IoT platforms, webhook addresses, subscriptions and share links. Passwords and tokens can be replaced but not read;
+  addresses are shown only to people who may edit the record, and never to the AI. Message traces, events sent to other
+  systems and exported files follow the same rules.
+- Scan steps of the process engine can't read or write users, roles, settings, open platform and configuration records.
+- Opening an account for an employee outside demo mode creates a random password, shown once.
 
 ### Fixes
 
@@ -105,19 +105,60 @@ the studio) and the mobile app.
   re-inspection after rework or were accepted count as good in that operation again, so the next operation can report
   them; scrapped pieces are added to the scrap of the work order. Every correction is in the audit log.
   Nonconformances closed before the upgrade are not changed.
+- MQTT and Sparkplug data sources: after a network drop of a few seconds the status said "Connected" but no data arrived
+  until the service was restarted. The collector now connects and subscribes again, and shows an error when the broker
+  refuses the subscription. OPC UA data sources in polling mode reconnect too.
+- The totals on the OEE page leave out counters of machines without an OEE (buffers, PLCs).
 - The time-series roll-up releases its database lock only when it took it. On PostgreSQL the log showed "you don't own a
   lock" when two roll-ups met.
-- Export on the audit log page works again.
 - Lookups of "the" warehouse of a type take the oldest one instead of any; on PostgreSQL the choice could change.
 
 ### Upgrade notes
 
 - Back up first. The migrations run at startup and add tables and columns; no table, column or row is removed. Going
-  back to 1.5.0 means restoring the backup.
+  back to 1.5.1 means restoring the backup.
 - New package: `opencc-python-reimplemented` (Traditional Chinese). Run `pip install -r requirements.txt`; the Docker
   image has it.
 - Built-in roles get the permissions for the new modules. Your own roles are not changed: give them access under
   System → Roles & Permissions.
+
+## 1.5.1 (2026-12-15)
+
+Security release. 1.5.0 and earlier let a signed-in user read stored credentials they should not see. Please upgrade.
+No migration, no new packages.
+
+### What was exposed
+
+All of this needed a valid sign-in or API key; nothing could be read without one.
+
+- Every role could read the address and options of the data sources, including a password in the address, and the
+  values of the system parameters, including `vf_token` and the password in `erp_staging_url`: in lists, records, CSV
+  export and the connectivity overview. The AI assistant and MCP tools returned the data source fields as well.
+- The generic list accepted filters and sorting on the password hash, so any signed-in user could work out the hash of
+  another account step by step.
+- When an administrator reset a password, the audit log kept the new password in plain text.
+
+### What changed
+
+- Passwords and tokens in system parameters are shown as `******` to everyone. Data source options, and the password
+  inside a data source address, are shown only to people who may change data sources. Host and port stay visible.
+- Saving a form with `******` in it keeps the stored value. If you change an address whose password is hidden, type the
+  password again; an address that still contains `******` is refused.
+- Fields you cannot read can no longer be used to filter, sort or search.
+- Whatever goes to an AI model (assistant, agents, MCP tools, read-only SQL, drafts) has these fields masked for every
+  user, administrators included.
+- The audit log no longer stores passwords. Entries written by earlier versions still hold them in the database,
+  because audit entries cannot be changed, but the audit page and its export hide them.
+- The CSV export on the audit log page works again; the button did nothing.
+- The password reset dialog suggests the demo password `honey123` only in demo mode.
+- Test: `secret_fields_check` (in CI, SQLite and PostgreSQL).
+
+### After upgrading
+
+- Change the passwords that an administrator has reset, and ask users who share a password between accounts to change it.
+- Change the passwords used in data source addresses and in the ERP staging database address, and the SimFactory
+  token, if people who should not know them have had an account.
+- Database backups made with earlier versions contain the same plain-text audit entries. Keep them protected.
 
 ## 1.5.0 (2026-12-15)
 

@@ -185,7 +185,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { aiOn } from '../ai';
-import { askAssistant, canWrite, del, ent, get, post, put, setAssistantRecord, tok } from '../api';
+import { askAssistant, canWrite, del, ent, get, post, put, session, setAssistantRecord, tok } from '../api';
 import { can, entPerm } from '../perm';
 import RefSelect from '../components/RefSelect.vue';
 import PickSelect from '../components/PickSelect.vue';   // text fields with master data behind them (units, currencies, roles): pick, don't type
@@ -484,7 +484,7 @@ const ACTION_FORM: Record<string, any[]> = {
   'ncr.rework': [{ name: 'remark', label: $t('entityPage.reworkInstructions') }], 'ncr.scrap': [{ name: 'remark', label: $t('entityPage.scrapNote') }], 'ncr.concession': [{ name: 'remark', label: $t('entityPage.concessionNote') }],
   'maint_plan.execute': [{ name: 'result', label: $t('common.result'), t: 'enum', enum: { ok: $t('common.normal'), abnormal: $t('common.abnormal') } }, { name: 'notes', label: $t('common.description'), t: 'text' }],
   'alarm.ack': [{ name: 'note', label: $t('entityPage.resolutionNote') }],
-  'sys_user.reset_pw': [{ name: 'password', label: $t('entityPage.newPassword'), default: 'honey123' }],
+  'sys_user.reset_pw': [{ name: 'password', label: $t('entityPage.newPassword'), default: session.meta?.demo ? 'honey123' : '' }],
   'datasource.discover': [{ name: 'minutes', label: $t('entityPage.detectionLeadTimeMin'), default: '5' }],
   'andon.close': [{ name: 'note', label: $t('common.resolution'), default: $t('common.resolved') }], 'material_request.reject': [{ name: 'note', label: $t('docControl.reasonForReturn') }],
   'tool.change': [{ name: 'reason', label: $t('common.reason'), t: 'enum', enum: { manual: $t('common.manual2'), ai: $t('entityPage.aiEarlyWarning'), broken: $t('entityPage.toolBreakage') }, default: 'manual' }],

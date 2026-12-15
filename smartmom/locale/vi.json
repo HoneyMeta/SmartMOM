@@ -18313,5 +18313,9 @@
 "来源报工": "Báo cáo sản xuất nguồn",
 "已回写合格数": "Đã ghi lại là đạt",
 "已回写报废数": "Đã ghi lại là phế phẩm",
-"不合格品处置回写": "Ghi lại kết quả xử lý NCR"
+"不合格品处置回写": "Ghi lại kết quả xử lý NCR",
+"RAG 服务地址返回的不是知识库数据，请检查 MOM_RAG_URL": "Địa chỉ dịch vụ RAG không trả về dữ liệu kho tri thức. Hãy kiểm tra MOM_RAG_URL.",
+"broker 拒绝了订阅：{t}（检查账号的主题权限）": "Broker từ chối đăng ký: {t} (hãy kiểm tra quyền chủ đề của tài khoản)",
+"和 broker 的连接断开了": "Mất kết nối với broker",
+"地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "Mật khẩu trong địa chỉ này đang được ẩn (******): khi sửa địa chỉ, hãy nhập lại mật khẩu; để nguyên nếu không thay đổi"
 }

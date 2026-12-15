@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from .. import audit, crud, db, perms
+from .. import audit, crud, db, perms, secretfields
 from ..auth import principal
 from ..crud import attach_labels, out
 from ..schema import TABLES
@@ -383,7 +383,7 @@ def device_cred(did: int, user=Depends(perms.require(P_CRED))):
         audit.audit(c, 'iot_cred_rotate' if had else 'iot_cred_create', 'thing_device', did, target=f"thing_device:{d['code']}", user=user)
         cfg = Q.settings(c)
     return {'ok': True, 'username': d['code'], 'password': pw, 'client_id': d['code'], 'rotated': bool(had),
-            'broker': Q.LINK.info().get('url') or cfg.get('url') or '', 'topics': {k: Q.topic(d['code'], k) for k in Q.UP + Q.DOWN},
+            'broker': Q.LINK.info().get('url') or secretfields.address(cfg.get('url')) or '', 'topics': {k: Q.topic(d['code'], k) for k in Q.UP + Q.DOWN},
             'msg': _tr('密码只显示这一次，请马上配置到设备上') + (_tr('；旧密码已失效') if had else '')}
 
 
@@ -619,12 +619,10 @@ def videos(user=Depends(perms.require('iot.thing_video.read'))):
 @router.get('/api/iot/access')
 def access_get(request: Request, user=Depends(perms.require('iot.thing_device.read'))):
     with db.engine.connect() as c:
-        vals = {k: db.setting(c, k) or '' for k in ACCESS_KEYS}
+        vals = {k: secretfields.setting_value(k, db.setting(c, k) or '') for k in ACCESS_KEYS}
         devs = c.execute(sa.select(sa.func.count()).select_from(TABLES['thing_device'])).scalar()
         from ..schema_iot import T_
         creds = c.execute(sa.select(sa.func.count()).select_from(T_['thing_cred'])).scalar()
-    for k in ('iot_mqtt_password', 'iot_hook_token'):
-        vals[k] = '******' if vals[k] else ''
     base = str(request.base_url).rstrip('/')
     pre = Q.norm_prefix(vals['iot_topic_prefix'] or 'mom/')
     return {'settings': vals, 'defaults': {'iot_topic_prefix': 'mom/', 'iot_broker_bind': '0.0.0.0', 'iot_live_write': '1', 'iot_hls_js': HLS_JS, 'iot_flv_js': FLV_JS},
@@ -643,6 +641,11 @@ def access_put(body: dict = Body(...), user=Depends(perms.require(P_ACCESS))):
             v = '' if body[k] is None else str(body[k]).strip()
             if k in ('iot_mqtt_password', 'iot_hook_token') and v == '******':
                 continue
+            try:
+                if secretfields.keep('setting', 'value', v, db.setting(c, k) or ''):          # 地址里的密码是遮住的，没改就原样带回来
+                    continue
+            except ValueError as ex:
+                raise HTTPException(400, str(ex))
             if k == 'iot_broker_port' and v:
                 need(v.isdigit() and 0 <= int(v) <= 65535, _tr('端口要在 0–65535'))
                 need(int(v) not in (8900, 8910, 8911, 8800), _tr('这个端口给别的服务用了'))
@@ -651,7 +654,7 @@ def access_put(body: dict = Body(...), user=Depends(perms.require(P_ACCESS))):
                 need(not any(ch in v for ch in '+#'), _tr('主题前缀不能有通配符'))
             if (db.setting(c, k) or '') != v:
                 db.set_setting(c, k, v, _tr('物联网平台接入设置'))
-                changed[k] = '***' if k in ('iot_mqtt_password', 'iot_hook_token') else v
+                changed[k] = secretfields.setting_value(k, v)
         audit.audit(c, 'iot_access', 'setting', None, detail=changed, target='iot_access', user=user)
     Q._cfg['at'] = 0
     Q.LINK.restart_threadsafe()
@@ -719,6 +722,7 @@ def external(user=Depends(perms.require('iot.iot_platform.read'))):
             d = TABLES['iot_device']
             cnt['mapped'] = c.execute(sa.select(sa.func.count()).select_from(d).where(d.c.platform == p['id'], d.c.equipment.isnot(None))).scalar()
             cnt['online'] = c.execute(sa.select(sa.func.count()).select_from(d).where(d.c.platform == p['id'], d.c.status == 'online')).scalar()
+            p['base_url'] = secretfields.address(p.get('base_url'))
             res.append({**{k: _j(p.get(k)) for k in ('id', 'code', 'name', 'ptype', 'base_url', 'enabled', 'poll_s', 'last_sync', 'last_poll', 'status')}, 'counts': cnt})
     from ..schema import BY_NAME
     ptypes = next((f.enum for f in BY_NAME['iot_platform'].fields if f.name == 'ptype'), {})

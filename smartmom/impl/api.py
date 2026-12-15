@@ -14,6 +14,8 @@ from ..perms import declare, require
 from . import importer as imp
 
 log = logging.getLogger('mes.impl')
+from ..secretfields import HASH_FIELDS
+
 router = APIRouter()
 
 P_IMPORT = declare('impl.import.run', '数据导入（导入模板、上传、确认导入）', '实施')
@@ -216,7 +218,7 @@ def form_get(entity: str, user=Depends(require(P_FORM))):
     if entity not in BY_NAME:
         raise HTTPException(404, _tr('没有这个实体'))
     e = BY_NAME[entity]
-    fields = [{'name': f.name, 'label': f.label, 't': f.t, 'req': f.req, 'ro': f.ro} for f in e.fields if f.name not in ('password_hash',)]
+    fields = [{'name': f.name, 'label': f.label, 't': f.t, 'req': f.req, 'ro': f.ro} for f in e.fields if f.name not in HASH_FIELDS]
     fields += [{'name': d['key'], 'label': d['label'], 't': cf.SPEC_T.get(d['ftype']), 'req': bool(d.get('required')), 'cf': True} for d in cf.fields(entity)]
     return {'entity': entity, 'label': e.label, 'fields': fields, 'config': forms.get(entity), 'roles': {k: v['name'] for k, v in roles().items()}}
 
@@ -264,7 +266,7 @@ def flow_meta(user=Depends(require(P_FLOW))):
     for e in ENTITIES:
         if e.internal:
             continue
-        fs = [{'name': f.name, 'label': f.label, 't': f.t, 'enum': f.enum} for f in e.fields if f.t not in ('json', 'text') and f.name != 'password_hash']
+        fs = [{'name': f.name, 'label': f.label, 't': f.t, 'enum': f.enum} for f in e.fields if f.t not in ('json', 'text') and f.name not in HASH_FIELDS]
         fs += [{'name': d['key'], 'label': d['label'], 't': cf.SPEC_T.get(d['ftype']), 'enum': cf.enum_of(d) if d['ftype'] == 'enum' else None}
                for d in cf.fields(e.name)]
         ents.append({'name': e.name, 'label': e.label, 'module': e.module, 'actions': flows.actions_of(e.name), 'fields': fs})

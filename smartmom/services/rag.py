@@ -45,6 +45,8 @@ def _call(method, path, body=None, timeout=30):
         raise HTTPException(e.code, msg or _tr('RAG 服务出错'))
     except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
         raise HTTPException(503, _tr('RAG 服务未启动（rag/server.py）'))
+    except ValueError:             # 地址填错（指到了别的网站 / 代理页面）：返回的不是 JSON
+        raise HTTPException(503, _tr('RAG 服务地址返回的不是知识库数据，请检查 MOM_RAG_URL'))
 
 
 def available():

@@ -22,6 +22,7 @@ from fastapi import HTTPException
 
 from .. import db
 from ..i18n import _tr
+from ..secretfields import scrub
 
 log = logging.getLogger('mes.integ')
 BACKOFF_MIN = [1, 5, 30, 120, 720]
@@ -70,6 +71,7 @@ def _trace(c, job, run, conn, direction, method, url, status, ms, req, resp):
     if status and status < 400 and random.random() * 100 >= pct:
         return
     cut = int(db.setting(c, 'int_trace_max') or 4000)
+    url, req, resp = scrub(url), scrub(req), scrub(resp)          # 追踪里不留密码、令牌（登录请求、地址里的 key=）
     row = {'job': job, 'run': run, 'connector': conn, 'direction': direction, 'method': method, 'url': (url or '')[:190], 'status': status,
            'ms': int(ms), 'request': (req or '')[:cut], 'response': (resp or '')[:cut], 'time': db.clock.now()}
     if getattr(_buf, 'rows', None) is not None:

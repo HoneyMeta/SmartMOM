@@ -861,6 +861,10 @@ def degradation(equipment: int, period: int = 7, user=Depends(perms.require(P_VI
             # 偏离比例：相对基准；基准接近 0（斜率、变化量类特征）时改用序列波动做分母，避免小基准放大噪声
             spread = 2 * statistics.pstdev([v for _, v in ser]) if len(ser) > 2 else 0.0
             den = max(abs(base), spread)
+            if f.get('calc') in ('slope', 'delta'):      # 平稳信号的斜率波动极小，只拿波动做分母会把每天 0.03 ℃ 判成严重：一个窗口内升高正常水平的 10% 才算偏离 1
+                lv = [v for _, v in daily_series(c, {**f, 'calc': 'mean'}, equipment, 30, pts=pts)[0]]
+                rise = 0.1 * abs(sum(lv) / len(lv)) if lv else 0.0
+                den = max(den, rise / max((fnum(f.get('window_h'), 24) or 24) / 24, 1e-9) if f['calc'] == 'slope' else rise)
             dev = (curv - base) / den if den > 1e-9 else 0.0
             j = judge_dev(max(0.0, dev) if f.get('calc') in ('slope', 'delta') else dev)     # 趋势类特征只有上升才算劣化
             rows.append({'feature': f['code'], 'name': f['name'], 'point': name, 'ident': name.split('/')[-1] if name else '', 'unit': f.get('unit') or (pts.get(name) or {}).get('unit'),

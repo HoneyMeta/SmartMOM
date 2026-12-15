@@ -94,6 +94,8 @@ jobs:
           python tests/pick_fields_check.py
           python tests/copy_lines_check.py
           python tests/save_errors_check.py
+          python tests/secret_fields_check.py
+          python tests/mqtt_reconnect_check.py
 
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
@@ -198,6 +200,8 @@ jobs:
         run: python tests/erp_check.py --db pg
       - name: Constraint messages and id sequences on PostgreSQL
         run: python tests/save_errors_check.py --db pg
+      - name: Secret fields on PostgreSQL
+        run: python tests/secret_fields_check.py --db pg
 
   replayer-e2e:
     name: End to end (SmartMOM + replayer)

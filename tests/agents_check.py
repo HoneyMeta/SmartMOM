@@ -32,6 +32,9 @@ from smartmom import seed  # noqa: E402
 
 seed.run()
 from smartmom.agent import api, engine, runtime, templates  # noqa: E402
+from smartmom.services import ai_switch  # noqa: E402
+
+ai_switch.save({'global': True, 'features': {'agents': True, 'automation': True}, 'budget': {'calls': 100000, 'tokens': 200_000_000}})
 from smartmom.schema import TABLES, agent_action_t, agent_run_t, agent_step_t, approval_t  # noqa: E402
 
 REAL = '--real-llm' in sys.argv
@@ -353,7 +356,7 @@ if eq:
     ok('触发的运行停在设备员审批', st == 'waiting', st)
 
 # ---------------- 右下角助手：工具按角色给、拒绝作为结果、数字核对、令牌 ----------------
-from smartmom.services import assistant as AS  # noqa: E402
+from smartmom.services import ai_drafts, assistant as AS  # noqa: E402,F401  (ai_drafts registers the schedule_change op)
 
 QC = {'username': 'qc', 'name': '质检员', 'role_list': ['qc']}
 
@@ -373,9 +376,7 @@ ok('模型硬调没授权的写工具会被拒绝', 'refused' in res, res)
 res, ev = AS._call(MAINT, 1, 'propose_repair_order', {'equipment': 'NOPE', 'fault': 'x'}, ['repair_order'], [])
 ok('写工具先检查：设备不存在就不出确认卡', 'error' in res and not ev, res)
 res, ev = AS._call(MAINT, 1, 'propose_repair_order', {'equipment': 'CNC1', 'fault': '主轴异响'}, ['repair_order'], [])
-card = ev[0][1] if ev else {}
-t = AS.read_token(card.get('token', ''))
-ok('确认卡的令牌绑定内容和数据状态', t and t['fp'] == __import__('smartmom.services.ops', fromlist=['x']).fingerprint(card['payload']) and t['st'], t and t['st'])
+ok('写工具检查通过：只起草，不写维修工单', res.get('ok') and ev and ev[0][0] == 'propose' and ev[0][1]['op'] == 'repair_order' and ev[0][1]['payload'].get('fault') == '主轴异响', res)
 ok('数字核对：查到的数（含百分比换算）不算编造', AS.ungrounded('CNC2 停机 18.7 分钟，OEE 87.3%', '{"minutes": 18.73, "OEE": 0.873}') == [])
 ok('数字核对：没查过的数会被找出来', AS.ungrounded('今天产量 523 件', '{"n": 12}') == ['523'])
 

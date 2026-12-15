@@ -18312,5 +18312,9 @@
 "来源报工": "Source production report",
 "已回写合格数": "Written back as good",
 "已回写报废数": "Written back as scrap",
-"不合格品处置回写": "NCR result written back"
+"不合格品处置回写": "NCR result written back",
+"RAG 服务地址返回的不是知识库数据，请检查 MOM_RAG_URL": "The RAG service address does not return knowledge base data. Check MOM_RAG_URL.",
+"broker 拒绝了订阅：{t}（检查账号的主题权限）": "The broker refused the subscription: {t} (check the topic permissions of the account)",
+"和 broker 的连接断开了": "The connection to the broker was lost",
+"地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "The password in this address is hidden (******): when you change the address, type the password again; leave the field as it is to keep it"
 }

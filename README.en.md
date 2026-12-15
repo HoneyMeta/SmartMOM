@@ -305,7 +305,7 @@ and [docs/ai.md](docs/ai.md).
   default. The interface is now also available in Vietnamese and Traditional Chinese.
 - Security: stored passwords and tokens are no longer shown to anyone without the right to them, and resetting a password
   no longer writes it to the audit log. Change passwords that an administrator reset before the upgrade.
-- 1.4.0 and 1.5.0 databases are upgraded at startup and keep their data; one new Python package. Back up first. Full
+- 1.4.0 and 1.5.x databases are upgraded at startup and keep their data; one new Python package. Back up first. Full
   history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>

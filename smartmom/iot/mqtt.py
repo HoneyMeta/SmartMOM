@@ -28,7 +28,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from .. import db
+from .. import db, secretfields
 
 log = logging.getLogger('mes.iot.mqtt')
 UP = ('props', 'event', 'ack', 'status', 'ota/progress')
@@ -231,7 +231,7 @@ class Link:
         self.broker_port = cfg['broker_port']
 
     async def run(self):
-        from amqtt.client import MQTTClient
+        from .. import mqttlink
         while True:
             try:
                 cfg = await asyncio.to_thread(settings)
@@ -267,16 +267,14 @@ class Link:
                 self.status = _tr('未配置（设置 › 设备接入：自带 broker 端口或外部 broker 地址）')
                 await asyncio.sleep(15)
                 continue
-            self.cli = MQTTClient(client_id=f'smartmom-iot-{secrets.token_hex(3)}', config={'auto_reconnect': False})
+            self.cli = mqttlink.client(f'smartmom-iot-{secrets.token_hex(3)}')
             try:
                 await self.cli.connect(url)
-                await self.cli.subscribe([(f"{cfg['prefix']}+/{k}", 1) for k in UP])
+                await mqttlink.subscribe(self.cli, [(f"{cfg['prefix']}+/{k}", 1) for k in UP])
                 self.connected = True
                 self.status = _tr('已连接')
                 while True:
-                    msg = await self.cli.deliver_message()
-                    if msg is None:
-                        break
+                    msg = await mqttlink.next_message(self.cli)
                     self.stats['rx'] += 1
                     try:
                         self.q.put_nowait((msg.topic, bytes(msg.data or b'')))
@@ -338,7 +336,7 @@ class Link:
                 log.exception('iot mqtt message %s', t)
 
     def info(self) -> dict:
-        return {'connected': self.connected, 'status': self.status, 'url': self.url, 'broker_port': self.broker_port, 'queue': self.q.qsize(), **self.stats}
+        return {'connected': self.connected, 'status': secretfields.scrub(self.status), 'url': secretfields.address(self.url), 'broker_port': self.broker_port, 'queue': self.q.qsize(), **self.stats}
 
 
 LINK = Link()

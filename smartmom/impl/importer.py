@@ -26,8 +26,9 @@ from typing import Any, Callable
 import sqlalchemy as sa
 from fastapi import HTTPException
 
-from .. import audit, context, db, perms
+from .. import audit, context, db, perms, secretfields
 from ..schema import BY_NAME, TABLES
+from ..secretfields import HASH_FIELDS
 
 MAX_ROWS = 50000
 MODES = {'upsert': '新增或更新', 'create': '只新增（已有的跳过）', 'update': '只更新（没有的报错）'}
@@ -524,8 +525,13 @@ def default_find(ctx: Ctx, values: dict):
 
 
 def default_write(ctx: Ctx, values: dict, existing):
-    """缺省写法：已有 → 只改文件里填了的字段（空单元格不清空）；没有 → 新增。返回 create / update / skip。"""
+    """缺省写法：已有 → 只改文件里填了的字段（空单元格不清空）；没有 → 新增。返回 create / update / skip。
+    导出的文件里密钥是 ******，原样导回来不改（secretfields.keep）。"""
     imp = ctx.imp
+    try:
+        values = secretfields.drop_masked(imp.entity, values, existing)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
     if existing:
         ch = {k: v for k, v in values.items() if v is not None and k not in imp.keys and _differs(existing, k, v)}
         if not ch:

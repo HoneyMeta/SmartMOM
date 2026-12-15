@@ -164,6 +164,8 @@ def gate(app_code, method, path, ip) -> None:
 
 
 def log_call(app_code, method, path, status, ms, size, ip, err='', req=None, resp=None):
+    from ..secretfields import scrub
+    path, err, req, resp = scrub(path), scrub(err), scrub(req), scrub(resp)          # 样本里不留密码、令牌
     try:
         with db.engine.begin() as c:
             pct = float(db.setting(c, 'open_sample_pct') or 10)

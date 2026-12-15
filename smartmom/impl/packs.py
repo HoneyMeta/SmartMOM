@@ -273,9 +273,10 @@ def resolve(v):
 # ───────────────────────── 执行步骤 ─────────────────────────
 def _adhoc(entity, keys):
     """包里的"实体"步骤：按实体全部字段（含系统维护的字段）导入，用于没有登记导入器的实体（数据源、NC 程序…）。"""
+    from ..secretfields import HASH_FIELDS
     from .importer import Col, Importer
     e = BY_NAME[entity]
-    cols = [Col(f.name, f.label, f.t, enum=f.enum, ref=f.ref) for f in e.fields if f.name not in ('password_hash',)]
+    cols = [Col(f.name, f.label, f.t, enum=f.enum, ref=f.ref) for f in e.fields if f.name not in HASH_FIELDS]
     return Importer(key=f'_pack_{entity}', label=e.label, entity=entity, columns=cols, keys=tuple(keys or ()), perms=())
 
 

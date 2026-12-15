@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from .. import db, perms
 from ..auth import principal
 from ..i18n import _tr
+from ..secretfields import HASH_FIELDS
 from . import formula as FX
 
 router = APIRouter()
@@ -45,7 +46,7 @@ def fields(entity: str, user=Depends(principal)):
     e = BY_NAME.get(entity)
     if not e:
         raise HTTPException(404, _tr('没有这个实体：{e}', e=entity))
-    out = [{'name': f.name, 'label': _tr(f.label), 't': f.t, 'ref': f.ref} for f in e.fields if f.name != 'password_hash']
+    out = [{'name': f.name, 'label': _tr(f.label), 't': f.t, 'ref': f.ref} for f in e.fields if f.name not in HASH_FIELDS]
     if e.children:
         ch = BY_NAME.get(e.children[0][0])
         if ch:

@@ -193,7 +193,7 @@ def chat_once(prompt, system=None):
 # ---------------- 只读查询工具 ----------------
 # 5.0：按提问人的权限和数据范围执行（auth / perms），两种方言都能跑（compat：PostgreSQL 上有 SQLite 风格函数，SQLite 上有 PostgreSQL 风格函数）。
 HIDDEN = {'sys_user', 'setting', 'ai_log', 'assistant_thread', 'assistant_message', 'audit_log', 'sys_role', 'api_key', 'backup_log', 'ingest_seen',
-          'schema_migration', 'ts_dirty', 'agent_action_log', 'idem_request'}
+          'schema_migration', 'ts_dirty', 'agent_action_log', 'erp_connector', 'erp_webhook', 'idem_request'}
 # 不是通用实体的表 → 需要的权限点
 TABLE_PERMS = {'tag_latest': 'equipment.ts.read', 'tag_sample': 'equipment.ts.read', 'ts_point': 'equipment.ts.read', 'ts_raw': 'equipment.ts.read',
                'ts_segment': 'equipment.ts.read', 'ts_1m': 'equipment.ts.read', 'ts_1h': 'equipment.ts.read',
@@ -348,7 +348,7 @@ def _scope_ctes(c, user, sql, known):
     for name in sorted(known):
         if name not in BY_NAME or not re.search(rf'\b{name}\b', low):
             continue
-        masked = security.masked_fields(user, name) | secretfields.every(name) & set(TABLES[name].c.keys())
+        masked = security.masked_fields(user, name) | secretfields.every(name) & set(TABLES[name].c.keys()) | set(secretfields.TEXTS.get(name, ()))
         if not scoped and not masked:
             continue
         if schema is None:

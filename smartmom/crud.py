@@ -208,7 +208,7 @@ def build_query(entity, params: dict, user=None):
     e, t = _ent(entity)
     q = sa.select(t)
     conds = []
-    secret = HASH_FIELDS | secretfields.masked(entity, user) | ({'value'} if entity == 'setting' else set())          # 看不到的字段也不能拿来筛选、排序（否则能一位一位试出来）
+    secret = secretfields.unsearchable(entity, user)          # 看不到的字段也不能拿来筛选、排序、搜索
     sc = perms.scope_cond(user, entity, t)
     if sc is not None:
         conds.append(sc)
@@ -317,13 +317,21 @@ def get_(entity: str, rid: int, user=Depends(principal)):
     return {'item': out([r])[0], 'children': kids}
 
 
+def _drop_masked(entity, body, cur=None) -> dict:
+    """读出来是 ****** 的字段原样带回来 = 不改（secretfields.keep）。"""
+    try:
+        return secretfields.drop_masked(entity, body, cur)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
+
+
 @router.post('/api/e/{entity}')
 def create(entity: str, body: dict = Body(...), user=Depends(principal), request: Request = None, response: Response = None):
     e, _ = _ent(entity)
     if e.internal:
         raise HTTPException(400, _tr('{label}由系统自动记录，不能手工新增', label=e.label))
     _need(user, entity, 'create')
-    body = {k: v for k, v in body.items() if not secretfields.keep(entity, k, v)}
+    body = _drop_masked(entity, body)
     _scoped(user, entity, body, write=True)
     g = guard(entity, 'create', body, user)
     if g is not None:
@@ -439,8 +447,7 @@ def update_(entity: str, rid: int, body: dict = Body(...), user=Depends(principa
     e, _ = _ent(entity)
     _need(user, entity, 'update')
     ro = {f.name for f in e.fields if f.ro}
-    data = {k: v for k, v in body.items() if k not in ro and k not in ('id', 'created_at', 'updated_at') and not k.endswith('__label')
-            and not secretfields.keep(entity, k, v)}
+    data = {k: v for k, v in body.items() if k not in ro and k not in ('id', 'created_at', 'updated_at') and not k.endswith('__label')}
     for f in e.fields:          # 清空字段要传 null；必填字段不能清空（没传的字段不动）
         if f.req and not f.auto and f.name in data and data[f.name] in (None, ''):
             raise HTTPException(400, _tr('请填写{label}', label=f.label))
@@ -449,6 +456,7 @@ def update_(entity: str, rid: int, body: dict = Body(...), user=Depends(principa
         if not cur:
             raise HTTPException(404, _tr('记录不存在'))
         _scoped(user, entity, cur, write=True)
+        data = _drop_masked(entity, data, cur)
         _scoped(user, entity, {**cur, **data}, write=True)
         g = guard(entity, 'update', data, user, cur)
         if g is not None:
@@ -528,7 +536,8 @@ def run_action(c, entity, row, act, body, user, fn=None):
     after = db.get(c, entity, row['id'])
     d = audit.diff_of(row, after) if after else {}
     if audit.auto_enabled() or user is not None:
-        keep = ('id', 'code') if (res or {}).get('secret') or (body or {}).get('password') else ('msg', 'id', 'code')          # 提示里带着新密码 / 密钥的不记
+        told = (body or {}).get('password') or any((res or {}).get(k) for k in ('secret', 'token', 'password'))
+        keep = ('id', 'code') if told else ('msg', 'id', 'code')          # 提示里可能带着新密码、分享链接的不记
         audit.audit(c, act, entity, row['id'], diff=d, detail={'action': BY_NAME[entity].actions.get(act, act), 'body': body or None,
                                                               'result': {k: v for k, v in (res or {}).items() if k in keep} or None},
                     user=user)
