@@ -4,7 +4,7 @@
 
 The operations base grows from a production core to the whole plant: full warehouse, purchasing, sales, planning,
 outsourcing, asset, quality-system, product-development and IoT modules, plus the administration and integration tools
-around them. 24 migrations, one new Python package. A 1.4.0 or 1.5.0 database is upgraded at startup.
+around them. 26 migrations, one new Python package. A 1.4.0 or 1.5.0 database is upgraded at startup.
 
 Not part of this edition: the die-casting, automotive and electronics industry packs, AI customization (plan mode and
 the studio) and the mobile app.
@@ -27,6 +27,8 @@ the studio) and the mobile app.
 - Waves and picking, replenishment rules, freezes, status and attribute changes, assembly and disassembly.
 - Lot ledger, expiry, serial numbers in stock; age, turnover, ABC, slow-moving, in-transit and safety-stock reports.
 - Interface to a robot control system (tasks, callbacks, device alarms) with a built-in simulation.
+- Production receipts are proposed from the completed quantity. Pieces that an automated store has already booked in
+  are left out, and a receipt that would book them a second time is refused.
 
 ### Quality
 
@@ -76,6 +78,9 @@ the studio) and the mobile app.
 - Numbering rules, dictionaries, print templates, list views, feature flags, announcements, app switches.
 - Open platform: applications with keys and scopes, event subscriptions, API monitor. Integration: connectors, jobs,
   mappings, message flows, certificates.
+- `Idempotency-Key` header for requests that book quantities (stock and spare part transactions, issues by BOM,
+  receiving, put-away, transfers, posting of warehouse documents, ...): a retry with the same key returns the first
+  result and books nothing. The web interface sends the key by itself; `idem` in `/api/meta` lists the requests.
 - Single sign-on (OIDC), masking rules, role conflicts, sessions and terminals, consent records, retention rules,
   health and job monitor.
 - Presentation mode: a narrated walk through the menus (narration in Chinese only).
@@ -94,6 +99,12 @@ the studio) and the mobile app.
 
 ### Fixes
 
+- When the connection drops and the request is sent again, a stock transaction, an issue by BOM or a spare part issue is
+  booked once (see `Idempotency-Key`). A double click on Save no longer creates the record twice.
+- Closing a nonconformance registered by a production report now corrects the quantities: pieces that passed the
+  re-inspection after rework or were accepted count as good in that operation again, so the next operation can report
+  them; scrapped pieces are added to the scrap of the work order. Every correction is in the audit log.
+  Nonconformances closed before the upgrade are not changed.
 - The time-series roll-up releases its database lock only when it took it. On PostgreSQL the log showed "you don't own a
   lock" when two roll-ups met.
 - Export on the audit log page works again.
