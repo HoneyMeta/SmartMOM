@@ -100,14 +100,13 @@ the studio) and the mobile app.
 ### Fixes
 
 - When the connection drops and the request is sent again, a stock transaction, an issue by BOM or a spare part issue is
-  booked once (see `Idempotency-Key`). A double click on Save no longer creates the record twice.
+  booked once (see `Idempotency-Key`).
 - Closing a nonconformance registered by a production report now corrects the quantities: pieces that passed the
   re-inspection after rework or were accepted count as good in that operation again, so the next operation can report
   them; scrapped pieces are added to the scrap of the work order. Every correction is in the audit log.
   Nonconformances closed before the upgrade are not changed.
-- MQTT and Sparkplug data sources: after a network drop of a few seconds the status said "Connected" but no data arrived
-  until the service was restarted. The collector now connects and subscribes again, and shows an error when the broker
-  refuses the subscription. OPC UA data sources in polling mode reconnect too.
+- The account name is accepted in upper or lower case when signing in. Opening an account from an employee keeps the case
+  of the employee code.
 - The totals on the OEE page leave out counters of machines without an OEE (buffers, PLCs).
 - The time-series roll-up releases its database lock only when it took it. On PostgreSQL the log showed "you don't own a
   lock" when two roll-ups met.
@@ -116,7 +115,7 @@ the studio) and the mobile app.
 ### Upgrade notes
 
 - Back up first. The migrations run at startup and add tables and columns; no table, column or row is removed. Going
-  back to 1.5.1 means restoring the backup.
+  back to 1.5.2 means restoring the backup.
 - New package: `opencc-python-reimplemented` (Traditional Chinese). Run `pip install -r requirements.txt`; the Docker
   image has it.
 - Built-in roles get the permissions for the new modules. Your own roles are not changed: give them access under

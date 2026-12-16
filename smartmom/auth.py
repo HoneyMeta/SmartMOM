@@ -8,10 +8,11 @@ import os
 import secrets
 import time
 
+import sqlalchemy as sa
 from fastapi import HTTPException, Request
 
 from . import context, db, perms
-from .schema import BY_NAME
+from .schema import BY_NAME, TABLES
 
 _secret = None
 
@@ -158,6 +159,16 @@ def has_role(user: dict, role: str | None) -> bool:
 
 def is_admin(user: dict | None) -> bool:
     return bool(user) and 'admin' in (user.get('role_list') or [])
+
+
+def login_user(c, name) -> dict | None:
+    """登录框里填的账号：先按原样找；没有再忽略大小写找，只认唯一的一个（E022 和 e022 同时存在时必须写对大小写）。"""
+    name = str(name or '').strip()
+    u = db.get(c, 'sys_user', username=name) if name else None
+    if u or not name:
+        return u
+    rows = db.rows(c, 'sys_user', sa.func.lower(TABLES['sys_user'].c.username) == name.lower())
+    return rows[0] if len(rows) == 1 else None
 
 
 def user_by_name(username: str) -> dict | None:

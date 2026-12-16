@@ -59,7 +59,7 @@ def login_check(user, body, request):
 
 def login_hook(user, body, request, ok, reason):
     """登录之后：记登录日志；成功时建会话（sid 并进令牌）、更新终端最近在线。"""
-    name = ((body or {}).get('username') or (user or {}).get('username') or '')[:80]
+    name = ((user or {}).get('username') or (body or {}).get('username') or '')[:80]
     ip = _ip(request)
     agent = (request.headers.get('user-agent') or '')[:190]
     out = None

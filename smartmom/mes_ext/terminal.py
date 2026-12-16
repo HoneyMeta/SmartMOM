@@ -191,7 +191,7 @@ def _login(body, err):
                     m, f = fp['matches'] or 0, (fp['fails'] or 0) + 1
                     db.update(c, 'face_profile', fp['id'], {'fails': f, 'success_rate': round(m / (m + f) * 100, 1)}, raw=True)
         else:
-            u = db.get(c, 'sys_user', username=(body.get('username') or '').strip())
+            u = auth.login_user(c, body.get('username'))
             if not u or not u['active'] or not auth.check_pw(body.get('password') or '', u['password_hash']):
                 reason = _tr('账号或密码不对')
             elif not u['employee']:

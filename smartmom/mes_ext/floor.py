@@ -818,7 +818,7 @@ def _wo_flowcard(c, wo, body, user):
     return {'msg': _tr('工序流转卡'), 'url': f"/api/mes/flowcard/{wo['id']}.html"}
 
 
-@router.get('/api/mes/flowcard/{wid}')
+@router.get('/api/mes/flowcard/{wid:int}')
 def flowcard_api(wid: int, user=Depends(perms.require('mes.process_transfer.read'))):
     with db.engine.connect() as c:
         return flowcard(c, wid)

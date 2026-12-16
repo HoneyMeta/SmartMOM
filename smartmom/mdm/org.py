@@ -115,6 +115,15 @@ def _emp_saved(c, rid, user, op):
     quiet(c, 'employee', rid, vals)
 
 
+@saved('sys_user')
+def _user_saved(c, rid, user, op):
+    """账号改名或换了人员：人员档案上的"关联登录用户"跟着改。"""
+    u = db.get(c, 'sys_user', rid)
+    e = db.get(c, 'employee', u['employee']) if u and u.get('employee') else None
+    if e and e.get('login_user') != u['username']:
+        quiet(c, 'employee', e['id'], {'login_user': u['username']})
+
+
 counter('team', 'members_n', 'employee', 'team')
 
 
@@ -132,13 +141,13 @@ def _team_saved(c, rid, user, op):
 
 @action('employee', 'open_user')
 def _open_user(c, e, body, user):
-    """开通登录账号：账号 = 工号（小写），角色 = 岗位的默认应用角色（没有就是操作工），演示环境初始密码 honey123；
+    """开通登录账号：账号 = 工号（大小写照工号），角色 = 岗位的默认应用角色（没有就是操作工），演示环境初始密码 honey123；
     正式安装没有传密码时随机生成一个，只在返回里显示这一次。"""
     import secrets
     from .. import auth, i18n
     need(not db.get(c, 'sys_user', employee=e['id']), _tr('这个人员已经有登录账号了'))
-    uname = (body.get('username') or e['code'] or '').strip().lower()
-    need(uname and not db.get(c, 'sys_user', username=uname), _tr('账号 {u} 已被占用', u=uname))
+    uname = (body.get('username') or e['code'] or '').strip()
+    need(uname and not count(c, 'sys_user', sa.func.lower(TABLES['sys_user'].c.username) == uname.lower()), _tr('账号 {u} 已被占用', u=uname))
     role = (db.get(c, 'job_post', e['job_post']) or {}).get('role') if e.get('job_post') else None
     given = body.get('password') or ('honey123' if i18n.demo_mode() else '')
     need(not given or i18n.demo_mode() or len(given) >= 8, _tr('新密码至少 8 位'))

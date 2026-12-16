@@ -126,7 +126,7 @@ def build_app():
         ip = context.client_ip(request.scope)
         login_guard.precheck(name, ip)          # 账号或 IP 失败太多次 → 429，先不核对密码（smartmom/login_guard.py）
         with db.engine.connect() as c:
-            u = db.get(c, 'sys_user', username=name)
+            u = auth.login_user(c, name)
         if not u or not u['active'] or not auth.check_pw(body.get('password') or '', u['password_hash']):
             locked = login_guard.failed(name, ip)
             with db.engine.begin() as c:
@@ -144,7 +144,7 @@ def build_app():
                     hk(u, body, request, False, str(ex.detail))
                 raise
         with db.engine.begin() as c:
-            audit.audit(c, 'login', 'sys_user', u['id'], target=f'login:{name}', user=name)
+            audit.audit(c, 'login', 'sys_user', u['id'], target=f"login:{u['username']}", user=u['username'])
         extra = {}
         for h in auth.LOGIN_HOOKS:
             extra.update(h(u, body, request, True, '') or {})

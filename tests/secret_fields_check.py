@@ -317,7 +317,7 @@ os.environ.pop('MOM_DEMO')
 with context.acting(ADMIN, 'ui'):
     res = crud.do_action('employee', emp, 'open_user', body={}, user=ADMIN)
 os.environ['MOM_DEMO'] = '1'
-u = auth.user_by_name('sec-e1')
+u = auth.user_by_name('SEC-E1')
 h1 = raw('sys_user', u['id'])['password_hash']
 ok('random initial password, returned once', len(res.get('secret') or '') >= 10 and auth.check_pw(res['secret'], h1) and not auth.check_pw('honey123', h1), res)
 with db.engine.connect() as c:
