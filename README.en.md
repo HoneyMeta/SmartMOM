@@ -294,14 +294,15 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v1.5.1 (2026-12-15)</b></summary>
+<summary><b>Latest release v1.5.2 (2026-12-16)</b></summary>
 
-- **Security release, please upgrade.** In 1.5.0 and earlier, any signed-in user could read passwords and tokens stored
-  in data source addresses and system parameters, and could work out other users' password hashes through list filters.
-- A password reset by an administrator was written to the audit log in plain text. New entries no longer contain it, and
-  the audit page and its export hide it in old ones.
-- After upgrading, change passwords that an administrator has reset, and the data source and staging database passwords
-  if they may have been seen.
+- **Please upgrade if you collect data over MQTT.** In 1.5.1 and earlier, after a gateway restart or a network drop of a few
+  seconds, a data source still said "Connected" but received nothing until SmartMOM was restarted. It now reconnects and
+  subscribes again by itself.
+- A subscription the broker refuses is shown as an error, and OPC UA data sources in polling mode reconnect too.
+- A double click on Save no longer creates the record twice.
+- 1.5.1 was a security release: when you upgrade from an earlier version, change passwords that an administrator has reset,
+  and the data source and staging database passwords if they may have been seen.
 - No migration and no new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>

@@ -92,7 +92,7 @@
           </el-form-item>
         </div></template>
       </el-form>
-      <template #footer><el-button @click="formOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" @click="save">{{ $t('common.save') }}</el-button></template>
+      <template #footer><el-button @click="formOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :loading="saving" @click="save">{{ $t('common.save') }}</el-button></template>
     </el-dialog>
 
     <!-- Action parameters -->
@@ -256,7 +256,13 @@ function addChild(child: string) {
   form[ch[1]] = ch[2] ? detail.value.item[ch[2]] : detail.value.item.id;
   form[ch[1] + '__label'] = labelOf(detail.value.item);
 }
+const saving = ref(false);          // a second click while the first request runs would save the record twice
 async function save() {
+  if (saving.value) return;
+  saving.value = true;
+  try { await saveForm(); } finally { saving.value = false; }
+}
+async function saveForm() {
   const e = formEntity.value;
   const miss = missingRequired(formGroups.value, form);          // Required by role in the form config
   if (miss.length) { ElMessage.warning($t('common.required') + miss.join($t('common.k42'))); return; }

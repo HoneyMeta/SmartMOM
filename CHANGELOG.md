@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.2 (2026-12-16)
+
+Fixes data collection that stopped silently. Please upgrade if you collect data over MQTT. No migration, no new packages.
+
+- MQTT and Sparkplug data sources: after a network drop or a gateway restart of a few seconds, the status still said
+  "Connected" but no data arrived until SmartMOM was restarted. All versions up to 1.5.1 are affected. The collector now
+  connects and subscribes again by itself.
+- A subscription the broker refuses (no permission for the topic) is shown as an error instead of "Connected".
+- OPC UA data sources in polling mode reconnect after the server was away. Subscription mode was not affected.
+- The log no longer contains the password of an MQTT broker address.
+- Save is locked while its request runs. A double click on Save created a new record twice.
+- Test: `mqtt_reconnect_check` (in CI).
+
 ## 1.5.1 (2026-12-15)
 
 Security release. 1.5.0 and earlier let a signed-in user read stored credentials they should not see. Please upgrade.
