@@ -20,7 +20,7 @@
         <div v-for="k in kpis" :key="k.label" class="kp" :class="k.cls">
           <small>{{ k.label }}</small>
           <b class="hm-num"><HmNumber :value="k.value" :format="k.format" :digits="k.digits" /><em v-if="k.unit">{{ k.unit }}</em></b>
-          <span class="kh">{{ k.hint }}</span>
+          <span class="kh" :class="{ half: k.spark && k.spark.length > 1 }">{{ k.hint }}</span>
           <svg v-if="k.spark && k.spark.length > 1" class="sp" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path :d="sparkPath(k.spark)" /></svg>
         </div>
       </section>
@@ -107,7 +107,7 @@
                 <h3><i />{{ $t('screen.openNonconformances') }}<small>{{ $t('common.n03', [(sd?.ncr || []).length]) }}</small></h3>
                 <div class="tbl t-ncr"><div class="th"><span>NCR</span><span>{{ $t('common.defect') }}</span><span>{{ $t('common.workstation') }}</span><span>{{ $t('common.discover') }}</span></div>
                   <HmAutoScroll class="tb" :speed="20" :paused="paused">
-                    <div v-for="n in sd?.ncr || []" :key="n.id" class="tr"><span class="hm-mono">{{ n.code }}</span><span class="el">{{ n.defect__label || $t('ncr.uncategorized') }}</span><span>{{ n.station || '—' }}</span><span class="hm-num">{{ (n.found_at || '').slice(11, 16) }}</span></div>
+                    <div v-for="n in sd?.ncr || []" :key="n.id" class="tr"><span class="hm-mono">{{ n.code }}</span><span class="el">{{ n.defect__label || $t('ncr.uncategorized') }}</span><span class="el" :title="n.station || ''">{{ n.station || '—' }}</span><span class="hm-num">{{ (n.found_at || '').slice(11, 16) }}</span></div>
                     <div v-if="!(sd?.ncr || []).length" class="none ok">{{ $t('ncr.noOpenNonconformances') }}</div>
                   </HmAutoScroll>
                 </div>
@@ -350,8 +350,8 @@ const pieOpt = computed(() => {
 .kp b { display: flex; align-items: baseline; gap: 4px; font-size: 44px; font-weight: 600; line-height: 1.15; color: var(--hm-text); }
 .kp b em { font-style: normal; font-size: 16px; color: var(--hm-text-3); font-weight: 400; }
 .kp.ok b { color: var(--hm-run-ink); } .kp.warn b { color: var(--hm-idle-ink); } .kp.bad b { color: var(--hm-fault-ink); }
-.kh { font-size: 14px; color: var(--hm-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 62%; }
-.sp { position: absolute; right: 12px; bottom: 10px; width: 92px; height: 26px; } .sp path { fill: none; stroke: var(--hm-cyan); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.kh { font-size: 14px; color: var(--hm-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; } .kh.half { max-width: calc(100% - 82px); }
+.sp { position: absolute; right: 12px; bottom: 10px; width: 78px; height: 26px; } .sp path { fill: none; stroke: var(--hm-cyan); stroke-width: 2; vector-effect: non-scaling-stroke; }
 
 .scene { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
 .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }

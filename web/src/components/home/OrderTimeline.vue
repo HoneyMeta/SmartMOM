@@ -86,7 +86,8 @@ function go(o: any, e: MouseEvent) { if (!e.ctrlKey && !e.metaKey) router.push('
 </script>
 
 <style scoped>
-.otl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.otl { --op-wait: #c3cfdc; --op-wait-done: #8497ae; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+html.dark .otl { --op-wait: #3d5377; --op-wait-done: #8ba3c9; }
 .hd, .row { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; }
 .lh { font-size: 11px; color: var(--hm-text-3); align-self: end; }
 .axis { position: relative; height: 18px; border-bottom: 1px solid var(--hm-border); }
@@ -111,20 +112,23 @@ function go(o: any, e: MouseEvent) { if (!e.ctrlKey && !e.metaKey) router.push('
 .op i { display: block; height: 100%; background: rgba(15, 27, 45, .35); }
 .op.s-running { background: rgba(11, 165, 196, .35); } .op.s-running i { background: var(--hm-cyan); }
 .op.s-done { background: rgba(21, 163, 74, .45); } .op.s-done i { background: var(--hm-run); }
-.op.s-waiting { background: var(--hm-surface-3); } .op.s-waiting i { background: #9fb0c4; }
+.op.s-waiting { background: var(--op-wait); } .op.s-waiting i { background: var(--op-wait-done); }
 .op.clipL { border-top-left-radius: 0; border-bottom-left-radius: 0; } .op.clipR { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .op.off { opacity: .35; }
 .due { position: absolute; top: -2px; bottom: -2px; width: 0; border-left: 1.5px dashed var(--hm-text-3); }
-.due em { position: absolute; top: -1px; left: 3px; font-style: normal; font-size: 9.5px; color: var(--hm-text-3); background: var(--hm-surface); padding: 0 2px; line-height: 12px; }
+.due em { position: absolute; top: -1px; left: 3px; font-style: normal; font-size: 9.5px; color: var(--hm-text-3); background: var(--hm-surface); padding: 0 2px; line-height: 12px; white-space: nowrap; }
 .due.bad { border-color: var(--hm-fault); } .due.bad em { color: var(--hm-fault-ink); font-weight: 700; }
 .nowv { position: absolute; top: -7px; bottom: -7px; width: 2px; margin-left: -1px; background: var(--hm-cyan); box-shadow: 0 0 6px rgba(11, 165, 196, .6); z-index: 1; }
 .lgd { display: flex; align-items: center; gap: 12px; font-size: 11px; color: var(--hm-text-3); padding-top: 4px; flex-wrap: wrap; }
 .lgd span { display: inline-flex; align-items: center; gap: 4px; }
-.lgd i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; } .lgd .s-done { background: var(--hm-run); } .lgd .s-running { background: var(--hm-cyan); } .lgd .s-waiting { background: #c3cfdc; }
+.lgd i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; } .lgd .s-done { background: var(--hm-run); } .lgd .s-running { background: var(--hm-cyan); } .lgd .s-waiting { background: var(--op-wait); }
 .lgd .dq { background: linear-gradient(90deg, rgba(15, 27, 45, .45) 50%, var(--hm-surface-3) 50%); }
 .muted { color: var(--hm-text-3); }
 .big .hd, .big .row { grid-template-columns: 300px minmax(0, 1fr); }
 .big .l1 b { font-size: 18px; } .big .l2, .big .l3 { font-size: 14px; } .big .l3 b { font-size: 16px; } .big .pill { font-size: 13px; line-height: 22px; }
+/* Shop-floor display: four rows have to fit the panel (about 74 px each), so the line heights are fixed */
+.big .rows { flex: 1; min-height: 0; overflow: hidden; } .big .row { padding: 4px 0; }
+.big .l1 { line-height: 24px; } .big .l2 { line-height: 18px; } .big .l3 { line-height: 20px; }
 .big .track { min-height: 54px; } .big .op { height: 4px; } .big .tk, .big .nowl { font-size: 13px; } .big .axis { height: 22px; } .big .lgd { display: none; }
 @media (max-width: 760px) { .hd, .row { grid-template-columns: 150px minmax(0, 1fr); } }
 </style>

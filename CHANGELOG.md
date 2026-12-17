@@ -111,6 +111,9 @@ the studio) and the mobile app.
 - The time-series roll-up releases its database lock only when it took it. On PostgreSQL the log showed "you don't own a
   lock" when two roll-ups met.
 - Lookups of "the" warehouse of a type take the oldest one instead of any; on PostgreSQL the choice could change.
+- Shop-floor display (`/screen`): the fourth row of the work order plan no longer runs into the Andon strip, operations
+  that have not started are visible again, the hints on the metric cards use the free width, and a long station name in
+  the open nonconformance list is cut short instead of running into the next row.
 
 ### Upgrade notes
 
