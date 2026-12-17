@@ -1,6 +1,6 @@
 // Pinned to zh-CN. "By system" menu scheme + industry template change list, Playwright walkthrough with screenshots.
 // Usage (B machine, a demo instance running): MES_URL=http://127.0.0.1:8941 node tests/nav_ui.js      SHOTS_DIR = screenshot folder
-// Sets the menu scheme to "system" for the run and back to what it was at the end. Applies the Assembly template with demo data.
+// Starts from "by domain", switches to "by system" on the scheme page, and sets back what it was at the end. Applies the Assembly template with demo data.
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require(path.join(process.env.APPDATA, 'npm', 'node_modules', 'playwright'));
@@ -17,7 +17,8 @@ async function api(method, p, body, token) {
 
 (async () => {
   const tok = (await api('POST', '/api/login', { username: 'admin', password: 'honey123' })).j.token;
-  const before = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'domain';
+  const before = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'system';
+  await api('PUT', '/api/sysadmin/nav_scheme', { scheme: 'domain' }, tok);      // "by system" is the default: start from the other one
   const browser = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 960 }, locale: 'zh-CN' });

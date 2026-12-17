@@ -1,4 +1,4 @@
-"""Menu schemes "by domain" (default) / "by system": python tests/nav_scheme_check.py
+"""Menu schemes "by system" (default) / "by domain": python tests/nav_scheme_check.py
 No server or model needed (a temporary SQLite database for the B part).
 
 A  scheme data (web/src/layout/nav.ts NAV vs navSystems.ts SYSTEMS)
@@ -7,7 +7,7 @@ A  scheme data (web/src/layout/nav.ts NAV vs navSystems.ts SYSTEMS)
    group of NAV; A5 kit systems name existing packs / modules and every module-gated page (MODULE_OF) sits in a kit with that module;
    A8 a page NAV lists under different names gets an explicit label or has a NAV group in its own system (no name taken from another system)
 B  backend
-   B1 nav_scheme setting: default domain, MOM_NAV_SCHEME=system sets it at start, PUT validates; B3 industry template preview / apply give the change list (menus via modules, new options, data rows with list
+   B1 nav_scheme setting: default system (server and web agree), MOM_NAV_SCHEME=domain sets it at start, PUT validates; B3 industry template preview / apply give the change list (menus via modules, new options, data rows with list
    links, reports, KPIs, demo plant in one sentence); applying stores it in the history (batch) and re-applying is recorded too;
    B4 nav_content(): links to the data an applied template created (the kit's "Template data" menu group)
 """
@@ -108,13 +108,16 @@ with db.engine.begin() as c:
 ADMIN = {'username': 'admin', 'name': 'admin', 'role_list': ['admin'], 'roles': 'admin'}
 
 with db.engine.connect() as c:
-    ok('B1 menu scheme defaults to domain', SA._nav_scheme(c) == {'scheme': 'domain', 'env': ''}, SA._nav_scheme(c))
-os.environ['MOM_NAV_SCHEME'] = 'system'
+    ok('B1 menu scheme defaults to system (no MOM_NAV_SCHEME, nothing stored)', SA._nav_scheme(c) == {'scheme': 'system', 'env': ''}, SA._nav_scheme(c))
+ok('B1 web default is the same (nav.ts NAV_DEFAULT, used for the cached and the unknown value)',
+   SA.NAV_DEFAULT == 'system' and re.search(r"export const NAV_DEFAULT: NavScheme = 'system';", nav_src) is not None
+   and 'scheme: asScheme(lsGet(SCHEME_KEY))' in nav_src and 'navState.scheme = asScheme(s)' in nav_src, SA.NAV_DEFAULT)
+os.environ['MOM_NAV_SCHEME'] = 'domain'
 SA.nav_scheme_from_env()
-ok('B1 MOM_NAV_SCHEME=system sets it at start', SA.nav_scheme(ADMIN) == {'scheme': 'system', 'env': 'system'}, SA.nav_scheme(ADMIN))
+ok('B1 MOM_NAV_SCHEME=domain sets it at start', SA.nav_scheme(ADMIN) == {'scheme': 'domain', 'env': 'domain'}, SA.nav_scheme(ADMIN))
 os.environ.pop('MOM_NAV_SCHEME')
-r = SA.set_nav_scheme({'scheme': 'domain'}, ADMIN)
-ok('B1 PUT switches back', r['scheme'] == 'domain', r)
+r = SA.set_nav_scheme({'scheme': 'system'}, ADMIN)
+ok('B1 PUT switches back', r['scheme'] == 'system', r)
 try:
     SA.set_nav_scheme({'scheme': 'tree'}, ADMIN)
     ok('B1 unknown scheme refused', False)

@@ -31,6 +31,9 @@ const PAGES = [
   const tok = (await api('POST', '/api/login', { username: 'admin', password: 'honey123' })).token;
   const opTok = (await api('POST', '/api/login', { username: 'operator', password: 'honey123' })).token;
   const SW0 = await api('GET', '/api/ai/switches', null, tok);
+  // 第 8 段检查"按业务域"菜单的分组：测试期间切到该方案（默认是"按系统"），结束时恢复
+  const scheme0 = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).scheme || 'system';
+  await api('PUT', '/api/sysadmin/nav_scheme', { scheme: 'domain' }, tok);
   await api('PUT', '/api/erp/mode', { mode: 'builtin' }, tok);
   // 成品库存：保证界面上的发货能过账（e2e 跑过时立库里也有成品）
   const fg = (await api('GET', '/api/e/material?q=SGH-450&size=5', null, tok)).items.find((m) => m.code === 'SGH-450');
@@ -39,7 +42,7 @@ const PAGES = [
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const mkCtx = async (t, w = 1680, h = 1050) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'zh-CN', acceptDownloads: true });
-    await ctx.addInitScript((x) => { if (window.top !== window || !window.localStorage) return; localStorage.setItem('mes_token', x); localStorage.setItem('hm_lang', 'zh-CN'); localStorage.setItem('mes_assist_open', '0');
+    await ctx.addInitScript((x) => { if (window.top !== window || !window.localStorage) return; localStorage.setItem('mes_token', x); localStorage.setItem('hm_lang', 'zh-CN'); localStorage.setItem('mes_assist_open', '0'); localStorage.setItem('hm_nav_scheme', 'domain');
       localStorage.setItem('hm_welcomed:admin', '1'); localStorage.setItem('hm_welcomed:operator', '1'); sessionStorage.removeItem('hm_tour'); }, t);
     return ctx;
   };
@@ -183,6 +186,7 @@ const PAGES = [
   await ctx2.close();
 
   await browser.close();
+  await api('PUT', '/api/sysadmin/nav_scheme', { scheme: scheme0 }, tok);
   const n = results.length, pass = results.filter((r) => r[1]).length;
   console.log(`\n${pass}/${n} 通过`);
   process.exit(pass === n ? 0 : 1);

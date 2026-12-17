@@ -1,8 +1,8 @@
 // Left menu: groups → pages. Every existing route can be found here (the Ctrl+K command palette uses it too).
 // feature: required AI feature (when off, the menu item is greyed and the page shows "Disabled"). kw: search keywords (pinyin initials, English, synonyms).
 // perm: required permission (default inferred from path: /e/<entity> → entity read, otherwise page.<path>, see perm.ts). Menu items without permission are hidden.
-// Two schemes: "domain" (default, NAV below: ISA-95 groups → optional section → items) and "system"
-// (navSystems.ts: systems → groups → items, switched under System › Interface Settings or by MOM_NAV_SCHEME=system).
+// Two schemes: "system" (default; navSystems.ts: systems → groups → items) and "domain" (NAV below: ISA-95 groups → optional
+// section → items). Switched under Interface Settings › Menu Scheme or by MOM_NAV_SCHEME=system|domain.
 import { reactive } from 'vue';
 import { $t } from '../i18n';
 import { can, navPerm } from '../perm';
@@ -836,14 +836,17 @@ export const MENU = NAV.map((g) => ({ group: g.label, icon: g.icon, items: g.ite
 
 // ───────────────────────── "By system" scheme ─────────────────────────
 export type NavScheme = 'domain' | 'system';
+/** The menu shown while the server has no stored choice (MOM_NAV_SCHEME unset, never switched); server: sysadmin/api.py NAV_DEFAULT. */
+export const NAV_DEFAULT: NavScheme = 'system';
 const SCHEME_KEY = 'hm_nav_scheme';
+const asScheme = (s: string | null | undefined): NavScheme => (s === 'domain' || s === 'system' ? s : NAV_DEFAULT);
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 /** scheme: the menu the shell shows (cached so the first paint already matches); cur: the current system (remembered per user);
  * switcher: the top bar's "All systems" popover is open. */
-export const navState = reactive<{ scheme: NavScheme; cur: string; switcher: boolean }>({ scheme: lsGet(SCHEME_KEY) === 'system' ? 'system' : 'domain', cur: '', switcher: false });
+export const navState = reactive<{ scheme: NavScheme; cur: string; switcher: boolean }>({ scheme: asScheme(lsGet(SCHEME_KEY)), cur: '', switcher: false });
 export const bySystem = () => navState.scheme === 'system';
-export function setNavScheme(s: string | undefined) { navState.scheme = s === 'system' ? 'system' : 'domain'; lsSet(SCHEME_KEY, navState.scheme); }
+export function setNavScheme(s: string | undefined) { navState.scheme = asScheme(s); lsSet(SCHEME_KEY, navState.scheme); }
 /** The scheme chosen by the administrator (settings table; MOM_NAV_SCHEME=system sets it when the server starts). */
 export async function loadNavScheme() {
   try { const r = await get('/api/sysadmin/nav_scheme', true); if (r?.scheme) setNavScheme(r.scheme); } catch { /* keep the cached scheme */ }

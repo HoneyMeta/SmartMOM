@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.1 (2026-12-XX)
+## 2.0.1 (2026-12-17)
 
 The operations base grows from a production core to the whole plant: full warehouse, purchasing, sales, planning,
 outsourcing, asset, quality-system, product-development and IoT modules, plus the administration and integration tools
@@ -70,9 +70,10 @@ the studio) and the mobile app.
 
 ### Platform
 
-- **Second menu scheme.** "By system" groups the pages into systems (warehouse, quality, execution, assets, ...) with a
-  switcher in the top bar. The default stays "by domain". Set it under System → Interface Settings →
-  Menu Scheme or with `MOM_NAV_SCHEME`.
+- **"By system" menu, now the default.** The pages are grouped into systems (warehouse, quality, execution, assets, ...)
+  with a switcher in the top bar. It is shown while `MOM_NAV_SCHEME` is unset and no administrator has chosen a scheme, so
+  databases upgraded from 1.x open with it too. The "by domain" menu of 1.x is still there: switch under Platform &
+  Administration → Interface → Menu Scheme or set `MOM_NAV_SCHEME=domain`.
 - Document flow: create documents from others (pull and push), quantity control, write-back, automatic closing.
 - Rules, formulas, validation rules, lifecycles, service-level rules, alert rules, delegation, electronic signatures.
 - Numbering rules, dictionaries, print templates, list views, feature flags, announcements, app switches.

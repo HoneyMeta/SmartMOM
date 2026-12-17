@@ -69,6 +69,9 @@ const layoutIssues = (page) => page.evaluate(() => {
 
 (async () => {
   const tok = (await api('POST', '/api/login', { username: 'admin', password: 'honey123' })).token;
+  // The checks read the "by domain" menu and home cockpit: pin that scheme for the run (default is "by system"), restore at the end.
+  const scheme0 = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).scheme || 'system';
+  await api('PUT', '/api/sysadmin/nav_scheme', { scheme: 'domain' }, tok);
   const browser = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
 
@@ -99,7 +102,7 @@ const layoutIssues = (page) => page.evaluate(() => {
     await ctx.addInitScript(([t, l]) => {
       if (!sessionStorage.getItem('init')) {
         sessionStorage.setItem('init', '1'); localStorage.setItem('mes_token', t); localStorage.setItem('mes_assist_open', '0');
-        localStorage.removeItem('hm_nav_collapsed'); localStorage.setItem('hm_lang', l);
+        localStorage.removeItem('hm_nav_collapsed'); localStorage.setItem('hm_lang', l); localStorage.setItem('hm_nav_scheme', 'domain');
       }
     }, [tok, lang]);
     const page = await ctx.newPage();
@@ -166,6 +169,7 @@ const layoutIssues = (page) => page.evaluate(() => {
 
   ok('no page errors', !errors.length, errors.slice(0, 5).join(' | '));
   await browser.close();
+  await api('PUT', '/api/sysadmin/nav_scheme', { scheme: scheme0 }, tok);
   const pass = results.filter((r) => r[1]).length;
   console.log(`${pass}/${results.length} passed`);
   process.exit(pass === results.length ? 0 : 1);

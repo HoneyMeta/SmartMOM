@@ -1,12 +1,12 @@
 <template>
-  <!-- Menu scheme: by domain (default) or by system; stored in the settings table (nav_scheme), MOM_NAV_SCHEME=system sets it at server start -->
+  <!-- Menu scheme: by system (default) or by domain; stored in the settings table (nav_scheme), MOM_NAV_SCHEME=system|domain sets it at server start -->
   <div class="page" data-test="nav-scheme">
     <HmPageHead :title="$t('navSys.schemePage')" :sub="$t('navSys.schemeSub')" />
     <el-alert v-if="d.env" type="info" :closable="false" show-icon :title="$t('navSys.schemeEnv0', [d.env])" class="mb" data-test="scheme-env" />
     <div class="opts">
       <div v-for="o in OPTS" :key="o.key" class="opt" :class="{ on: pick === o.key }" role="radio" tabindex="0" :aria-checked="pick === o.key" :data-test="'scheme-' + o.key"
         @click="pick = o.key" @keydown.enter.space.prevent="pick = o.key">
-        <div class="oh"><span class="dot" :class="{ on: pick === o.key }" /><b>{{ o.label }}</b><HmTag v-if="o.key === 'domain'" tone="neutral">{{ $t('navSys.default') }}</HmTag>
+        <div class="oh"><span class="dot" :class="{ on: pick === o.key }" /><b>{{ o.label }}</b><HmTag v-if="o.key === NAV_DEFAULT" tone="neutral">{{ $t('navSys.default') }}</HmTag>
           <HmTag v-if="d.scheme === o.key" tone="ok">{{ $t('navSys.inUse') }}</HmTag></div>
         <p class="small muted">{{ o.desc }}</p>
         <ol class="small lst"><li v-for="x in o.list" :key="x.label">{{ x.label }}<span v-if="x.note" class="muted"> {{ x.note }}</span></li></ol>
@@ -24,10 +24,10 @@ import { $t } from '../i18n';
 import { ElMessage } from 'element-plus';
 import { onMounted, ref } from 'vue';
 import { get, put } from '../api';
-import { NAV, setNavScheme } from '../layout/nav';
+import { NAV, NAV_DEFAULT, setNavScheme } from '../layout/nav';
 import { SYSTEMS } from '../layout/navSystems';
 
-const d = ref<any>({ scheme: 'domain', env: '' }), pick = ref('domain'), busy = ref(false);
+const d = ref<any>({ scheme: NAV_DEFAULT, env: '' }), pick = ref<string>(NAV_DEFAULT), busy = ref(false);
 const OPTS = [
   { key: 'domain', label: $t('navSys.schemeDomain'), desc: $t('navSys.schemeDomainDesc'), list: NAV.map((g) => ({ label: g.label, note: '' })) },
   { key: 'system', label: $t('navSys.schemeSystem'), desc: $t('navSys.schemeSystemDesc'), list: SYSTEMS.map((s) => ({ label: s.label, note: s.kit ? $t('navSys.kitNote') : '' })) },

@@ -145,8 +145,9 @@ def set_settings(body: dict = Body(...), user=Depends(require(P_ADMIN))):
     return {'ok': True}
 
 
-# ───────── Menu scheme: "domain" (default) or "system"; settings table key nav_scheme ─────────
+# ───────── Menu scheme: "system" (default) or "domain"; settings table key nav_scheme ─────────
 NAV_SCHEMES = ('domain', 'system')
+NAV_DEFAULT = 'system'          # shown while MOM_NAV_SCHEME is unset and nothing is stored (web: nav.ts NAV_DEFAULT)
 
 
 def nav_scheme_from_env():
@@ -162,8 +163,8 @@ def nav_scheme_from_env():
 
 def _nav_scheme(c):
     from ..env import get as env_get
-    v = db.setting(c, 'nav_scheme') or 'domain'
-    return {'scheme': v if v in NAV_SCHEMES else 'domain', 'env': (env_get('MOM_NAV_SCHEME') or '').strip().lower()}
+    v = db.setting(c, 'nav_scheme') or NAV_DEFAULT
+    return {'scheme': v if v in NAV_SCHEMES else NAV_DEFAULT, 'env': (env_get('MOM_NAV_SCHEME') or '').strip().lower()}
 
 
 @router.get('/api/sysadmin/nav_scheme')

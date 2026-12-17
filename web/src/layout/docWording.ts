@@ -1,5 +1,5 @@
 // "By system" scheme wording for documents: the document lifecycle is called drafting → submit → approve → close order / return to draft. Only labels change — action and state codes stay as they are
-// (the backend, tests and other packages use the codes). The default "by domain" scheme keeps the backend labels.
+// (the backend, tests and other packages use the codes). The "by domain" scheme keeps the backend labels.
 import { $t } from '../i18n';
 import { bySystem } from './nav';
 

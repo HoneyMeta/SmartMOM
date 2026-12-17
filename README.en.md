@@ -35,9 +35,9 @@
 machining, injection molding, assembly and other shop-floor scenarios. We work on bringing AI into every corner of
 daily production, and give plants one production management platform for going digital.
 
-SmartMOM runs on the plant's own servers, so the data stays with you. Whether you want to start with a free
-open-source shop-floor system or are evaluating the commercial edition's industry solutions, a few minutes of reading
-below will show you what it can do for you.
+SmartMOM is already running in production at several factories. It runs on the plant's own servers, so the data
+stays with you. Whether you want to start with a free open-source shop-floor system or are evaluating the commercial
+edition's industry solutions, a few minutes of reading below will show you what it can do for you.
 
 <p align="center">
   <img src="docs/images/architecture-en.webp" alt="SmartMOM architecture" width="100%" />
@@ -69,9 +69,9 @@ in a sandbox and then released, so even the most specific shop-floor scenarios a
 
 Systems of this kind typically have thousands of pages and thousands of business scenarios. They are complex to
 operate, and training and implementation often cost as much as the software itself. SmartMOM cuts this cost in two
-ways. First, functions are clearly organized: the menu follows the operations areas (production, quality,
-maintenance, inventory and so on), and each role only sees the functions it has permission for, so people get going
-quickly. Second, everyday operations can be handed to AI: ask for the data you need and AI retrieves it within your
+ways. First, functions are clearly organized: the menu is grouped into business systems (warehouse, quality,
+manufacturing execution, assets and so on), and each role only sees the functions it has permission for, so people get
+going quickly. Second, everyday operations can be handed to AI: ask for the data you need and AI retrieves it within your
 permissions and explains it; repair orders, nonconformance reports, andon calls and schedule changes are drafted by
 AI and carried out after the responsible person confirms; and a metric you want watched becomes an automatic alert
 with one sentence. Implementation and support teams no longer have to walk users through every page, and training
@@ -150,16 +150,28 @@ connecting a single real machine.
 
 ## Screenshots
 
-The screenshots show the demo plant **Northfield Castings**:
+The clips show the demo plant **Northfield Castings** in the open-source edition (English demo data, default "by system" menu):
 
 | | |
 |---|---|
-| ![Home: production cockpit with live plant map](docs/images/home.webp) | ![Scheduling and dispatch](docs/images/scheduling.webp) |
-| **Production cockpit**: KPIs for the four operations areas, live plant map, alerts | **Finite-capacity scheduling**: by priority and due date, with constraint conflicts marked |
-| ![Live equipment monitor](docs/images/equipment-monitor.webp) | ![OEE by machine](docs/images/oee.webp) |
-| **Live equipment monitor**: state and live parameters of every machine | **OEE by machine**: calculated from machine states and part events |
-| ![Quality overview](docs/images/quality.webp) | ![Connectivity: delivery package import](docs/images/connectivity.webp) |
-| **Quality overview**: defect Pareto and nonconformance disposition | **Connectivity center**: import a delivery package, check tags one by one |
+| ![Home: all systems at a glance, switch systems in the top bar](docs/images/home-en.gif) | ![Dispatching and reporting at the workstation terminal](docs/images/production-en.gif) |
+| **Home**: every system on one screen, switch systems in the top bar | **Dispatch and report**: dispatch by skill and shift, report at the workstation terminal |
+| ![Finite-capacity scheduling](docs/images/scheduling-en.gif) | ![Live equipment monitor and OEE](docs/images/equipment-en.gif) |
+| **Finite-capacity scheduling**: by priority and due date, with constraint conflicts marked | **Equipment monitor and OEE**: live state of every machine, OEE calculated automatically |
+| ![Quality overview and SPC](docs/images/quality-en.gif) | ![Warehouse overview and stock](docs/images/warehouse-en.gif) |
+| **Quality overview and SPC**: defect Pareto, nonconformance disposition, control charts | **Warehouse**: receiving, warehouse tasks, stock ledger and shipping on one page |
+
+<p align="center">
+  <img src="docs/images/screen-en.gif" alt="Shop-floor display: production, equipment, quality and maintenance pages in rotation" width="100%" />
+  <br /><b>Shop-floor display</b>: production, equipment status, quality and maintenance in rotation, live andon strip
+</p>
+
+**Mobile app (commercial edition only)**: scan-to-report, my tasks, repair requests and the AI assistant (Chinese UI shown; the
+app can switch to English). The app is not open source and is not part of this repository.
+
+<p align="center">
+  <img src="docs/images/app-screens.webp" alt="Mobile app (commercial edition only): scan-to-report, my tasks, repair request, AI assistant" width="88%" />
+</p>
 
 ---
 
@@ -237,8 +249,9 @@ For front-end work run `npm run dev` in `web/` (Vite on port `5190`, `/api` is p
 
 ## Full feature list
 
-Grouped by the ISA-95 (IEC 62264) activity areas; the left-hand menu of the web UI uses the same structure by default.
-It can be switched to a "by system" menu, which is the one in the screenshots above.
+Grouped by the ISA-95 (IEC 62264) activity areas. The left-hand menu of the web UI is grouped "by system" by default (as in
+the clips above); under **Platform & Administration → Interface → Menu Scheme** it can be switched to the "by domain" menu,
+which has the same structure as this list.
 
 <details>
 <summary><b>Show the feature matrix for all seven areas</b></summary>
@@ -295,14 +308,15 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.1 (2026-12-XX)</b></summary>
+<summary><b>Latest release v2.0.1 (2026-12-17)</b></summary>
 
 - Newly open modules: warehouse, purchasing and suppliers, sales and customers, planning, outsourcing, quality system,
   assets and equipment health, product development, IoT platform, master data governance.
 - The platform gains document flow, business rules, numbering rules, print templates, the open and integration
   platforms, single sign-on and a presentation mode.
-- A "by system" menu: switch under **System → Interface Settings → Menu Scheme** or with `MOM_NAV_SCHEME=system`; "by domain" stays the
-  default. The interface is now also available in Vietnamese and Traditional Chinese.
+- A "by system" menu, now the default (also after an upgrade from 1.x). The "by domain" menu is still there: switch under
+  **Platform & Administration → Interface → Menu Scheme** or set `MOM_NAV_SCHEME=domain`. The interface is now also available
+  in Vietnamese and Traditional Chinese.
 - Security: stored passwords and tokens are no longer shown to anyone without the right to them, and resetting a password
   no longer writes it to the audit log. Change passwords that an administrator reset before the upgrade.
 - 1.4.0 and 1.5.x databases are upgraded at startup and keep their data; one new Python package. Back up first. Full

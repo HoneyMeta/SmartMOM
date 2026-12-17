@@ -26,7 +26,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const tok = (await api('POST', '/api/login', { username: 'admin', password: 'honey123' })).j.token;
-  const before = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'domain';
+  const before = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'system';
   await api('PUT', '/api/sysadmin/nav_scheme', { scheme: 'system' }, tok);
   const access0 = (await api('GET', '/api/iot/access', null, tok)).j.settings;
   const browser = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });

@@ -18,7 +18,7 @@ async function api(method, p, body, token) {
 
 (async () => {
   const tok = (await api('POST', '/api/login', { username: 'admin', password: 'honey123' })).j.token;
-  const before = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'domain';
+  const before = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'system';
   const browser = await chromium.launch({ executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 960 }, locale: 'zh-CN' });
@@ -98,11 +98,11 @@ async function api(method, p, body, token) {
       await shot(n);
     }
     ok('entity pages render', true);
-    // 8. Default scheme keeps its own toolbar
+    // 8. The "by domain" scheme keeps its own toolbar
     await setScheme('domain');
     await page.goto(BASE + '/e/bp_wo_prep');
     await page.waitForSelector('[data-tour=ent-add]');
-    ok('default scheme: original toolbar (no system-scheme buttons)', (await page.locator('[data-test=ent-sys-query]').count()) === 0);
+    ok('by-domain scheme: original toolbar (no system-scheme buttons)', (await page.locator('[data-test=ent-sys-query]').count()) === 0);
     await shot('13-domain-scheme');
     ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   } catch (e) {

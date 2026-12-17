@@ -22,6 +22,9 @@ async function api(method, p, body, token) {
 let PAGE = null;
 (async () => {
   const tok = (await api('POST', '/api/login', { username: 'admin', password: 'honey123' })).token;
+  // 这里检查的是"按业务域"菜单：测试期间切到该方案（默认是"按系统"），结束时恢复
+  const scheme0 = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).scheme || 'system';
+  await api('PUT', '/api/sysadmin/nav_scheme', { scheme: 'domain' }, tok);
   const SW0 = await api('GET', '/api/ai/switches', null, tok);
   const allOff = { global: false, demo: false, record: false, features: Object.fromEntries(Object.keys(SW0.features).map((k) => [k, false])) };
   await api('PUT', '/api/ai/switches', allOff, tok);
@@ -31,7 +34,7 @@ let PAGE = null;
   await ctx.addInitScript((t) => {
     if (!sessionStorage.getItem('init')) {
       sessionStorage.setItem('init', '1'); localStorage.setItem('mes_token', t); localStorage.setItem('hm_lang', 'zh-CN'); localStorage.setItem('mes_assist_open', '0'); localStorage.removeItem('mes_assist_thread');
-      localStorage.removeItem('hm_nav_collapsed'); localStorage.removeItem('hm_dock_w'); sessionStorage.removeItem('hm_ai_ctx');
+      localStorage.removeItem('hm_nav_collapsed'); localStorage.removeItem('hm_dock_w'); sessionStorage.removeItem('hm_ai_ctx'); localStorage.setItem('hm_nav_scheme', 'domain');
     }
   }, tok);
   const page = await ctx.newPage();
@@ -252,6 +255,7 @@ let PAGE = null;
   ok('浏览器控制台没有报错', real.length === 0, real.slice(0, 5).join(' | '));
   await browser.close();
   await api('PUT', '/api/ai/switches', { global: SW0.global, demo: SW0.demo, record: SW0.record, features: SW0.features }, tok);
+  await api('PUT', '/api/sysadmin/nav_scheme', { scheme: scheme0 }, tok);
   const bad = results.filter((r) => !r[1]);
   console.log(`\n${results.length - bad.length}/${results.length} 通过` + (bad.length ? '；失败：' + bad.map((r) => r[0]).join('、') : '') + `\n截图：${OUT}`);
   process.exit(bad.length ? 1 : 0);

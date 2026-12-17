@@ -1,5 +1,5 @@
 // "By system" menu scheme: systems -> groups -> pages. Pure data; the logic lives in nav.ts.
-// Every page of NAV (the default "by domain" scheme) appears here exactly once (tests/nav_scheme_check.py).
+// This is the default scheme. Every page of NAV (the "by domain" scheme) appears here exactly once (tests/nav_scheme_check.py).
 // c(path, label?) = a page. Without a label the page keeps its NAV label (and its kw / perm / feature / module); a page NAV lists
 // under several names takes the name it has in the NAV groups of the same system (map at the end of this file; tests/nav_scheme_check.py A8).
 // A kit system (kit: packs / modules) is shown only when its industry template is applied; it also lists the data the

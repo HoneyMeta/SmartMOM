@@ -21,7 +21,7 @@ async function api(method, p, body, token) {
 
 (async () => {
   const tok = (await api('POST', '/api/login', { username: 'admin', password: 'honey123' })).j.token;
-  const scheme0 = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'domain';
+  const scheme0 = (await api('GET', '/api/sysadmin/nav_scheme', null, tok)).j.scheme || 'system';
   const state0 = (await api('GET', '/api/present/state', null, tok)).j;
   await api('PUT', '/api/sysadmin/nav_scheme', { scheme: 'system' }, tok);
   await api('PUT', '/api/present/state', { enabled: false, route: 'main', steps: { main: '', full: '' }, prefs: { collapsed: false, scale: 1 } }, tok);
