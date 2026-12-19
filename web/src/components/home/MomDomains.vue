@@ -40,7 +40,8 @@ async function load() {
     total('/api/e/material_request?size=1&f_status=submitted'),
   ]);
   const pm = await call('GET', '/api/equipment/maint_due', undefined, true).then((r: any) => (Array.isArray(r) ? r.length : null)).catch(() => null);
-  const low = await call('GET', '/api/warehouse/overview', undefined, true).then((r: any) => (Array.isArray(r) ? r.filter((x: any) => x.low).length : null)).catch(() => null);
+  // materials whose usable stock (not pending inspection / defective / frozen / reserved) is below safety stock; rows are per warehouse, count each material once
+  const low = await call('GET', '/api/warehouse/overview', undefined, true).then((r: any) => (Array.isArray(r) ? new Set(r.filter((x: any) => x.low).map((x: any) => x.material)).size : null)).catch(() => null);
   n.value = { wip, andon, fai, hold, repair, kit, mreq, pm, low };
 }
 let t: any;

@@ -60,7 +60,7 @@ import './aiActions';
 const router = useRouter(), rows = ref<any[]>([]), loading = ref(true), countOpen = ref(false), cnt = reactive<any>({ warehouse: null });
 const wh = ref(''), kw = ref(''), onlyLow = ref(false), cntRows = ref<any[]>([]);
 const whs = computed(() => [...new Set(rows.value.map((r) => r.warehouse__label).filter(Boolean))]);
-const low = computed(() => rows.value.filter((r) => r.low));
+const low = computed(() => { const seen = new Set(); return rows.value.filter((r) => r.low && !seen.has(r.material) && seen.add(r.material)); });     // one per material (low = usable stock below safety stock)
 const shown = computed(() => { const k = kw.value.trim().toLowerCase(); return rows.value.filter((r) => (!wh.value || r.warehouse__label === wh.value) && (!onlyLow.value || r.low) && (!k || String(r.material__label).toLowerCase().includes(k))); });
 watch(() => cnt.warehouse, (w) => { cntRows.value = rows.value.filter((r) => r.warehouse === w).map((r) => ({ ...r, actual: +(r.qty || 0).toFixed(3) })); });
 async function load() { loading.value = true; try { rows.value = await get('/api/warehouse/overview'); } finally { loading.value = false; } }

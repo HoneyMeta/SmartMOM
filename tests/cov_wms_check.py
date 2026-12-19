@@ -833,6 +833,30 @@ tx(lambda c: reports.refresh_avail(c, KA))
 av = get('wm_avail', material=KA)
 ok('K8 仓储“可用库存”报表同一口径：合格 85、冻结 20（质量冻结批次）、可用 75', av and av['good'] == 85 and av['frozen'] == 20 and av['avail'] == 75,
    av and (av['onhand'], av['good'], av['qc'], av['ng'], av['frozen'], av['reserved'], av['avail']))
+# 修复前另外几处也按在库 120 算：AI 值守缺料、智能体缺料查询、首页低库存（工单 T-KWO 还要 T-KA 100）
+import re  # noqa: E402
+
+from smartmom.agent import queries as AQ  # noqa: E402
+from smartmom.services import ai_watch as AW, home_feed as HF  # noqa: E402
+with db.engine.connect() as c:
+    fw = [f for f in AW.w_material(c, K.now()) if f['subject'] == 'T-KA']
+ok('K9 AI 值守缺料：要 100、合格可用 75 → 提示缺 25，写出库存总数和不可用的构成', fw and '25' in fw[0]['title'] and '75' in fw[0]['summary'] and '120' in fw[0]['summary'],
+   fw and (fw[0]['title'], fw[0]['summary']))
+qs = [r for r in AQ.q_shortage({})['rows'] if r['material_code'] == 'T-KA']
+ok('K10 智能体缺料查询：按合格可用 75 算，缺口 25（库存 120 照样列出）', qs and qs[0]['usable'] == 75 and qs[0]['shortage'] == 25 and qs[0]['stock'] == 120, qs)
+
+
+def low_n():
+    it = next((x for x in HF.rule_alerts(ADMIN, K.now()) if x['id'] == 'material:short'), None)
+    return int(re.search(r'\d+', it['title']).group()) if it else 0
+
+
+n_low = low_n()
+tx(lambda c: db.update(c, 'material', KA, {'safety_stock': 80}, raw=True))
+ok('K11 首页缺料预警（低于安全库存）：安全库存 80，在库 120 但合格可用 75 → 算低库存', low_n() == n_low + 1, (n_low, low_n()))
+ov = [r for r in asgi('GET', '/api/warehouse/overview')['json'] if r['material'] == KA]
+ok('K12 首页“低于安全库存”数（库存总览）：同一口径，T-KA 标低库存、给出合格可用', ov and all(r['low'] and r['avail'] == 75 for r in ov), ov)
+tx(lambda c: db.update(c, 'material', KA, {'safety_stock': None}, raw=True))
 
 # ═════════════════════════ L 重复过账 ═════════════════════════
 # 过账 / 调出之后单据状态仍是“已审核”，状态流转表只看这一个字段：修复前再点一次“过账 / 调出”会再记一遍账（实测其他入库 10 → 20）。

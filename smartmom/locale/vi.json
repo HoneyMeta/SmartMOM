@@ -18317,5 +18317,8 @@
 "RAG 服务地址返回的不是知识库数据，请检查 MOM_RAG_URL": "Địa chỉ dịch vụ RAG không trả về dữ liệu kho tri thức. Hãy kiểm tra MOM_RAG_URL.",
 "broker 拒绝了订阅：{t}（检查账号的主题权限）": "Broker từ chối đăng ký: {t} (hãy kiểm tra quyền chủ đề của tài khoản)",
 "和 broker 的连接断开了": "Mất kết nối với broker",
-"地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "Mật khẩu trong địa chỉ này đang được ẩn (******): khi sửa địa chỉ, hãy nhập lại mật khẩu; để nguyên nếu không thay đổi"
+"地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "Mật khẩu trong địa chỉ này đang được ẩn (******): khi sửa địa chỉ, hãy nhập lại mật khẩu; để nguyên nếu không thay đổi",
+"按 BOM，{join} 还要用 {q:g} {v}，合格可用 {have:g}{note}。建议提交物料申请或调整投产顺序。": "Theo BOM, {join} vẫn cần {q:g} {v}; tồn kho dùng được là {have:g}{note}. Đề xuất gửi yêu cầu vật tư hoặc điều chỉnh thứ tự sản xuất.",
+"值守发现：在制工单需求超过合格可用库存": "Phát hiện khi trực máy: nhu cầu của lệnh sản xuất đang sản xuất vượt quá tồn kho dùng được",
+"{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，合格可用 {usable:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}": "{material_name} ({material_code}) cần {need:g}{v}, tồn kho {stock:g}, dùng được {usable:g}, tồn kho an toàn {safety_stock:g}, thiếu hụt {shortage:g}, ảnh hưởng lệnh sản xuất {work_order}"
 }

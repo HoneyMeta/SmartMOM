@@ -39,7 +39,7 @@ def _sync_line(c, lid):
 
 # ───────────────────────── 库存预留 ─────────────────────────
 def reserve_order(c, so, user, only=None, days=None):
-    """给订单每条未发完的行预留库存：需要 = 未发 − 已预留；可用 = 在库 − 别的订单的预留 − 本单已预留。返回预留合计。"""
+    """给订单每条未发完的行预留库存：需要 = 未发 − 已预留；可用 = 空闲库存（合格可用 − 全部有效预留，sd/common.free）。返回预留合计。"""
     if so['status'] not in ('confirmed', 'partial', 'credit_hold'):
         raise HTTPException(409, _tr('订单确认后才能预留库存'))
     days = int(days or K.pf(c, 'sd_reserve_days'))
@@ -52,7 +52,7 @@ def reserve_order(c, so, user, only=None, days=None):
             need = min(need, float(only[ln['id']]))
         if need <= 1e-9:
             continue
-        free = K.onhand(c, ln['material']) - K.reserved(c, ln['material'])
+        free = K.free(c, ln['material'])
         take = K.r4(min(need, max(0.0, free)))
         if take <= 1e-9:
             continue
@@ -83,7 +83,7 @@ def _release(c, r, body, user):
 def _reserve_saved(c, rid, user, op):
     r = db.get(c, 'sd_reserve', rid)
     if op == 'create':
-        free = K.onhand(c, r['material']) - K.reserved(c, r['material']) + (r['qty'] or 0)
+        free = K.free(c, r['material'], clamp=False) + (r['qty'] or 0)          # 这条预留已经算在有效预留里了，加回来
         if (r['qty'] or 0) > free + 1e-9:
             raise HTTPException(409, _tr('{m} 空闲库存只有 {f:g}，不能预留 {q:g}', m=K.mat_label(c, r['material']), f=max(0, free), q=r['qty']))
         upd = {}
@@ -186,7 +186,7 @@ def atp_line(c, so, ln):
     left = (ln['qty'] or 0) - (ln['qty_shipped'] or 0)
     due = K.as_date(ln['due']) or K.as_date(so['due']) or K.today()
     own = line_reserved(c, ln['id'])
-    free = max(0.0, K.onhand(c, ln['material']) - K.reserved(c, ln['material']))
+    free = K.free(c, ln['material'])
     so_t, sl = TABLES['sales_order'], TABLES['so_line']
     ahead = 0.0
     for q, sh, d, lid in c.execute(sa.select(sl.c.qty, sl.c.qty_shipped, sl.c.due, sl.c.id).join(so_t, so_t.c.id == sl.c.sales_order).where(
@@ -431,7 +431,7 @@ def due_warnings(c):
         if not d or d > lim:
             continue
         left = (r['qty'] or 0) - (r['qty_shipped'] or 0)
-        have = line_reserved(c, r['id']) + max(0.0, K.onhand(c, r['material']) - K.reserved(c, r['material']))
+        have = line_reserved(c, r['id']) + K.free(c, r['material'])
         if left > have + 1e-9:
             out.append({'so': r['so'], 'code': r['code'], 'seq': r['seq'], 'material': r['material'], 'due': str(d), 'left': K.r4(left), 'have': K.r4(have),
                         'late': d < K.today()})

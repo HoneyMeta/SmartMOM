@@ -200,16 +200,20 @@ router = APIRouter()
 
 @router.get('/api/warehouse/overview')
 def overview(user=Depends(current_user)):
+    """按 物料 × 仓库 的在库数；avail = 这个物料的合格可用（wm/usable.py，所有计入的仓库合计），low = 合格可用低于安全库存（首页“低于安全库存”也看它）。"""
+    from ..wm.usable import usable
     st, mt = TABLES['stock'], TABLES['material']
     with db.engine.connect() as c:
         rows = [dict(r) for r in c.execute(sa.select(st.c.material, st.c.warehouse, sa.func.sum(st.c.qty).label('qty')).group_by(st.c.material, st.c.warehouse)).mappings()]
         attach_labels(c, 'stock', rows)
         mats = {m['id']: m for m in db.rows(c, 'material')}
+        ux = usable(c, {r['material'] for r in rows if r['material']})
         for r in rows:
             m = mats.get(r['material'], {})
             r['safety'] = m.get('safety_stock')
             r['unit'] = m.get('unit')
-            r['low'] = bool(m.get('safety_stock') and (r['qty'] or 0) < m['safety_stock'])
+            r['avail'] = (ux.get(r['material']) or {}).get('avail', 0.0)
+            r['low'] = bool(m.get('safety_stock') and r['avail'] < m['safety_stock'])
     return out(rows)
 
 

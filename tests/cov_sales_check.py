@@ -451,6 +451,23 @@ r = act('sales_order', sd_, 'atp')
 ok('H9 可承诺量：要 100000 不够、给出明细', r['rows'] and not r['rows'][0]['ok'] and '可承诺' in r['text'], r['text'][:200])
 r = act('sales_order', sc, 'atp')
 ok('H10 预留够的行：可以按期', r['rows'][0]['ok'], r['text'][:200])
+# 预留 / 可承诺的空闲库存只算合格可用（wm/usable.py）：T-SD3 在库 120 = 批次 U-1 100（其中待检 10、不良 5）+ 质量冻结批次 U-2 20 → 合格可用 85。修复前按在库 120 算。
+from smartmom.wm import stockops as WS  # noqa: E402
+M3 = new('material', {'code': 'T-SD3', 'name': '测试成品三', 'mtype': 'fg', 'unit': '件', 'price': 1})
+tx(lambda c: (move(c, 'in', M3, 100, FGWH, lot='U-1', ref='T', who='t', reason='test'), move(c, 'in', M3, 20, FGWH, lot='U-2', ref='T', who='t', reason='test')))
+tx(lambda c: (WS.change_state(c, M3, FGWH, None, 'U-1', 'good', 'qc', 10, 'T', 't'), WS.change_state(c, M3, FGWH, None, 'U-1', 'good', 'ng', 5, 'T', 't')))
+new('lot_hold', {'lot': 'U-2', 'material': M3, 'reason': '测试质量冻结'})
+su = so(C1, [(M3, 100, 1)])
+act('sales_order', su, 'confirm')
+act('sales_order', su, 'reserve')
+lu = lines('so_line', 'sales_order', su)[0]
+ok('H11 预留只用合格可用：要 100，在库 120 里待检 10、不良 5、质量冻结批次 20 → 只预留 85', lu['qty_reserved'] == 85, (lu['qty_reserved'], tx(lambda c: K.onhand(c, M3))))
+okk, det = raises(lambda: new('sd_reserve', {'material': M3, 'qty': 1}), 409)
+ok('H12 手工新建预留：合格可用已经全部预留 → 拦下', okk, det)
+r = act('sales_order', su, 'atp')
+ok('H13 可承诺量试算的“空闲”也按合格可用：已预留 85 + 空闲 0', r['rows'] and r['rows'][0]['reserved'] == 85 and r['rows'][0]['free'] == 0, r['rows'])
+rs = [x for x in asgi('GET', '/api/sd/reserves')['json'] if x['material'] == M3]
+ok('H14 预留总览：在库 120、已预留 85、空闲 0', rs and rs[0]['onhand'] == 120 and rs[0]['reserved'] == 85 and rs[0]['free'] == 0, rs)
 
 # ───────────────────────── I 订单变更 / 取消 ─────────────────────────
 section('I 订单变更 / 取消')

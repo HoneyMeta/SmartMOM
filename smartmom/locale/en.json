@@ -18316,5 +18316,8 @@
 "RAG 服务地址返回的不是知识库数据，请检查 MOM_RAG_URL": "The RAG service address does not return knowledge base data. Check MOM_RAG_URL.",
 "broker 拒绝了订阅：{t}（检查账号的主题权限）": "The broker refused the subscription: {t} (check the topic permissions of the account)",
 "和 broker 的连接断开了": "The connection to the broker was lost",
-"地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "The password in this address is hidden (******): when you change the address, type the password again; leave the field as it is to keep it"
+"地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "The password in this address is hidden (******): when you change the address, type the password again; leave the field as it is to keep it",
+"按 BOM，{join} 还要用 {q:g} {v}，合格可用 {have:g}{note}。建议提交物料申请或调整投产顺序。": "Per the BOM, {join} still needs {q:g} {v}; usable stock is {have:g}{note}. Recommend submitting a material request or adjusting the production sequence.",
+"值守发现：在制工单需求超过合格可用库存": "Watch alert: In-process work order demand exceeds usable stock",
+"{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，合格可用 {usable:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}": "{material_name} ({material_code}) required {need:g}{v}, stock {stock:g}, usable {usable:g}, safety stock {safety_stock:g}, shortfall {shortage:g}, affected work order {work_order}"
 }

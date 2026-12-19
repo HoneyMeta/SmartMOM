@@ -191,7 +191,8 @@ def q_stock(p):
 
 
 def q_shortage(p):
-    """在制/已下达工单剩余数量 × 多级 BOM → 需求，对比库存（扣安全库存）。"""
+    """在制/已下达工单剩余数量 × 多级 BOM → 需求，对比合格可用（wm/usable.py：不算待检 / 不良 / 冻结 / 已预留，不计委外仓和调拨在途仓；再扣安全库存）。"""
+    from ..wm.usable import note, usable
     wot = TABLES['work_order']
     with db.engine.connect() as c:
         wos = db.rows(c, 'work_order', wot.c.status.in_(('released', 'in_progress', 'draft')), order=(wot.c.priority, wot.c.due))
@@ -199,7 +200,6 @@ def q_shortage(p):
         for b in db.rows(c, 'bom'):
             boms[b['product']].append((b['component'], b['qty'] or 0))
         mats = {m['id']: m for m in db.rows(c, 'material')}
-        have = _stock_by_material(c)
     need = defaultdict(float)
     first_wo = {}
 
@@ -214,17 +214,21 @@ def q_shortage(p):
         if remain:
             explode(w['product'], remain, w['code'])
     rows = []
+    with db.engine.connect() as c:
+        ux = usable(c, [mid for mid in need if mid in mats])
     for mid, q in need.items():
         m = mats.get(mid)
         if not m:
             continue
-        avail = have.get(mid, 0) - (m['safety_stock'] or 0)
+        x = ux.get(mid) or {}
+        avail = x.get('avail', 0.0) - (m['safety_stock'] or 0)
         if q > avail + 1e-9:
-            rows.append({'material_code': m['code'], 'material_name': m['name'], 'unit': m['unit'], 'need': round(q, 3), 'stock': round(have.get(mid, 0), 3),
-                         'safety_stock': m['safety_stock'] or 0, 'shortage': round(q - avail, 3), 'work_order': first_wo.get(mid)})
+            rows.append({'material_code': m['code'], 'material_name': m['name'], 'unit': m['unit'], 'need': round(q, 3), 'stock': round(x.get('onhand', 0.0), 3),
+                         'usable': round(x.get('avail', 0.0), 3), 'unusable_note': note(x), 'safety_stock': m['safety_stock'] or 0, 'shortage': round(q - avail, 3),
+                         'work_order': first_wo.get(mid)})
     rows.sort(key=lambda r: -r['shortage'])
     return {'rows': rows, 'count': len(rows), 'summary': (_tr('缺料 {} 种：').format(len(rows)) + _tr('；').join(
-        _tr('{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}', material_name=r['material_name'], material_code=r['material_code'], need=r['need'], v=r['unit'] or '', stock=r['stock'], safety_stock=r['safety_stock'], shortage=r['shortage'], work_order=r['work_order'])
+        _tr('{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，合格可用 {usable:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}', material_name=r['material_name'], material_code=r['material_code'], need=r['need'], v=r['unit'] or '', stock=r['stock'], usable=r['usable'], safety_stock=r['safety_stock'], shortage=r['shortage'], work_order=r['work_order'])
         for r in rows[:8])) if rows else _tr('在制工单的物料需求都能满足（已扣除安全库存）')}
 
 

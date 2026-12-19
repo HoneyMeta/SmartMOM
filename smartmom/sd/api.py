@@ -171,7 +171,7 @@ def reserves(user=Depends(R_SO)):
         res = []
         for m, a in agg.items():
             oh = K.onhand(c, m)
-            res.append({'material': m, 'material_label': K.mat_label(c, m), 'onhand': K.r4(oh), 'reserved': K.r4(a['reserved']), 'free': K.r4(oh - a['reserved']),
+            res.append({'material': m, 'material_label': K.mat_label(c, m), 'onhand': K.r4(oh), 'reserved': K.r4(a['reserved']), 'free': K.r4(K.free(c, m)),
                         'orders': len(a['orders'])})
     return sorted(res, key=lambda r: r['free'])
 

@@ -272,12 +272,13 @@ def rule_alerts(user: dict, now: datetime) -> list[dict]:
                         'actions': [{'label': _tr('刀具监测'), 'link': '/machining/tools'}], 'ts': now - timedelta(minutes=3), 'link': '/machining/tools',
                         'ask': _tr('哪些刀具需要马上换？按风险排序并说明依据'),
                         'data': {'待换刀': len(chg), '预警': len(tools) - len(chg), '刀具': [f"{t.get('equipment__label')} {t['code']}" for t in tools[:6]]}})
-        # 7) 缺料：库存低于安全库存 / 物料申请超过 30 分钟未发
-        mat, st = TABLES['material'], TABLES['stock']
-        short = c.execute(sa.select(mat.c.id, mat.c.code, mat.c.name, mat.c.unit, mat.c.safety_stock, sa.func.coalesce(sa.func.sum(st.c.qty), 0))
-                          .select_from(mat.outerjoin(st, st.c.material == mat.c.id)).where(mat.c.safety_stock > 0)
-                          .group_by(mat.c.id, mat.c.code, mat.c.name, mat.c.unit, mat.c.safety_stock)).all()
-        short = [r for r in short if (r[5] or 0) < (r[4] or 0)]
+        # 7) 缺料：合格可用低于安全库存（wm/usable.py：待检 / 不良 / 冻结 / 已预留的不算，委外仓和调拨在途仓不计）/ 物料申请超过 30 分钟未发
+        from ..wm.usable import usable
+        mat = TABLES['material']
+        cand = c.execute(sa.select(mat.c.id, mat.c.code, mat.c.name, mat.c.unit, mat.c.safety_stock).where(mat.c.safety_stock > 0).order_by(mat.c.id)).all()
+        ux = usable(c, [r[0] for r in cand]) if cand else {}
+        short = [(*r, (ux.get(r[0]) or {}).get('avail', 0.0), (ux.get(r[0]) or {}).get('onhand', 0.0)) for r in cand]
+        short = [r for r in short if r[5] < (r[4] or 0)]
         if short:
             out.append({'id': 'material:short', 'category': 'material', 'severity': 'critical' if any((r[5] or 0) <= 0 for r in short) else 'warning',
                         'title': _tr('缺料预警 {len} 种物料低于安全库存', len=len(short)),
@@ -285,7 +286,7 @@ def rule_alerts(user: dict, now: datetime) -> list[dict]:
                         'evidence': [{'label': r[2], 'value': f"{r[5]:g}/{r[4]:g} {r[3] or ''}"} for r in short[:3]],
                         'actions': [{'label': _tr('看库存'), 'link': '/warehouse'}], 'ts': now - timedelta(minutes=4), 'link': '/warehouse',
                         'ask': _tr('哪些物料低于安全库存？会影响哪些工单，建议怎么补？'),
-                        'data': {r[2]: {'库存': r[5], '安全库存': r[4]} for r in short[:8]}})
+                        'data': {r[2]: {'库存': r[6], _tr('可用'): r[5], '安全库存': r[4]} for r in short[:8]}})
         mr = TABLES['material_request']
         reqs = db.rows(c, 'material_request', mr.c.status == 'submitted', order=mr.c.id, limit=20)
         stale = [r for r in reqs if r['requested_at'] and now - r['requested_at'] > timedelta(minutes=30)]

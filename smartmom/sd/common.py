@@ -147,6 +147,18 @@ def onhand(c, mid, wh=None) -> float:
     return max(0.0, float(c.execute(q).scalar() or 0))
 
 
+def free(c, mid, clamp=True) -> float:
+    """空闲库存（销售预留、可承诺试算、交期预警、预留总览用）= 合格可用（wm/usable.py：去掉待检 / 不良 / 冻结（含质量冻结批次）/ 在途状态和拣货分配，
+    不计委外仓、调拨在途仓）再减去全部有效的销售预留。仓储参数“可用量扣减销售预留”关掉时 usable 不扣销售预留，这里照样扣：预留不能叠着预留。
+    clamp=False：预留超过合格可用时返回负数（新建预留的检查要把自己加回去再比）。"""
+    from ..wm.usable import usable
+    x = usable(c, [mid]).get(int(mid)) if mid else None
+    if not x:
+        return 0.0
+    v = x['net'] + (x['reserved'] - x['alloc']) - x['soft']
+    return max(0.0, v) if clamp else v
+
+
 def reserved(c, mid, wh=None, exclude_so=None) -> float:
     t = TABLES['sd_reserve']
     conds = [t.c.material == mid, t.c.status == 'active']

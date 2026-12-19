@@ -255,8 +255,9 @@ def w_schedule(c, now):
 
 
 def w_material(c, now):
-    """物料：在制工单按 BOM 还要用的量 > 现有库存。"""
-    wot, st = TABLES['work_order'], TABLES['stock']
+    """物料：在制工单按 BOM 还要用的量 > 合格可用（wm/usable.py：不算待检 / 不良 / 冻结 / 已预留，不计委外仓和调拨在途仓）。"""
+    from ..wm.usable import note, usable
+    wot = TABLES['work_order']
     need = defaultdict(float)
     users = defaultdict(list)
     for w in db.rows(c, 'work_order', wot.c.status.in_(('released', 'in_progress'))):
@@ -265,23 +266,28 @@ def w_material(c, now):
             need[b['component']] += left * (b['qty'] or 0)
             users[b['component']].append(w['code'])
     out = []
+    ux = usable(c, [mid for mid, q in need.items() if q > 0])
     for mid, q in need.items():
         if q <= 0:
             continue
-        have = c.execute(sa.select(sa.func.coalesce(sa.func.sum(st.c.qty), 0)).where(st.c.material == mid)).scalar() or 0
+        x = ux.get(mid) or {}
+        have = x.get('avail', 0.0)
         if have >= q:
             continue
         m = db.get(c, 'material', mid)
         short = q - have
+        nt = note(x)
         out.append({'key': f"material.coverage:{m['code']}", 'watcher': 'material.coverage', 'domain': 'material', 'subject': m['code'],
                     'severity': 'critical' if have <= 0 else 'warning',
                     'title': _tr('{name} 不够在制工单用：缺 {short:g} {v}', name=m['name'], short=short, v=m['unit'] or ''),
-                    'summary': _tr('按 BOM，{join} 还要用 {q:g} {v}，库存 {have:g}。建议提交物料申请或调整投产顺序。', join=_tr('、').join(sorted(set(users[mid]))[:3]), q=q, v=m['unit'] or '', have=have),
-                    'evidence': [{'label': _tr('需求'), 'value': f"{q:g} {m['unit'] or ''}"}, {'label': _tr('库存'), 'value': f"{have:g} {m['unit'] or ''}"},
+                    'summary': _tr('按 BOM，{join} 还要用 {q:g} {v}，合格可用 {have:g}{note}。建议提交物料申请或调整投产顺序。', join=_tr('、').join(sorted(set(users[mid]))[:3]), q=q,
+                                   v=m['unit'] or '', have=have, note=_tr('；') + nt if nt else ''),
+                    'evidence': [{'label': _tr('需求'), 'value': f"{q:g} {m['unit'] or ''}"}, {'label': _tr('可用'), 'value': f"{have:g} {m['unit'] or ''}"},
+                                 {'label': _tr('库存'), 'value': f"{x.get('onhand', 0.0):g} {m['unit'] or ''}"},
                                  {'label': _tr('物料'), 'value': f"{m['code']} {m['name']}", 'link': f"/e/material?id={m['id']}"}, {'label': _tr('库存'), 'value': _tr('查看'), 'link': '/warehouse'}],
                     'blocks': [], 'draft': {'op': 'material_request', 'payload': {'material': m['code'], 'qty': round(short, 3), 'work_order': sorted(set(users[mid]))[0],
-                                                                                   'reason': _tr('值守发现：在制工单需求超过库存')}},
-                    'entity': 'material', 'entity_id': m['id'], 'data': {'物料': m['code'], '需求': q, '库存': have}})
+                                                                                   'reason': _tr('值守发现：在制工单需求超过合格可用库存')}},
+                    'entity': 'material', 'entity_id': m['id'], 'data': {'物料': m['code'], '需求': q, '库存': x.get('onhand', 0.0), _tr('可用'): have}})
     return out[:5]
 
 
