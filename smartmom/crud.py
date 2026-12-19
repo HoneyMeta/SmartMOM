@@ -382,9 +382,14 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal), request
 # 复制记录时一起复制的明细（子表）：外键必填、自己没有唯一编码的子表，就是这条记录的明细行（检验项目、工艺步骤、订单明细…）。
 # 有自己编码的子表（报工记录、维修工单、库位…）是关联的业务记录，不复制；下面这些形同明细，实为生成的数据或履历，也不复制。
 COPY_SKIP = {'wo_op',              # 工单工序：下达时按工艺路线生成
-             'ctrl_doc_rev', 'ecn_wo'}         # 文件版本、变更涉及的在制工单：各自那一次的履历
-# 明细照抄，但这些字段留默认值：订单明细生成过的工单属于原订单；变更任务从头做起
-COPY_FRESH = {'so_line': {'work_order'}, 'ecn_task': {'status'}}
+             'mold_move', 'ctrl_doc_rev', 'poka_check', 'contingency_drill', 'special_insp', 'os_chase_log', 'pu_bank_check',   # 履历
+             'bp_lb_pool_no',      # 号码池里的号码不能重号
+             'ps_binding',         # 工位只绑一个过程
+             'ecn_wo'}             # 变更涉及的在制工单：那一次的履历
+# 明细照抄，但这些字段留默认值：订单明细生成过的工单属于原订单；任务、检查项的结果从头做起
+COPY_FRESH = {'so_line': {'work_order'}, 'ecn_task': {'status'}, 'handover_item': {'status'},
+              'lesson_deploy': {'status'}, 'mgmt_review_action': {'status'}, 'plm_mold_issue': {'status'}, 'pu_onboard_item': {'result'},
+              'bp_wo_prep_line': {'result'}}
 
 
 def copy_kids(entity) -> list:

@@ -86,6 +86,10 @@ ok('1f 设备：维修工单 / 采集点 / 刀具不复制', k('equipment') == [
 ok('1g 班组：员工不复制', k('team') == [], k('team'))
 ok('1h 履历不复制（文件版本、变更涉及的在制工单）', k('ctrl_doc') == [] and k('ecn') == ['ecn_task'], (k('ctrl_doc'), k('ecn')))
 ok('1i 检验记录 → 检验值（系统记录）不复制', k('insp_record') == [], k('insp_record'))
+all_kids = {x for e in crud.BY_NAME for x in k(e)}
+ok('1j 履历（模具移动、防错点检、应急演练…）、号码池里的号码、工位绑定不复制（2.0.2）', not (all_kids & crud.COPY_SKIP), sorted(all_kids & crud.COPY_SKIP))
+bad = [f'{e}.{f}' for e, fs in crud.COPY_FRESH.items() for f in fs if e not in crud.BY_NAME or f not in {x.name for x in crud.BY_NAME[e].fields}]
+ok('1k COPY_FRESH / COPY_SKIP 里的实体和字段都存在', not bad and not [x for x in crud.COPY_SKIP if x not in crud.BY_NAME], (bad, [x for x in crud.COPY_SKIP if x not in crud.BY_NAME]))
 
 # ---------- 2 复制检验模板 ----------
 src = crud.create('insp_template', {'code': 'T-CP-SRC', 'name': '首件检验', 'kind': 'first'}, user=ADMIN)['id']
