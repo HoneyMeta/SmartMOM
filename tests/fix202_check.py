@@ -8,6 +8,7 @@ C 账号角色串认全角逗号、顿号
 D 告警人员的“接收安灯类型”和“通信渠道”在安灯路由里生效
 E 连接器操作的幂等键（同一个键成功提交过就跳过，记进运行记录）；请求体模板不是合法 JSON 时报错，不再发空请求体
 F 员工的岗位、技能从岗位档案和工序里选，工种、技能等级是选项（能在「字典」里加）；以前手填的文字照样保留
+G 车间大屏（/screen）有暗色开关（D 键、?dark=1），不改主界面存的主题；高对比优先（前端，静态检查）
 """
 import json
 import os
@@ -195,6 +196,19 @@ CFG.apply_dict()
 with db.engine.connect() as c:
     paths = {d['path'] for d in CFG.dictionaries(c)}
 ok('F5 工种能在「字典」里加选项，两个字段都在「字典」页', EF['work_type'].enum.get('painter') == '喷涂工' and {'employee.work_type', 'employee.skill_level'} <= paths, paths)
+
+# ── G 车间大屏暗色开关（静态检查） ──
+def src(rel):
+    with open(os.path.join(ROOT, rel), encoding='utf-8') as fh:
+        return fh.read()
+
+
+scr, theme = src('web/src/pages/Screen.vue'), src('web/src/design/theme.ts')
+ok('G1 控制条有暗色开关，D 键切换，?dark=1 打开', 'data-test="screen-dark"' in scr and "e.key.toLowerCase() === 'd'" in scr and "q.dark === '1'" in scr)
+ok('G2 只显示、不存主题；离开大屏回到存的主题', 'export function showDark(' in theme and 'watch(darkOn, showDark' in scr and 'initTheme(); });' in scr)
+ok('G3 高对比优先于暗色', 'const darkOn = computed(() => dark.value && !hc.value);' in scr)
+locs = {lg: json.loads(src(f'web/src/locales/{lg}.json')) for lg in ('zh-CN', 'zh-TW', 'en', 'vi')}
+ok('G4 四种语言都有「暗色模式（D）」', all(l.get('screen', {}).get('darkModeD') for l in locs.values()), {k: v.get('screen', {}).get('darkModeD') for k, v in locs.items()})
 
 n = sum(1 for _, x in results if x)
 print(f'\n{n}/{len(results)} passed')

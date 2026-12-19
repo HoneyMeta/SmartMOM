@@ -164,7 +164,10 @@
       <button :title="$t('screen.previousPage')" @click="go(cur - 1)"><el-icon><ArrowLeft /></el-icon></button>
       <button :title="$t('screen.nextPage')" @click="go(cur + 1)"><el-icon><ArrowRight /></el-icon></button>
       <label>{{ $t('screen.carousel') }}<select v-model.number="interval" data-test="screen-interval"><option v-for="s in INTERVALS" :key="s" :value="s">{{ $t('agentlib.n0S', [s]) }}</option></select></label>
-      <button :class="{ on: hc }" :title="$t('screen.highContrastH')" data-test="screen-hc" @click="hc = !hc"><el-icon><Sunny /></el-icon>{{ $t('screen.highContrast') }}</button>
+      <button :class="{ on: hc }" :title="$t('screen.highContrastH')" data-test="screen-hc" @click="hc = !hc"><el-icon><View /></el-icon>{{ $t('screen.highContrast') }}</button>
+      <span class="dm" :title="$t('screen.darkModeD')"><span @click="setDark(!darkOn)">{{ $t('theme.darkMode') }}</span>
+        <el-switch :model-value="darkOn" size="small" :active-action-icon="Moon" :inactive-action-icon="Sunny" :aria-label="$t('theme.darkMode')" data-test="screen-dark"
+          @change="(v: any) => setDark(Boolean(v))" /></span>
       <button :title="$t('screen.fullScreenF')" @click="fullscreen"><el-icon><FullScreen /></el-icon></button>
       <button :title="$t('screen.exitDisplay')" @click="router.push('/')"><el-icon><Close /></el-icon>{{ $t('screen.exit') }}</button>
     </div>
@@ -174,10 +177,11 @@
 <script setup lang="ts">
 import { $t } from '../i18n';
 // Shop-floor display: designed at 1920×1080, scaled proportionally to the window (sharp on 4K TVs too). KPIs fixed at top, three rotating pages in the middle (production execution / equipment status / quality & PM),
-// long tables auto-scroll, Andon strip at the bottom. Rotation interval, pause, high contrast set in the control bar (stored locally); URL params also work: ?scene=2&interval=30&hc=1.
-// Keyboard: ← → switch page, Space pause, H high contrast, F full screen.
+// long tables auto-scroll, Andon strip at the bottom. Rotation interval, pause, high contrast, dark mode set in the control bar (stored locally); URL params also work: ?scene=2&interval=30&hc=1&dark=1.
+// Keyboard: ← → switch page, Space pause, H high contrast, D dark mode, F full screen.
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { Moon, Sunny } from '@element-plus/icons-vue';
 import { session } from '../api';
 import Chart from '../components/Chart.vue';
 import AndonStrip from '../components/home/AndonStrip.vue';
@@ -185,6 +189,7 @@ import FactoryMap from '../components/home/FactoryMap.vue';
 import OrderTimeline from '../components/home/OrderTimeline.vue';
 import { STATE_TEXT, TONE, toDate, usePoll } from '../components/home/usePoll';
 import { fmtPct } from '../design/format';
+import { initTheme, showDark, themeState } from '../design/theme';
 
 const router = useRouter(), route = useRoute();
 const SCENES = [{ id: 'prod', label: $t('screen.productionExecution') }, { id: 'equip', label: $t('screen.equipmentStatus') }, { id: 'quality', label: $t('screen.qualityMaintenance') }];
@@ -197,7 +202,16 @@ const cur = ref(Math.max(0, Math.min(SCENES.length - 1, (Number(q.scene) || 1) -
 const interval = ref(Math.max(3, Number(q.interval) || saved.interval || 20));
 const hc = ref(q.hc !== undefined ? q.hc === '1' : !!saved.hc);
 const paused = ref(q.paused === '1');
-watch([interval, hc], () => { try { localStorage.setItem(SK, JSON.stringify({ interval: interval.value, hc: hc.value })); } catch { /* */ } });
+// Dark mode follows the main pages until it is switched here; the display then keeps its own choice (dark on the wall, light in the office).
+// High contrast is black on white and wins over dark.
+const mainDark = themeState.dark;
+const dark = ref<boolean>(q.dark !== undefined ? q.dark === '1' : typeof saved.dark === 'boolean' ? saved.dark : mainDark);
+const darkOn = computed(() => dark.value && !hc.value);
+function setDark(v: boolean) { dark.value = v; if (v) hc.value = false; }
+watch(darkOn, showDark, { immediate: true });
+watch([interval, hc, dark], () => {
+  try { localStorage.setItem(SK, JSON.stringify({ interval: interval.value, hc: hc.value, dark: dark.value === mainDark ? undefined : dark.value })); } catch { /* */ }
+});
 
 // Data
 const cockpit = usePoll<any>('/api/home/cockpit', 10000);
@@ -244,11 +258,12 @@ function onKey(e: KeyboardEvent) {
   if (e.target instanceof HTMLSelectElement) return;
   if (e.key === 'ArrowRight') go(cur.value + 1); else if (e.key === 'ArrowLeft') go(cur.value - 1);
   else if (e.key === ' ') { e.preventDefault(); paused.value = !paused.value; } else if (e.key.toLowerCase() === 'h') hc.value = !hc.value;
+  else if (e.key.toLowerCase() === 'd') setDark(!darkOn.value);
   else if (e.key.toLowerCase() === 'f') fullscreen();
   poke();
 }
 onMounted(() => { restart(); poke(); clk = setInterval(() => (clockNow.value = Date.now()), 1000); addEventListener('resize', onResize); addEventListener('keydown', onKey); });
-onUnmounted(() => { clearInterval(rot); clearInterval(clk); clearTimeout(idleT); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); });
+onUnmounted(() => { clearInterval(rot); clearInterval(clk); clearTimeout(idleT); removeEventListener('resize', onResize); removeEventListener('keydown', onKey); initTheme(); });
 
 // Metrics
 const devTotal = computed(() => Object.values(ck.value?.status || {}).reduce((a: number, b: any) => a + Number(b || 0), 0));
@@ -291,8 +306,8 @@ const eqRows = computed(() => {
     .sort((a: any, b: any) => (['fault', 'idle', 'setup', 'offline', 'run'].indexOf(a.tone) - ['fault', 'idle', 'setup', 'offline', 'run'].indexOf(b.tone)) || a.code.localeCompare(b.code));
 });
 
-// Charts (light, large text)
-const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined;
+// Charts (large text). css() reads themeState so that the colours are taken again after a light / dark switch.
+const css = (v: string) => (themeState.id, getComputedStyle(document.documentElement).getPropertyValue(v).trim() || undefined);
 const txt = computed(() => (hc.value ? '#000' : '#44536a'));
 const hourOpt = computed(() => {
   const hs = ck.value.hours, H = ck.value.hourly;
@@ -309,8 +324,8 @@ const pieOpt = computed(() => {
   return { color: [css('--hm-amber'), css('--hm-primary'), css('--hm-cyan'), '#6d5ae6', css('--hm-fault'), '#94a3b8'], tooltip: { trigger: 'item' },
     legend: { orient: 'vertical', right: 0, top: 'middle', textStyle: { color: txt.value, fontSize: 15 }, itemWidth: 12, itemHeight: 12 },
     series: [{ type: 'pie', minShowLabelAngle: 14, radius: ['48%', '74%'], center: ['34%', '52%'], label: { show: true, formatter: '{c}', color: txt.value, fontSize: 16, fontWeight: 600 }, labelLine: { length: 8, length2: 6 },
-      itemStyle: { borderColor: '#fff', borderWidth: 2 }, data: p.length ? p.map((x: any) => ({ name: x.name, value: x.n })) : [{ name: $t('screen.noDefectsToday'), value: 1, itemStyle: { color: css('--hm-run-soft') }, label: { show: false } }] }],
-    graphic: [{ type: 'text', left: '27%', top: '46%', style: { text: String(p.reduce((a: number, x: any) => a + x.n, 0)), fontSize: 30, fontWeight: 700, fill: hc.value ? '#000' : '#0f1b2d' } }] };
+      itemStyle: { borderColor: darkOn.value ? css('--hm-surface') : '#fff', borderWidth: 2 }, data: p.length ? p.map((x: any) => ({ name: x.name, value: x.n })) : [{ name: $t('screen.noDefectsToday'), value: 1, itemStyle: { color: css('--hm-run-soft') }, label: { show: false } }] }],
+    graphic: [{ type: 'text', left: '27%', top: '46%', style: { text: String(p.reduce((a: number, x: any) => a + x.n, 0)), fontSize: 30, fontWeight: 700, fill: hc.value ? '#000' : css('--hm-text') } }] };
 });
 </script>
 
@@ -418,6 +433,7 @@ const pieOpt = computed(() => {
 .ctl button { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border: 1px solid var(--hm-border); background: #fff; border-radius: 8px; font: inherit; cursor: pointer; color: var(--hm-text-2); }
 .ctl button:hover { border-color: var(--hm-primary); color: var(--hm-primary); } .ctl button.on { background: var(--hm-text); color: #fff; border-color: var(--hm-text); }
 .ctl label { display: inline-flex; align-items: center; gap: 6px; color: var(--hm-text-2); padding: 0 4px; }
+.ctl .dm { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; color: var(--hm-text-2); white-space: nowrap; } .ctl .dm > span { cursor: pointer; }
 .ctl select { height: 30px; border: 1px solid var(--hm-border); border-radius: 8px; font: inherit; padding: 0 6px; background: #fff; }
 
 /* High contrast: pure white background, black text, thick borders, more saturated status colors (bright shop floors / viewing from a distance) */
@@ -440,6 +456,7 @@ html.dark .scr-root:not(.hc)::before { filter: none; mix-blend-mode: screen; opa
 html.dark .scr-root:not(.hc) .top { border-bottom-color: var(--hm-border); }
 html.dark .scr-root:not(.hc) .kp, html.dark .scr-root:not(.hc) .panel, html.dark .scr-root:not(.hc) .foot { background: color-mix(in srgb, var(--hm-surface) 92%, transparent); border-color: var(--hm-border); box-shadow: none; }
 html.dark .scr-root:not(.hc) .scenes button { background: var(--hm-surface-2); border-color: var(--hm-border); }
+html.dark .scr-root:not(.hc) .scenes button.on { background: linear-gradient(120deg, #2563eb, #0e7490); border-color: transparent; }
 html.dark .scr-root:not(.hc) .prog { background: rgba(255, 255, 255, .6); }
 html.dark .scr-root:not(.hc) .tr { border-bottom-color: var(--hm-border); }
 html.dark .scr-root:not(.hc) .tr:nth-child(even) { background: rgba(255, 255, 255, .03); }

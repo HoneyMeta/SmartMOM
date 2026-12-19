@@ -44,10 +44,10 @@ function go(e: MouseEvent) { if (!e.ctrlKey && !e.metaKey) router.push('/andon')
 <style scoped>
 .ast { display: flex; align-items: stretch; gap: 14px; min-width: 0; }
 .sum { display: flex; align-items: center; gap: 12px; flex: none; padding-right: 14px; border-right: 1px solid var(--hm-border); min-width: 230px; }
-.lamp { display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 6px; background: var(--hm-surface-3); }
-.lamp i { width: 12px; height: 9px; border-radius: 2px; background: #cfd8e3; }
+.lamp { --lamp-off: #cfd8e3; display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 6px; background: var(--hm-surface-3); }
+.lamp i { width: 12px; height: 9px; border-radius: 2px; background: var(--lamp-off); }
 .lamp i:nth-child(3) { background: var(--hm-run); box-shadow: 0 0 6px rgba(21, 163, 74, .6); }
-.lamp.mid i:nth-child(2) { background: var(--hm-idle); box-shadow: 0 0 6px rgba(217, 154, 22, .6); } .lamp.mid i:nth-child(3), .lamp.on i:nth-child(3) { background: #cfd8e3; box-shadow: none; }
+.lamp.mid i:nth-child(2) { background: var(--hm-idle); box-shadow: 0 0 6px rgba(217, 154, 22, .6); } .lamp.mid i:nth-child(3), .lamp.on i:nth-child(3) { background: var(--lamp-off); box-shadow: none; }
 .lamp.on i:nth-child(1) { background: var(--hm-fault); box-shadow: 0 0 8px rgba(220, 43, 43, .7); animation: as-blink 1s steps(2) infinite; }
 @keyframes as-blink { 50% { opacity: .35; } }
 .st { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; }
@@ -74,4 +74,5 @@ function go(e: MouseEvent) { if (!e.ctrlKey && !e.metaKey) router.push('/andon')
 .big .lamp i { width: 16px; height: 12px; }
 @media (max-width: 760px) { .ast { flex-direction: column; } .sum { border-right: 0; padding-right: 0; } }
 @media (prefers-reduced-motion: reduce) { .marquee .lane, .lamp.on i { animation: none; } }
+html.dark .lamp { --lamp-off: #3d4f6e; } html.dark .responding .ty { color: #231600; }
 </style>

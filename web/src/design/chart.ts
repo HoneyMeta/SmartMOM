@@ -136,7 +136,7 @@ function fixPie(s: any, height: number, k = 1, dark = false) {
 // The light theme's ink (CH.text / text2 / text3, CH.axis, CH.grid and the same greys written as literals). In a dark skin a
 // label or line in these colours is dark on dark, so themed() swaps them for the skin's own ink.
 const LIGHT_INK: Record<string, 'text' | 'text2' | 'text3' | 'axis' | 'grid'> = {
-  '#0f1b2d': 'text', '#44536a': 'text2', '#7b8aa0': 'text3', '#cbd5e1': 'axis', '#edf1f6': 'grid', '#eef2f7': 'grid', '#e2e8f0': 'grid',
+  '#0f1b2d': 'text', '#44536a': 'text2', '#7b8aa0': 'text3', '#cbd5e1': 'axis', '#edf1f6': 'grid', '#e6ebf2': 'grid', '#eef2f7': 'grid', '#e2e8f0': 'grid',
 };
 const INK_KEYS = new Set(['color', 'borderColor', 'textBorderColor']);
 function inkForDark(v: any, ds: Record<string, any>, depth = 0): any {

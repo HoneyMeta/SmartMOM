@@ -460,4 +460,9 @@ kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(-
 .tile.chg { animation: hm-ai-flash 900ms var(--hm-ease); }
 .ta { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%; background: var(--hm-fault); color: #fff; font-style: normal; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 @media (prefers-reduced-motion: reduce) { .aring, .fglow, .ripple { animation: none !important; } }
+/* Dark mode: the floor was a white sheet with the light text of the dark palette on it */
+html.dark .floor { fill: var(--hm-canvas); } html.dark .gl { stroke: rgba(148, 163, 184, .1); } html.dark .cv { stroke: rgba(203, 213, 225, .16); } html.dark .ht { stroke: rgba(148, 163, 184, .3); }
+html.dark .area rect { fill: rgba(96, 165, 250, .04); } html.dark .area.alt rect { fill: rgba(34, 211, 238, .05); } html.dark .area .sep { stroke: rgba(96, 165, 250, .3); }
+html.dark .wall { stroke: #3d5377; } html.dark .deco-l { stroke: rgba(203, 213, 225, .25); } html.dark .k-buffer .body { fill: var(--hm-surface-2); }
+html.dark .lb.out { stroke: rgba(11, 18, 32, .9); } html.dark .wip text { fill: var(--hm-canvas); }
 </style>

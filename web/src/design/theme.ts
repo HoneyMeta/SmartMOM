@@ -38,6 +38,15 @@ export function toggleDark(wantDark?: boolean) {
   if (next !== themeState.dark) setTheme(next ? 'dark' : 'cobalt');
 }
 
+/** Shows light or dark without storing it: a page with its own choice (the shop-floor display). initTheme() goes back to the stored one. */
+export function showDark(dark: boolean) {
+  const id: ThemeId = dark ? 'dark' : 'cobalt';
+  if (themeState.id === id) return;
+  themeState.id = id;
+  themeState.dark = dark;
+  applyDom(id);
+}
+
 export function initTheme() {
   const id = readStored();
   themeState.id = id;
