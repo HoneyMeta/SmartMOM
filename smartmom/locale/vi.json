@@ -18339,5 +18339,7 @@
 "数据不足：本期没有来料数据，不计总分和等级": "Dữ liệu không đủ: kỳ này không có dữ liệu hàng đến nên không tính tổng điểm và xếp hạng",
 "近 {d} 天：没有来料数据，质量绩效分数据不足（不计分、不评等级）；SCAR {s} 张": "{d} ngày gần đây: không có dữ liệu hàng đến nên điểm chất lượng không đủ dữ liệu (không chấm điểm, không xếp hạng); SCAR: {s} phiếu",
 "班次顺序里没有这些班次编码：{v}": "Các mã ca trong thứ tự ca không tồn tại: {v}",
-"班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次": "Mã ca, phân tách bằng dấu phẩy (kiểm tra khi lưu); để trống = các ca đang dùng sắp theo giờ bắt đầu"
+"班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次": "Mã ca, phân tách bằng dấu phẩy (kiểm tra khi lưu); để trống = các ca đang dùng sắp theo giờ bắt đầu",
+"inbox 站内信、sms 短信、voice 语音、wechat 企业微信、dingtalk 钉钉，逗号分隔；列了外部渠道时，安灯路由的外部通知只按这里列的发给他；只写 inbox 或空 = 不限": "inbox tin nội bộ, sms SMS, voice gọi thoại, wechat WeCom, dingtalk DingTalk, phân tách bằng dấu phẩy; khi có kênh bên ngoài, định tuyến andon chỉ gửi thông báo bên ngoài cho người này qua các kênh đó; chỉ inbox hoặc trống = không giới hạn",
+"equipment,quality…；安灯路由只把这些类型的安灯发给他；空 = 全部": "equipment,quality…; định tuyến andon chỉ gửi các loại andon này cho người này; trống = tất cả"
 }

@@ -18338,5 +18338,7 @@
 "数据不足：本期没有来料数据，不计总分和等级": "Insufficient data: no incoming deliveries this period, so no total score or grade",
 "近 {d} 天：没有来料数据，质量绩效分数据不足（不计分、不评等级）；SCAR {s} 张": "Last {d} days: no incoming deliveries, so the quality score has insufficient data (not scored, no grade); SCARs: {s}",
 "班次顺序里没有这些班次编码：{v}": "These shift codes in the shift order do not exist: {v}",
-"班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次": "Shift codes separated by commas (checked on save); empty = active shifts ordered by start time"
+"班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次": "Shift codes separated by commas (checked on save); empty = active shifts ordered by start time",
+"inbox 站内信、sms 短信、voice 语音、wechat 企业微信、dingtalk 钉钉，逗号分隔；列了外部渠道时，安灯路由的外部通知只按这里列的发给他；只写 inbox 或空 = 不限": "inbox in-app, sms SMS, voice voice call, wechat WeCom, dingtalk DingTalk, comma separated; when external channels are listed, andon routing sends external notices to this person only on those; inbox only or empty = no restriction",
+"equipment,quality…；安灯路由只把这些类型的安灯发给他；空 = 全部": "equipment,quality…; andon routing sends only these andon types to this person; empty = all"
 }

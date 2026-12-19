@@ -217,7 +217,8 @@ ENTITIES_MES = [
       order='seq', menu=False),
     E('alert_person', '告警人员', '安灯通知', [
         R('employee', '员工', 'employee', req=True), S('phone', '电话'), S('role', '角色'), R('workshop', '所属车间', 'workshop'),
-        S('channels', '通信渠道', default='inbox', hint=CHANNELS_HINT), S('atypes', '接收安灯类型', hint='equipment,quality…；空 = 全部'),
+        S('channels', '通信渠道', default='inbox', hint='inbox 站内信、sms 短信、voice 语音、wechat 企业微信、dingtalk 钉钉，逗号分隔；列了外部渠道时，安灯路由的外部通知只按这里列的发给他；只写 inbox 或空 = 不限'),
+        S('atypes', '接收安灯类型', hint='equipment,quality…；安灯路由只把这些类型的安灯发给他；空 = 全部'),
         N('delivery_rate', '送达率 %', ro=True), B('enabled', '启用', default=True)], order='employee'),
     E('andon_route', '安灯路由策略', '安灯通知', [
         NAME('策略名'), S('atypes', '触发安灯类型', hint='equipment,quality,material,safety,other 逗号分隔；空 = 全部'), S('stations', '工位范围', hint='工位 / 设备编码前缀，逗号分隔；空 = 全部'),

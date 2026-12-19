@@ -5,6 +5,7 @@
 A 停用的班次不参与排产（日历的班次清单里写了也不排）
 B 排班计划的班次顺序认全角逗号、顿号，保存时检查编码
 C 账号角色串认全角逗号、顿号
+D 告警人员的“接收安灯类型”和“通信渠道”在安灯路由里生效
 """
 import json
 import os
@@ -99,6 +100,23 @@ from smartmom.sysadmin import security  # noqa: E402
 with db.engine.connect() as c:
     needs = seed.needs_admin(c)
 ok('C2 角色判断都走同一个拆分（安全策略按角色、是否已有管理员）', security._roles_of({'roles': 'qc、leader'}) == {'qc', 'leader'} and not needs, needs)
+
+# ── D 告警人员的接收类型和渠道 ──
+from smartmom.mes_ext import andon_route  # noqa: E402
+with db.engine.begin() as c:
+    emp = db.insert(c, 'employee', {'code': 'E1', 'name': '张三'}, raw=True)
+    grp = db.insert(c, 'contact_group', {'name': '设备组'}, raw=True)
+    db.insert(c, 'contact_member', {'group': grp, 'employee': emp, 'seq': 1}, raw=True)
+    db.insert(c, 'alert_person', {'employee': emp, 'channels': 'sms', 'atypes': 'quality', 'enabled': True}, raw=True)
+    rt = db.insert(c, 'andon_route', {'name': 'R1', 'enabled': True}, raw=True)
+    a1 = db.insert(c, 'andon', {'code': 'AD1', 'atype': 'equipment', 'description': '停机', 'status': 'open', 'raised_at': db.clock.now()}, raw=True)
+    a2 = db.insert(c, 'andon', {'code': 'AD2', 'atype': 'quality', 'description': '尺寸', 'status': 'open', 'raised_at': db.clock.now()}, raw=True)
+    step = {'group': grp, 'roles': '', 'channels': 'inbox,voice'}
+    n_eq = andon_route.send_step(c, db.get(c, 'andon', a1), db.get(c, 'andon_route', rt), 1, 1, step, 0)
+    n_q = andon_route.send_step(c, db.get(c, 'andon', a2), db.get(c, 'andon_route', rt), 1, 1, step, 0)
+    chs = [x['channel'] for x in db.rows(c, 'andon_notify', andon=a2)]
+ok('D1 告警人员“接收安灯类型”：别的类型不发给他', n_eq == 0, n_eq)
+ok('D2 告警人员列了外部渠道：路由的外部渠道只走他列的（voice 不发，站内照发）', n_q == 1 and chs == ['inbox'], (n_q, chs))
 
 n = sum(1 for _, x in results if x)
 print(f'\n{n}/{len(results)} passed')

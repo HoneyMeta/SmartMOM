@@ -161,13 +161,19 @@ def send_step(c, andon, route, idx, attempt, step, minutes):
         title = _tr('[升级 {i}] ', i=idx) + title
     n = 0
     for uname, emp, phone, name, role in recipients(c, step, andon):
+        ap = db.get(c, 'alert_person', employee=emp) if emp else None
+        types = _split((ap or {}).get('atypes'))
+        if ap and ap.get('enabled') is not False and types and andon['atype'] not in types:
+            continue             # 告警人员的“接收安灯类型”不含这类安灯：不发给他
+        own = [x for x in _split((ap or {}).get('channels')) if x != 'inbox']   # 告警人员列了外部渠道：外部渠道只走他列的
         for ch in _split(step['channels']) or ['inbox']:
             status = 'sent'
+            if ch != 'inbox' and own and ch not in own:
+                continue
             if ch == 'inbox':
                 c.execute(TABLES['notice'].insert().values(title=title, content=body, to_role=role, to_user=uname, channel='inbox', level='urgent' if idx > 1 else 'warn',
                                                            link=f"/e/andon?id={andon['id']}", source=_tr('安灯路由'), read=False, time=now(), created_at=now(), updated_at=now()))
             else:
-                ap = db.get(c, 'alert_person', employee=emp) if emp else None
                 if ap and not ap['enabled']:
                     continue
                 eid = emit(c, 'andon.notify', 'andon', andon['code'], {'channel': ch, 'to': name, 'phone': phone or (ap or {}).get('phone'), 'role': role,
