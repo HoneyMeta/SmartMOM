@@ -118,10 +118,17 @@ def place(avail, earliest: datetime, dur: timedelta):
 
 
 # ---------------- 读取约束 ----------------
+def _drop_off(ws, off):
+    """日历给出的时段里去掉停用班次的（日历的轮班模式 / 班次清单不看“排产启用”）；不是班次编码的时段（*、半天等）留着。"""
+    return [w for w in ws if w[2] not in off] if off else ws
+
+
 def load_context(c, now, overrides=None):
     ov = overrides or {}
     ctx = {'now': now}
-    shifts = [s for s in db.rows(c, 'shift') if s.get('active') is not False]
+    all_shifts = db.rows(c, 'shift')
+    shifts = [s for s in all_shifts if s.get('active') is not False]
+    off = frozenset(s['code'] for s in all_shifts if s.get('active') is False)
     ctx['shifts'] = shifts
     ctx['windows'] = shift_windows(shifts, now) if shifts else [(now - timedelta(days=1), now + timedelta(days=HORIZON_D), '*')]
     for h in WINDOW_HOOKS:
@@ -130,7 +137,7 @@ def load_context(c, now, overrides=None):
         except Exception:      # noqa: BLE001
             w = None
         if w is not None:
-            ctx['windows'] = w or [(now, now, '*')]
+            ctx['windows'] = _drop_off(w, off) or [(now, now, '*')]
             break
     # 设备（按工位组）
     eqs = {e['id']: e for e in db.rows(c, 'equipment')}

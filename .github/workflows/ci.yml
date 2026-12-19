@@ -98,6 +98,9 @@ jobs:
           python tests/mqtt_reconnect_check.py
           python tests/flowcard_route_check.py
 
+      - name: Settings that work as described (inactive shifts, separators, andon recipients, connector operations)
+        run: python tests/fix202_check.py
+
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
 
