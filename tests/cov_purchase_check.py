@@ -7,7 +7,7 @@ C 准入申请：带出检查项、提交（建草稿供应商）、安排现场
 D 现场稽核：发现项计数、扣分、得分、结论（否决项）、闭环率、报告号 / 下次稽核日、报告
 E 冻结与解冻：影响分析、审批 → 执行、按环节拦截（下单 / 收货 / 开票 / 付款 / 记账）、全面冻结同步主数据冻结与恢复、到期自动解冻、通知
 F 黑名单：生效（主档停用、禁止交易、草稿订单取消）、同名 / 同税号建档拦截、集团连坐、永久不能解除、解除进入观察期、留痕
-G 寻源：请购 → 询价（单据转换控量 / 反写）、发出（每家一张报价）、报价阶梯 / 排名 / 较最低价、询比价评分与推荐（没有质量 / 服务数据不计分）、定标（偏离推荐要理由）、转合同、报价下推订单（反写已下单）
+G 寻源：请购 → 询价（单据转换控量 / 反写）、发出（每家一张报价）、报价阶梯 / 排名 / 较最低价、询比价评分与推荐（没有交期 / 质量 / 服务数据不计分）、定标（偏离推荐要理由）、转合同、报价下推订单（反写已下单）
 H 价目表 / 合同 / 取价：上期价 / 调幅 / 年化影响、生效；取价优先级 合同 → 价目表 → 供货清单 → 历史价；合同阶梯价、生成订单（控量）、履约进度、续签、终止
 I 变更管理：订单发起变更 → 审批 → 反写（数量不少于已收）、供应商确认 / 拒绝、价目表调价申请、合同到期日变更
 J 到货通知：订单 → 到货通知（控量、只能一张订单）、审核 / 发运 / 到货 / 拒收、下推收货（拒收不进入）、收货送检后反写已收与完成率
@@ -454,6 +454,25 @@ ok('G17 甲有了质量绩效分 70：重新评分时取到 70 计入，备注�
    c1['s_quality'] == 70 and c1['s_service'] is None and '服务分' in (c1['remark'] or '') and '质量分' not in (c1['remark'] or '')
    and abs(c1['total'] - wt_(S1, (60, c1['s_price']), (20, c1['s_delivery']), (10, 70))) < 0.01, (c1['s_quality'], c1['remark'], c1['total']))
 tx(lambda c: db.update(c, 'supplier', S1, {'q_score': None}, raw=True))
+q1l_ = [x['id'] for x in lines('pu_quote_line', 'quote', qs[S1]['id'])]
+tx(lambda c: [db.update(c, 'pu_quote', qs[S1]['id'], {'lead_days': None}, raw=True)] + [db.update(c, 'pu_quote_line', i, {'lead_days': 0}, raw=True) for i in q1l_])
+act('pu_compare', CMP, 'score')
+c1 = {x['supplier']: x for x in lines('pu_compare_line', 'cmp', CMP)}[S1]
+ai_ = act('pu_compare', CMP, 'ai')['text']
+ok('G18 甲的报价没填交期：交期分为空（以前按 100 分），备注写交期分 / 服务分数据不足，总分只按价格 / 质量（权重 60 / 10）算，AI 比价摘要交期显示 —',
+   c1['s_delivery'] is None and all(k in (c1['remark'] or '') for k in ('交期分', '服务分')) and c1['s_quality'] is not None
+   and abs(c1['total'] - wt_(S1, (60, c1['s_price']), (10, c1['s_quality']))) < 0.01
+   and any('交期 — /' in ln_ and '甲' in ln_ for ln_ in ai_.splitlines()), (c1['s_delivery'], c1['remark'], c1['s_price'], c1['s_quality'], c1['total'], ai_[:300]))
+put('pu_compare_line', c1['id'], {'remark': '供应商口头承诺 7 天，书面确认中'})
+act('pu_compare', CMP, 'score')
+c1 = {x['supplier']: x for x in lines('pu_compare_line', 'cmp', CMP)}[S1]
+ok('G19 手填的备注重新评分时不覆盖（交期分仍为空）', c1['remark'] == '供应商口头承诺 7 天，书面确认中' and c1['s_delivery'] is None, (c1['remark'], c1['s_delivery']))
+put('pu_compare_line', c1['id'], {'remark': None})
+tx(lambda c: [db.update(c, 'pu_quote', qs[S1]['id'], {'lead_days': 10}, raw=True)] + [db.update(c, 'pu_quote_line', i, {'lead_days': 10}, raw=True) for i in q1l_])
+act('pu_compare', CMP, 'score')
+c1 = {x['supplier']: x for x in lines('pu_compare_line', 'cmp', CMP)}[S1]
+ok('G20 补上交期 10 天：交期分 = 最短 5 ÷ 10 × 100 = 50，备注回到只写服务分数据不足', c1['s_delivery'] == 50 and '交期分' not in (c1['remark'] or '') and '服务分' in (c1['remark'] or ''),
+   (c1['s_delivery'], c1['remark']))
 put('pu_compare_line', cls[S3]['id'], {'s_quality': 100, 's_service': 100})
 put('pu_compare', CMP, {'w_price': 20, 'w_delivery': 60, 'w_quality': 10, 'w_service': 10})
 act('pu_compare', CMP, 'score')

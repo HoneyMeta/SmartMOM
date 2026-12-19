@@ -119,9 +119,9 @@ def compare(c, cm):
     ls = K.lines(c, 'pu_compare_line', 'cmp', cm['id'])
     out = [_tr('有效报价 {n} 家，最高较最低价差 {s}%；系统推荐 {r}（{v} 分）。', n=cm.get('n_valid') or 0, s=cm.get('spread_pct') or 0, r=K.sup_label(c, cm.get('rec_sup')) or '—',
                v=cm.get('rec_score') or 0)]
-    dash = lambda v: '—' if v is None else v      # noqa: E731 —— 没有质量 / 服务数据的不打分
+    dash = lambda v: '—' if v is None else v      # noqa: E731 —— 没有交期 / 质量 / 服务数据的不打分
     for x in ls[:5]:
-        out.append(_tr('- {s}：价格 {p} / 交期 {d} / 质量 {q} / 服务 {v} → {t}', s=K.sup_label(c, x['supplier']), p=x['s_price'], d=x['s_delivery'], q=dash(x['s_quality']),
+        out.append(_tr('- {s}：价格 {p} / 交期 {d} / 质量 {q} / 服务 {v} → {t}', s=K.sup_label(c, x['supplier']), p=x['s_price'], d=dash(x['s_delivery']), q=dash(x['s_quality']),
                        v=dash(x['s_service']), t=x['total']))
     if (cm.get('spread_pct') or 0) >= 15:
         out.append(_tr('价差 ≥ 15%：核对规格与报价口径是否一致，必要时二轮议价。'))

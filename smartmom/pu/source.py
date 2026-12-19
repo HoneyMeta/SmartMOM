@@ -2,6 +2,7 @@
 询比价（价格 / 交期 / 质量 / 服务权重评分、推荐、定标、转合同）、采购价目表（上期价、调幅、年化影响、到期续用）、采购合同（阶梯价、
 履约进度、生成订单、续签、终止、取价优先级最高）、变更管理（订单 / 合同 / 价目表统一入口：审批、供应商确认、反写原单）。"""
 from datetime import timedelta
+from itertools import combinations
 
 import sqlalchemy as sa
 from fastapi import HTTPException
@@ -325,12 +326,19 @@ def _no_data_note(missing):
     return _tr('数据不足：{x}不计分', x=_tr('、').join(missing)) if missing else None
 
 
-NO_DATA_ITEMS = ('质量分', '服务分')
+NO_DATA_ITEMS = ('交期分', '质量分', '服务分')
+
+
+def _auto_notes():
+    """系统自动写的“数据不足”备注（各种缺项组合，顺序同 NO_DATA_ITEMS）：重新评分时跟着变，手填的备注不动。"""
+    items = [_tr(x) for x in NO_DATA_ITEMS]
+    return {_no_data_note(list(m)) for n in range(1, len(items) + 1) for m in combinations(items, n)}
 
 
 def score(c, cid):
     """按权重评分：价格分 = 最低价 ÷ 报价 × 100；交期分 = 最短交期 ÷ 交期 × 100；质量分 / 服务分可手填，空的取供应商质量绩效分 / 绩效记分卡；
-    最低价法只看价格。质量分 / 服务分没有数据：不打分（备注写“数据不足”），加权总分只按有分的项、权重归一（和 2.0.1 记分卡同一口径；以前默认 80 分）。"""
+    最低价法只看价格。质量分 / 服务分没有数据：不打分（备注写“数据不足”），加权总分只按有分的项、权重归一（和供应商质量记分卡同一口径；以前默认 80 分）。
+    报价没填交期（交期天数空或 0）同样不打交期分（以前按 100 分算）。"""
     cm = db.get(c, 'pu_compare', cid)
     rfq = db.get(c, 'pu_rfq', cm['rfq']) or {}
     allq = _quotes(c, cm['rfq'], valid=False)
@@ -346,7 +354,7 @@ def score(c, cid):
         ex = have.get(q['id']) or {}
         sp = round(low / q['amount'] * 100, 1) if low else 0
         lead = int(q.get('lead_days') or 0)
-        sd = round(min_lead / lead * 100, 1) if lead and min_lead else 100.0
+        sd = round(min_lead / lead * 100, 1) if lead and min_lead else None       # 没有交期：不打分（以前 100 分）
         sq = K.num(ex.get('s_quality')) if ex.get('s_quality') is not None else _quality_score(c, q['supplier'])
         ss = K.num(ex.get('s_service')) if ex.get('s_service') is not None else _service_score(c, q['supplier'])
         if cm['method'] == 'lowest':
@@ -356,13 +364,13 @@ def score(c, cid):
             tot = round(sum(a * b for a, b in have_) / (sum(a for a, _ in have_) or wsum), 2)
         scored.append((q, sp, sd, sq, ss, tot, ex))
     scored.sort(key=lambda x: (-x[5], x[0]['amount']))
-    autos = {_no_data_note(m) for m in ([_tr(NO_DATA_ITEMS[0])], [_tr(NO_DATA_ITEMS[1])], [_tr(x) for x in NO_DATA_ITEMS])}
+    autos = _auto_notes()
     for i, (q, sp, sd, sq, ss, tot, ex) in enumerate(scored):
         vals = {'seq': i + 1, 'supplier': q['supplier'], 'quote': q['id'], 'amount': q['amount'], 'vs_low': round((q['amount'] - low) / low * 100, 2) if low else None,
                 'lead_days': q.get('lead_days'), 'promise_date': q.get('avail_date'), 'moq': q.get('moq'), 'pay_text': K.label(c, 'pay_term', q.get('pay_term')) if q.get('pay_term') else '',
                 's_price': sp, 's_delivery': sd, 's_quality': sq, 's_service': ss, 'total': tot, 'rank': i + 1,
                 'verdict': 'rec' if i == 0 else 'ok' if tot >= 60 else 'reject'}
-        note = _no_data_note([_tr(k) for k, v in zip(NO_DATA_ITEMS, (sq, ss)) if v is None])
+        note = _no_data_note([_tr(k) for k, v in zip(NO_DATA_ITEMS, (sd, sq, ss)) if v is None])
         if not ex.get('remark') or ex.get('remark') in autos:          # 自动写的“数据不足”跟着变；手填的备注不动
             vals['remark'] = note
         if ex:
