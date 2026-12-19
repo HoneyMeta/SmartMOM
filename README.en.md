@@ -308,19 +308,19 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.1 (2026-12-17)</b></summary>
+<summary><b>Latest release v2.0.2 (2026-12-19)</b></summary>
 
-- Newly open modules: warehouse, purchasing and suppliers, sales and customers, planning, outsourcing, quality system,
-  assets and equipment health, product development, IoT platform, master data governance.
-- The platform gains document flow, business rules, numbering rules, print templates, the open and integration
-  platforms, single sign-on and a presentation mode.
-- A "by system" menu, now the default (also after an upgrade from 1.x). The "by domain" menu is still there: switch under
-  **Platform & Administration → Interface → Menu Scheme** or set `MOM_NAV_SCHEME=domain`. The interface is now also available
-  in Vietnamese and Traditional Chinese.
-- Security: stored passwords and tokens are no longer shown to anyone without the right to them, and resetting a password
-  no longer writes it to the audit log. Change passwords that an administrator reset before the upgrade.
-- 1.4.0 and 1.5.x databases are upgraded at startup and keep their data; one new Python package. Back up first. Full
-  history in [CHANGELOG.md](CHANGELOG.md).
+- Shortage alerts, reservations and low-stock warnings count usable stock only; stock waiting for inspection, frozen or
+  in transit is no longer taken as available.
+- A production receipt needs enough passed final inspections and is blocked by an open nonconformance on the work
+  order. Changing or deleting a production report updates the operation totals.
+- Shifts switched off are no longer scheduled; roles and shift orders typed with full-width commas work; the andon types
+  and channels of an alert person, and the idempotency key of connector operations, take effect.
+- Suppliers without data no longer get full marks; BOM lines have their own base quantity; employee post, skills, trade
+  and skill level are drop-downs; the command centre display has its own dark mode switch; industry template counts
+  match what was made.
+- 2.0.1 databases are upgraded at startup (migrations v0889, v0891); no new packages. Coming from 1.x, read the 2.0.1
+  notes first. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 

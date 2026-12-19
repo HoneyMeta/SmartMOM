@@ -1,5 +1,60 @@
 # Changelog
 
+## 2.0.2 (2026-12-19)
+
+Fixes for stock, production and quality checks, for settings that were stored but did not work, and a few smaller
+improvements. Migrations v0889 (item counts of inspection templates) and v0891 (base quantity of BOM lines). No new
+packages. A 2.0.1 database is upgraded at startup.
+
+### Stock and production
+
+- Reservations, capable-to-promise, due-date warnings, the AI shortage watch, the home low-stock alert and the warehouse
+  overview count usable stock only. Stock waiting for inspection, defective, frozen, on quality hold or in transit was
+  counted as available, so shortages were missed.
+- Production receipt under "passed final inspection before receipt": the passed final inspections must cover the
+  quantity received, and an open nonconformance on the work order blocks the receipt. Before, one old passed
+  inspection released every later receipt, and receipts posted from a receiving task were not checked.
+- Changing or deleting a production report updates the operation totals and the nonconformance the report registered,
+  with an audit entry. Before, only the report changed.
+- BOM lines have their own base quantity (default 1): usage = quantity / line base / header base. Copy, compare and
+  EBOM to MBOM follow it. Usage and base show every decimal they have.
+- Scheduling: shifts switched off for scheduling are no longer planned when the calendar names them.
+- Shift plans accept full-width commas and enumeration commas in the shift order. An unknown shift code is refused on
+  save; before, the plan silently used all shifts.
+
+### Purchasing and quality
+
+- Supplier quality score: items without data no longer count as full marks. Without incoming deliveries in the period
+  the score and grade stay empty ("insufficient data") and the supplier is not ranked.
+- Sourcing comparison: quality, service and lead time without data are not scored (they defaulted to 80 or 100); the
+  total uses the scored items and the remark says which were left out.
+
+### Settings, notifications and integration
+
+- Roles typed with a full-width comma or an enumeration comma work. Before, such a user lost all roles.
+- Andon routing follows the andon types and channels set on an alert person.
+- Connector operations: the idempotency key is used; a key that was already submitted successfully is skipped and the
+  request carries an Idempotency-Key header. A request body template that is not valid JSON is refused instead of
+  sending an empty body.
+- IoT commands: a reply that arrives after the timeout leaves the command "timed out" and is kept as a late reply.
+
+### Pages
+
+- Employee: job post and skills are picked from job posts and operations; trade and skill level are option lists that
+  can be extended under Dictionaries. Text entered before is kept.
+- Number fields show their hint on hover.
+- The command centre display (`/screen`) has its own dark mode switch (key D, `?dark=1`). It follows the main pages
+  until it is switched there; high contrast wins over dark. The plant map and the Andon lamp are dark in dark mode too.
+- Industry templates: the preview and the application record show the same totals, with system parameters counted
+  separately. The kit menu "template data" counts records that still exist (inspection templates as templates, not
+  import rows). Imported inspection templates get their item count; migration v0889 repairs existing databases.
+- Copying a record starts task and check lines (handover open items, review actions, onboarding checklists and the
+  like) at their default status again. History lines, label pool numbers and workstation bindings are not copied.
+
+Tests: `fix202_check` (new, in CI); additions to `bp_check`, `bom_sync_check`, `copy_lines_check`, `cov_mes_check`,
+`cov_purchase_check`, `cov_qms_check`, `cov_sales_check`, `cov_wms_check`, `iot_platform_check`, `nav_scheme_check` and
+`pick_fields_check`.
+
 ## 2.0.1 (2026-12-17)
 
 The operations base grows from a production core to the whole plant: full warehouse, purchasing, sales, planning,
