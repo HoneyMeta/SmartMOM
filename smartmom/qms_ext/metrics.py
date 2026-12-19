@@ -382,19 +382,31 @@ def supplier_score(c, supplier_id, start: date, end: date) -> dict:
     late = sum(1 for x in scars if x.get('due') and ((x.get('responded_at') and K.as_date(x['responded_at']) > x['due']) or (not x.get('responded_at') and K.today() > x['due'])))
     open_ = sum(1 for x in scars if x['status'] not in ('verified', 'closed'))
     avg_resp = round(sum(resp) / len(resp), 1) if resp else None
-    parts = []
-    s_pass = (pass_rate if pass_rate is not None else 100) / 100
-    s_ppm = max(0.0, 1 - (ppm or 0) / 10000)
-    s_otd = (otd if otd is not None else 100) / 100
-    s_resp = 1.0 if avg_resp is None or avg_resp <= 7 else max(0.0, 1 - (avg_resp - 7) / 23)
-    s_scar = 1.0 if not scars else (len(scars) - open_) / len(scars)
-    total = round(40 * s_pass + 20 * s_ppm + 25 * s_otd + 10 * s_resp + 5 * s_scar, 1) if (lines or scars) else None
-    parts = [{'k': _tr('来料合格率'), 'w': 40, 's': round(s_pass * 40, 1)}, {'k': 'PPM', 'w': 20, 's': round(s_ppm * 20, 1)}, {'k': _tr('交付达成'), 'w': 25, 's': round(s_otd * 25, 1)},
-             {'k': _tr('响应时效'), 'w': 10, 's': round(s_resp * 10, 1)}, {'k': _tr('SCAR关闭'), 'w': 5, 's': round(s_scar * 5, 1)}]
+    # 没有数据的项不打分（和采购记分卡 pu/perf 同一口径，2.0.2）：以前缺的项按满分算，只有 SCAR、没有来料的供应商总分 100、等级 A。
+    #   来料合格率 / PPM / 交付：本期没有来料（或来料还没判定）就没有数据；响应时效：有 SCAR 但还没回复 → 没有数据；
+    #   本期有来料、没有 SCAR → 响应 / SCAR 关闭照旧算满分（交过货、没出要整改的问题，是数据）；
+    #   来料三项都没有数据 → 总分、等级为空（数据不足），不参与排名：只凭 SCAR 的响应 / 关闭打不出质量总分；
+    #   其余按有数据的项加权（权重归一）。
+    s_pass = pass_rate / 100 if pass_rate is not None else None
+    s_ppm = max(0.0, 1 - ppm / 10000) if ppm is not None else None
+    s_otd = otd / 100 if otd is not None else None
+    if scars:
+        s_resp = None if avg_resp is None else 1.0 if avg_resp <= 7 else max(0.0, 1 - (avg_resp - 7) / 23)
+        s_scar = (len(scars) - open_) / len(scars)
+    else:
+        s_resp = s_scar = 1.0 if lines else None
+    items = [(_tr('来料合格率'), 40, s_pass), ('PPM', 20, s_ppm), (_tr('交付达成'), 25, s_otd), (_tr('响应时效'), 10, s_resp), (_tr('SCAR关闭'), 5, s_scar)]
+    incoming = any(s is not None for _, _, s in items[:3])
+    wsum = sum(w for _, w, s in items if s is not None)
+    total = round(sum(w * s for _, w, s in items if s is not None) / wsum * 100, 1) if incoming and wsum else None
+    parts = [{'k': k, 'w': w, 's': round(s * w, 1)} if s is not None else {'k': k, 'w': w, 's': None, 'note': _tr('无数据，不计分')} for k, w, s in items]
+    detail = {'lots': len(lines), 'judged': len(judged), 'exempt': exempt, 'qty': qty, 'scars': len(scars), 'parts': parts}
+    if total is None:
+        detail['note'] = _tr('数据不足：本期没有来料数据，不计总分和等级')
     return {'pass_rate': pass_rate, 'ppm': ppm, 'otd': otd, 'resp_days': avg_resp,
             'resp_text': (_tr('准时') if not late else _tr('超时{n}次', n=late)) if scars else _tr('无 SCAR'),
             'scar_open': open_, 'scar_text': (_tr('已关闭') if not open_ else _tr('{n}项开放', n=open_)) if scars else '—', 'total': total, 'grade': grade_of(total),
-            'detail': {'lots': len(lines), 'judged': len(judged), 'exempt': exempt, 'qty': qty, 'scars': len(scars), 'parts': parts}}
+            'detail': detail}
 
 
 def compute_perf(c, period, supplier=None) -> list:
@@ -427,7 +439,9 @@ def _perf_compute(c, r, body, user):
     vals = {k: sc[k] for k in ('pass_rate', 'ppm', 'otd', 'resp_days', 'resp_text', 'scar_open', 'scar_text', 'total', 'grade', 'detail')}
     db.update(c, 'supplier_perf', r['id'], {**vals, 'status': 'done'}, raw=True)
     db.update(c, 'supplier', r['supplier'], {'iqc_rate': sc['pass_rate'], 'q_score': sc['total'], 'grade': sc['grade']}, raw=True)
-    return {'msg': _tr('总分 {t}，等级 {g}', t=sc['total'] if sc['total'] is not None else '—', g=sc['grade'] or '—')}
+    if sc['total'] is None:
+        return {'msg': _tr('数据不足：本期没有来料数据，不计总分和等级')}
+    return {'msg': _tr('总分 {t}，等级 {g}', t=sc['total'], g=sc['grade'] or '—')}
 
 
 @K.on_save('supplier_perf')
@@ -441,8 +455,11 @@ def _sup_refresh(c, sp, body, user):
     e = K.today() + timedelta(days=1)
     sc = supplier_score(c, sp['id'], e - timedelta(days=int(body.get('days') or 90)), e)
     db.update(c, 'supplier', sp['id'], {'iqc_rate': sc['pass_rate'], 'q_score': sc['total'], 'grade': sc['grade']}, raw=True)
-    return {'msg': _tr('近 {d} 天：来料合格率 {p}%，PPM {ppm}，交付 {o}%，质量绩效分 {t}（{g}）', d=int(body.get('days') or 90), p=sc['pass_rate'] if sc['pass_rate'] is not None else '—',
-                       ppm=sc['ppm'] if sc['ppm'] is not None else '—', o=sc['otd'] if sc['otd'] is not None else '—', t=sc['total'] if sc['total'] is not None else '—',
+    d = int(body.get('days') or 90)
+    if sc['total'] is None:          # 没有来料数据：不给分（以前缺的项按满分算）
+        return {'msg': _tr('近 {d} 天：没有来料数据，质量绩效分数据不足（不计分、不评等级）；SCAR {s} 张', d=d, s=(sc['detail'] or {}).get('scars') or 0)}
+    return {'msg': _tr('近 {d} 天：来料合格率 {p}%，PPM {ppm}，交付 {o}%，质量绩效分 {t}（{g}）', d=d, p=sc['pass_rate'] if sc['pass_rate'] is not None else '—',
+                       ppm=sc['ppm'] if sc['ppm'] is not None else '—', o=sc['otd'] if sc['otd'] is not None else '—', t=sc['total'],
                        g=sc['grade'] or '—')}
 
 

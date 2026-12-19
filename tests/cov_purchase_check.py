@@ -7,7 +7,7 @@ C 准入申请：带出检查项、提交（建草稿供应商）、安排现场
 D 现场稽核：发现项计数、扣分、得分、结论（否决项）、闭环率、报告号 / 下次稽核日、报告
 E 冻结与解冻：影响分析、审批 → 执行、按环节拦截（下单 / 收货 / 开票 / 付款 / 记账）、全面冻结同步主数据冻结与恢复、到期自动解冻、通知
 F 黑名单：生效（主档停用、禁止交易、草稿订单取消）、同名 / 同税号建档拦截、集团连坐、永久不能解除、解除进入观察期、留痕
-G 寻源：请购 → 询价（单据转换控量 / 反写）、发出（每家一张报价）、报价阶梯 / 排名 / 较最低价、询比价评分与推荐、定标（偏离推荐要理由）、转合同、报价下推订单（反写已下单）
+G 寻源：请购 → 询价（单据转换控量 / 反写）、发出（每家一张报价）、报价阶梯 / 排名 / 较最低价、询比价评分与推荐（没有质量 / 服务数据不计分）、定标（偏离推荐要理由）、转合同、报价下推订单（反写已下单）
 H 价目表 / 合同 / 取价：上期价 / 调幅 / 年化影响、生效；取价优先级 合同 → 价目表 → 供货清单 → 历史价；合同阶梯价、生成订单（控量）、履约进度、续签、终止
 I 变更管理：订单发起变更 → 审批 → 反写（数量不少于已收）、供应商确认 / 拒绝、价目表调价申请、合同到期日变更
 J 到货通知：订单 → 到货通知（控量、只能一张订单）、审核 / 发运 / 到货 / 拒收、下推收货（拒收不进入）、收货送检后反写已收与完成率
@@ -442,6 +442,18 @@ cm = get('pu_compare', CMP)
 cls = {x['supplier']: x for x in lines('pu_compare_line', 'cmp', CMP)}
 ok('G8 询比价：有效报价 3、最低价 = 乙、价差 %、价格分 / 交期分、加权总分排序', cm['n_valid'] == 3 and cm['low_sup'] == S2 and cm['spread_pct'] > 0 and cls[S2]['s_price'] == 100
    and cls[S3]['s_delivery'] == 100 and cm['rec_sup'] in (S1, S2, S3), (cm['rec_sup'], [(k, v['total']) for k, v in cls.items()]))
+wt_ = lambda x, *ws: round(sum(w * s for w, s in ws) / sum(w for w, _ in ws), 2)       # noqa: E731
+ok('G16 三家都没有质量绩效 / 绩效记分卡：质量分、服务分为空（以前默认 80 分），备注“数据不足”，加权总分只按价格、交期（权重 60 / 20）算',
+   all(cls[s]['s_quality'] is None and cls[s]['s_service'] is None and '数据不足' in (cls[s]['remark'] or '') for s in (S1, S2, S3))
+   and all(abs(cls[s]['total'] - wt_(s, (60, cls[s]['s_price']), (20, cls[s]['s_delivery']))) < 0.01 for s in (S1, S2, S3)),
+   [(cls[s]['s_quality'], cls[s]['s_service'], cls[s]['remark'], cls[s]['total']) for s in (S1, S2, S3)])
+tx(lambda c: db.update(c, 'supplier', S1, {'q_score': 70}, raw=True))
+act('pu_compare', CMP, 'score')
+c1 = {x['supplier']: x for x in lines('pu_compare_line', 'cmp', CMP)}[S1]
+ok('G17 甲有了质量绩效分 70：重新评分时取到 70 计入，备注只剩服务分数据不足，总分按价格 / 交期 / 质量加权',
+   c1['s_quality'] == 70 and c1['s_service'] is None and '服务分' in (c1['remark'] or '') and '质量分' not in (c1['remark'] or '')
+   and abs(c1['total'] - wt_(S1, (60, c1['s_price']), (20, c1['s_delivery']), (10, 70))) < 0.01, (c1['s_quality'], c1['remark'], c1['total']))
+tx(lambda c: db.update(c, 'supplier', S1, {'q_score': None}, raw=True))
 put('pu_compare_line', cls[S3]['id'], {'s_quality': 100, 's_service': 100})
 put('pu_compare', CMP, {'w_price': 20, 'w_delivery': 60, 'w_quality': 10, 'w_service': 10})
 act('pu_compare', CMP, 'score')

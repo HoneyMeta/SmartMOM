@@ -18334,5 +18334,8 @@
 " 报工更正：不良改为 0，关闭": " Sửa báo cáo: số lỗi đổi thành 0, đã đóng",
 "报工更正": "Sửa báo cáo sản xuất",
 "删除报工": "Xóa báo cáo sản xuất",
-"报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工": "Không thể sửa lệnh sản xuất và công đoạn của báo cáo (số lượng đã được tính vào công đoạn đó); nếu báo nhầm, hãy sửa số lượng của báo cáo này về 0 rồi báo lại ở công đoạn đúng"
+"报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工": "Không thể sửa lệnh sản xuất và công đoạn của báo cáo (số lượng đã được tính vào công đoạn đó); nếu báo nhầm, hãy sửa số lượng của báo cáo này về 0 rồi báo lại ở công đoạn đúng",
+"数据不足：{x}不计分": "Dữ liệu không đủ: {x} không chấm điểm",
+"数据不足：本期没有来料数据，不计总分和等级": "Dữ liệu không đủ: kỳ này không có dữ liệu hàng đến nên không tính tổng điểm và xếp hạng",
+"近 {d} 天：没有来料数据，质量绩效分数据不足（不计分、不评等级）；SCAR {s} 张": "{d} ngày gần đây: không có dữ liệu hàng đến nên điểm chất lượng không đủ dữ liệu (không chấm điểm, không xếp hạng); SCAR: {s} phiếu"
 }

@@ -18333,5 +18333,8 @@
 " 报工更正：不良改为 0，关闭": " Report corrected: defects changed to 0, closed",
 "报工更正": "Report correction",
 "删除报工": "Delete production report",
-"报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工": "The work order and operation of a production report cannot be changed (its quantities are already counted in that operation); if it was reported on the wrong one, set its quantities to 0 and report again on the right operation"
+"报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工": "The work order and operation of a production report cannot be changed (its quantities are already counted in that operation); if it was reported on the wrong one, set its quantities to 0 and report again on the right operation",
+"数据不足：{x}不计分": "Insufficient data: {x} not scored",
+"数据不足：本期没有来料数据，不计总分和等级": "Insufficient data: no incoming deliveries this period, so no total score or grade",
+"近 {d} 天：没有来料数据，质量绩效分数据不足（不计分、不评等级）；SCAR {s} 张": "Last {d} days: no incoming deliveries, so the quality score has insufficient data (not scored, no grade); SCARs: {s}"
 }

@@ -7,7 +7,7 @@ D 严重度规则（自动判定、强制 CAPA、批量条件、升级通知）�
 E 时限与通知规则（8D 分步时限、模拟命中、冲突检查）；让步会签路由 + 让步接收（会签链、客户批准、直判拒收、接收回写 NCR）
 F 保修（判定、理赔记外部失败成本、供应商责任发 SCAR）；SCAR 回复 / 验证 / 关闭；CAPA 有效性验证；经验教训（回写 PFMEA、横向展开、发布知识库）
 G 审核（检查表、完成审核自动建不符合项、供应商认可等级）、不符合项（整改 → 验证 → 关闭、转 CAPA / SCAR）、管理评审（输入汇总、决议、行动项）、LPA 月计划、日历
-H 指标口径、质量目标、预警规则、质量成本归集与报表、供应商绩效、客户记分卡、仪表板
+H 指标口径、质量目标、预警规则、质量成本归集与报表、供应商绩效（HN：没有来料数据不计分、数据不足）、客户记分卡、仪表板
 I 检验业务组分派、检验计划（立即生成 / 工单下达事件）、测量触发（工单下达、每 N 件）、领检
 J 4M 变更类型（转 ECR、实施加严）、NPI / PPAP 配置带进 APQP、过程能力、防错点检失效 → 安灯、应急演练、风险矩阵、记录控制
 K 培训（申请 → 计划 → 记录回写资质 → 评价复训）、资质矩阵、录入位置（业务端录入 → QMS 只读）
@@ -396,6 +396,23 @@ ok('供应商绩效：来料合格率、PPM、交付、SCAR、总分、等级', 
    s1p and {k: s1p[k] for k in ('pass_rate', 'ppm', 'otd', 'total', 'grade')})
 r = act('supplier', S1['id'], 'quality_refresh')
 ok('供应商"刷新质量数据"', 'PPM' in r['msg'], r['msg'])
+# 缺数据不给满分（修复前：只有 SCAR、没有来料时，来料合格率 / PPM / 交付按满分算，总分 100、等级 A）
+SND = ins('supplier', {'code': 'T-QND', 'name': '测试无来料供应商', 'active': True})
+ins('scar', {'code': 'SCAR-TND1', 'supplier': '测试无来料供应商', 'problem': '包装破损', 'issued': today, 'due': today + timedelta(days=5),
+             'responded_at': db.clock.now(), 'status': 'closed'})
+with db.engine.connect() as c:
+    sc_nd = metrics.supplier_score(c, SND, today - timedelta(days=30), today + timedelta(days=1))
+pts = (sc_nd['detail'] or {}).get('parts') or []
+ok('HN1 只有 SCAR、没有来料：来料合格率 / PPM / 交付不计分（写明无数据），总分 / 等级为空（数据不足），SCAR 两项照算',
+   sc_nd['total'] is None and sc_nd['grade'] is None and [p['s'] for p in pts[:3]] == [None, None, None] and all(p.get('note') for p in pts[:3])
+   and pts[3]['s'] is not None and pts[4]['s'] is not None, (sc_nd['total'], sc_nd['grade'], pts))
+r = act('supplier', SND, 'quality_refresh')
+ok('HN2 刷新质量数据：提示“数据不足”，供应商质量绩效分 / 等级为空（不参与排名）', '数据不足' in r['msg'] and get('supplier', SND)['q_score'] is None
+   and get('supplier', SND)['grade'] is None, (r['msg'], get('supplier', SND)['q_score']))
+pnd = create('supplier_perf', {'period': today.strftime('%Y-%m'), 'supplier': SND})
+pv = get('supplier_perf', pnd)
+ok('HN3 供应商绩效（质量口径）按期计算：总分 / 等级为空，计算明细写明数据不足', pv['total'] is None and pv['grade'] is None and '数据不足' in str(pv['detail']),
+   (pv['total'], pv['grade'], pv['detail']))
 tp = get('scorecard_template', code='SC-C001')
 ok('记分卡模板权重校验通过', 'msg' in act('scorecard_template', tp['id'], 'check'))
 bad = create('scorecard_template', {'code': 'SC-BAD', 'metrics': [{'metric': 'CUST_PPM', 'weight': 60}, {'metric': 'NOPE', 'weight': 30}], 'grades': [{'grade': 'A', 'min': 90}]})

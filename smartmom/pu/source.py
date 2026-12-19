@@ -305,23 +305,32 @@ def _cmp_saved(c, rid, user, op):
 
 
 def _quality_score(c, sid):
+    """质量分：供应商质量绩效分；没有就取最近一次有总分的供应商绩效；都没有 → None（数据不足，不计分。以前默认 80 分）。"""
     s = db.get(c, 'supplier', sid) or {}
     if s.get('q_score') is not None:
         return K.num(s['q_score'])
     t = TABLES['supplier_perf']
-    rs = db.rows(c, 'supplier_perf', t.c.supplier == sid, order=t.c.id.desc(), limit=1)
-    return K.num(rs[0].get('total'), 80) if rs and rs[0].get('total') is not None else 80.0
+    rs = db.rows(c, 'supplier_perf', t.c.supplier == sid, t.c.total.isnot(None), order=t.c.id.desc(), limit=1)
+    return K.num(rs[0]['total']) if rs else None
 
 
 def _service_score(c, sid):
+    """服务分：最近一次有综合得分的绩效记分卡；没有 → None（数据不足，不计分。以前默认 80 分）。"""
     t = TABLES['supplier_perf']
     rs = db.rows(c, 'supplier_perf', t.c.supplier == sid, t.c.pu_score6.isnot(None), order=t.c.id.desc(), limit=1)
-    return K.num(rs[0]['pu_score6']) if rs else 80.0
+    return K.num(rs[0]['pu_score6']) if rs else None
+
+
+def _no_data_note(missing):
+    return _tr('数据不足：{x}不计分', x=_tr('、').join(missing)) if missing else None
+
+
+NO_DATA_ITEMS = ('质量分', '服务分')
 
 
 def score(c, cid):
     """按权重评分：价格分 = 最低价 ÷ 报价 × 100；交期分 = 最短交期 ÷ 交期 × 100；质量分 / 服务分可手填，空的取供应商质量绩效分 / 绩效记分卡；
-    最低价法只看价格。"""
+    最低价法只看价格。质量分 / 服务分没有数据：不打分（备注写“数据不足”），加权总分只按有分的项、权重归一（和 2.0.1 记分卡同一口径；以前默认 80 分）。"""
     cm = db.get(c, 'pu_compare', cid)
     rfq = db.get(c, 'pu_rfq', cm['rfq']) or {}
     allq = _quotes(c, cm['rfq'], valid=False)
@@ -340,14 +349,22 @@ def score(c, cid):
         sd = round(min_lead / lead * 100, 1) if lead and min_lead else 100.0
         sq = K.num(ex.get('s_quality')) if ex.get('s_quality') is not None else _quality_score(c, q['supplier'])
         ss = K.num(ex.get('s_service')) if ex.get('s_service') is not None else _service_score(c, q['supplier'])
-        tot = sp if cm['method'] == 'lowest' else round((w['price'] * sp + w['delivery'] * sd + w['quality'] * sq + w['service'] * ss) / wsum, 2)
+        if cm['method'] == 'lowest':
+            tot = sp
+        else:
+            have_ = [(w[k], s) for k, s in (('price', sp), ('delivery', sd), ('quality', sq), ('service', ss)) if s is not None]
+            tot = round(sum(a * b for a, b in have_) / (sum(a for a, _ in have_) or wsum), 2)
         scored.append((q, sp, sd, sq, ss, tot, ex))
     scored.sort(key=lambda x: (-x[5], x[0]['amount']))
+    autos = {_no_data_note(m) for m in ([_tr(NO_DATA_ITEMS[0])], [_tr(NO_DATA_ITEMS[1])], [_tr(x) for x in NO_DATA_ITEMS])}
     for i, (q, sp, sd, sq, ss, tot, ex) in enumerate(scored):
         vals = {'seq': i + 1, 'supplier': q['supplier'], 'quote': q['id'], 'amount': q['amount'], 'vs_low': round((q['amount'] - low) / low * 100, 2) if low else None,
                 'lead_days': q.get('lead_days'), 'promise_date': q.get('avail_date'), 'moq': q.get('moq'), 'pay_text': K.label(c, 'pay_term', q.get('pay_term')) if q.get('pay_term') else '',
                 's_price': sp, 's_delivery': sd, 's_quality': sq, 's_service': ss, 'total': tot, 'rank': i + 1,
                 'verdict': 'rec' if i == 0 else 'ok' if tot >= 60 else 'reject'}
+        note = _no_data_note([_tr(k) for k, v in zip(NO_DATA_ITEMS, (sq, ss)) if v is None])
+        if not ex.get('remark') or ex.get('remark') in autos:          # 自动写的“数据不足”跟着变；手填的备注不动
+            vals['remark'] = note
         if ex:
             K.quiet(c, 'pu_compare_line', ex['id'], vals)
         else:
