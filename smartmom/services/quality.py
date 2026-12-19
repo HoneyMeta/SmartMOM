@@ -253,6 +253,16 @@ def ncr_report(c, n):
     return dict(r) if r else None
 
 
+def report_ncr(c, r):
+    """反过来：这条报工登记的不合格品（ncr.report；2.0.1 之前的按“同一工单、发现时间 = 报工时间、数量 = 报工不良数”找）。"""
+    nt = TABLES['ncr']
+    n = db.rows(c, 'ncr', order=nt.c.id, limit=1, report=r['id'])
+    if not n and r.get('work_order') and r.get('start') and _qty(r.get('qty_ng')):
+        n = db.rows(c, 'ncr', nt.c.report.is_(None), order=nt.c.id, limit=1, work_order=r['work_order'], found_at=r['start'], qty=_qty(r.get('qty_ng')),
+                    source='manual')
+    return n[0] if n else None
+
+
 def ncr_target(c, n):
     """关闭的不合格品应回写的 (合格, 报废) 件数；没关闭返回 None。"""
     if n.get('status') != 'closed':

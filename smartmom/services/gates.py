@@ -6,6 +6,7 @@
 4. 首检：工艺步骤勾了"首检放行"的工序，没有已放行的首检单就不能量产报工。
 5. 批次冻结：冻结中的批次/炉次，零件不能报工、不能出库（出入库单的出库/移库会被拦下）。
 6. 返修复检：返修完成 → 复检（生成检验单），复检合格才能关 NCR（quality._ncr_close 检查）；报工登记的不良关闭时按处置结果回写工序 / 工单数量（quality.ncr_post）。
+7. 报工更正：通用页面 / 助手里改报工记录的数量、删除报工记录，同一事务里同步工序累计和这条报工登记的不合格品并记审计；工单已完工 / 关闭时不能改（report_change）。
 """
 from ..i18n import _tr
 import threading
@@ -14,7 +15,7 @@ from datetime import timedelta
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from .. import db, idem
+from .. import audit, crud, db, idem
 from ..auth import current_user, require_write
 from ..crud import ACTIONS, HOOKS, action, attach_labels, out
 from ..db import clock
@@ -521,3 +522,131 @@ try:
     _flows.register_action('report', 'create', '新建', executor=_report_exec)
 except ImportError:
     pass
+
+
+# ---------------- 报工更正（2.0.2） ----------------
+# 报工记录在通用页面（/e/report，“数量有误在这里更正”）和助手里能改数量、能删；以前只改了这条记录，工序累计（合格 / 不良）不跟着变，
+# 这条报工登记的不合格品数量也不变。现在改数量 / 删除时同一事务里：
+#   - 工单已完工 / 已关闭 / 已取消 → 不能改、不能删；
+#   - 工序累计按差额同步（改完不能是负数；合格改大不能超计划、合计改大不能超过上道转来的；合格改小不能少于下道已经报的）；
+#   - 人工报工的不良变了：这条报工登记的不合格品还没处置 → 数量跟着改（改成 0 就关闭）；已经处置 → 不能再改不良数；
+#     原来没有不良、改成有不良 → 像报工一样登记不合格品；
+#   - 记审计：这条报工的数量改前 → 改后，工序累计改前 → 改后。
+# 工单头上的完工 / 报废不是报工累加出来的（完工来自入库事件，报废来自报废事件和不合格品判废），所以不动。
+# 报工记录的工单 / 工序不能改（数量已经计入原工序）：报错了把这条改成 0，再在正确的工序上报工。
+WO_LOCKED = {'completed': '已完工', 'closed': '已关闭', 'cancelled': '已取消'}
+
+
+def _n(v):
+    try:
+        return int(float(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def report_change(c, r, good, ng, user=None, how='update'):
+    """把报工 r 的数量改成 good / ng（删除 = 0 / 0），同步工序累计和登记的不合格品，记审计；不允许时抛 Gate / HTTPException。"""
+    g0, n0 = _n(r.get('qty_good')), _n(r.get('qty_ng'))
+    dg, dn = good - g0, ng - n0
+    op = db.get(c, 'wo_op', r['wo_op']) if r.get('wo_op') else None
+    if not op or (not dg and not dn):
+        return None
+    wo = db.get(c, 'work_order', op['work_order'])
+    if wo and wo['status'] in WO_LOCKED:
+        raise Gate('status', _tr('工单 {code} 当前是“{st}”，不能再改报工 {rc} 的数量', code=wo['code'], st=_tr(WO_LOCKED[wo['status']]), rc=r['code']))
+    if good < 0 or ng < 0:
+        raise HTTPException(400, _tr('报工数量不能小于 0'))
+    proc = db.get(c, 'process', op['process']) or {}
+    pname = f"{op['seq']} {proc.get('name', '')}"
+    og, on = _n(op['qty_good']), _n(op['qty_ng'])
+    g1, n1 = og + dg, on + dn
+    if g1 < 0 or n1 < 0:
+        raise Gate('sequence', _tr('改完后 {pname} 的累计会变成负数（合格 {g}，不良 {n}），请核对这条报工', pname=pname, g=g1, n=n1))
+    opt = TABLES['wo_op']
+    if dg > 0:
+        over = float(db.setting(c, 'report_over_pct', 0) or 0)
+        limit = int((op['qty_plan'] or 0) * (1 + over / 100))
+        if g1 > limit:
+            raise Gate('over', _tr('超出计划数量：{code} {pname} 计划 {qty_plan} 件，改完合格累计 {g} 件，最多 {limit} 件', code=wo['code'], pname=pname,
+                                   qty_plan=op['qty_plan'], g=g1, limit=limit), max=limit)
+    if dg + dn > 0:
+        prev = db.rows(c, 'wo_op', opt.c.seq < op['seq'], order=opt.c.seq.desc(), limit=1, work_order=op['work_order'])
+        if prev and g1 + n1 > _n(prev[0]['qty_good']):
+            pp = db.get(c, 'process', prev[0]['process']) or {}
+            raise Gate('sequence', _tr('超过上道转来的数量：上道 {seq} {get} 合格 {pgood} 件，{pname} 改完累计 {v} 件', seq=prev[0]['seq'], get=pp.get('name', ''),
+                                       pgood=_n(prev[0]['qty_good']), pname=pname, v=g1 + n1))
+    if dg < 0:
+        nxt = db.rows(c, 'wo_op', opt.c.seq > op['seq'], order=opt.c.seq, limit=1, work_order=op['work_order'])
+        taken = (_n(nxt[0]['qty_good']) + _n(nxt[0]['qty_ng'])) if nxt else 0
+        if g1 < taken:
+            np_ = db.get(c, 'process', nxt[0]['process']) or {}
+            raise Gate('sequence', _tr('下道 {seq} {get} 已经报了 {n} 件，{pname} 的合格累计不能改成 {g} 件', seq=nxt[0]['seq'], get=np_.get('name', ''), n=taken,
+                                       pname=pname, g=g1))
+    now = clock.now()
+    ncr_note = None
+    if dn and r.get('source') != 'auto':        # 设备自动报工的不良按零件在检测站登记不合格品，不跟报工记录挂钩
+        from .quality import report_ncr
+        n = report_ncr(c, r)
+        if n:
+            if n['status'] not in (None, 'open') or n['disposition'] not in (None, 'pending'):
+                raise Gate('status', _tr('这条报工的不良已登记为不合格品 {code}，并已处置或在评审，不能再改不良数；请在不合格品单上处理', code=n['code']))
+            q = max(0, _n(n['qty']) + dn)
+            vals = {'qty': q, 'report': r['id']}
+            if not q:
+                vals.update(status='closed', closed_at=now, action=((n['action'] or '') + _tr(' 报工更正：不良改为 0，关闭')).strip())
+            db.update(c, 'ncr', n['id'], vals, raw=True)
+            ncr_note = {'ncr': n['code'], 'qty': [_n(n['qty']), q]}
+        elif ng > 0 and n0 == 0 and how == 'update':
+            nid = db.insert(c, 'ncr', {'work_order': wo['id'], 'material': wo['product'], 'qty': ng, 'defect': r.get('defect'), 'found_at': now,
+                                       'found_by': (user or {}).get('name') or (user or {}).get('username'), 'source': 'manual', 'disposition': 'pending',
+                                       'status': 'open', 'report': r['id']}, raw=True)
+            ncr_note = {'ncr': db.get(c, 'ncr', nid)['code'], 'qty': [0, ng]}
+    vals = {'qty_good': g1, 'qty_ng': n1, 'updated_at': now}
+    if dg > 0 and op['status'] != 'done' and g1 >= (op['qty_plan'] or 0):          # 和报工一样：合格够计划数本道完成
+        vals.update(status='done', act_end=now)
+    elif dg < 0 and op['status'] == 'done' and g1 < (op['qty_plan'] or 0) and op.get('dispatch') != 'terminated':
+        vals['status'] = 'running'
+    c.execute(opt.update().where(opt.c.id == op['id']).values(**vals))
+    if vals.get('status') == 'done':
+        nxt = db.rows(c, 'wo_op', opt.c.seq > op['seq'], order=opt.c.seq, limit=1, work_order=op['work_order'])
+        if nxt and nxt[0]['status'] == 'waiting':
+            db.update(c, 'wo_op', nxt[0]['id'], {'status': 'ready'}, raw=True)
+    audit.audit(c, 'report_correct' if how == 'update' else 'report_delete', 'report', r['id'], diff={'qty_good': [g0, good], 'qty_ng': [n0, ng]},
+                detail={'action': _tr('报工更正') if how == 'update' else _tr('删除报工'), 'report': r['code'], 'work_order': wo['code'] if wo else None,
+                        'wo_op': op['id'], 'op': pname, 'op_qty_good': [og, g1], 'op_qty_ng': [on, n1], **({'ncr': ncr_note} if ncr_note else {})}, user=user)
+    return {'op_qty_good': g1, 'op_qty_ng': n1}
+
+
+def _report_qty(data, row, k):
+    if k not in data:
+        return _n(row.get(k))
+    try:
+        v = float(data[k]) if data[k] not in (None, '') else 0.0
+    except (TypeError, ValueError):
+        raise HTTPException(400, _tr('数量要填整数'))
+    if v != int(v):
+        raise HTTPException(400, _tr('数量要填整数'))
+    return int(v)
+
+
+def _report_before_update(c, entity, row, data, user):
+    """crud.BEFORE_UPDATE：通用接口 / 助手改报工记录。"""
+    if entity != 'report':
+        return
+    if row.get('qty_good') or row.get('qty_ng'):
+        for k in ('work_order', 'wo_op'):
+            if k in data and _n(data[k]) != _n(row.get(k)):
+                raise Gate('sequence', _tr('报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工'))
+    report_change(c, row, _report_qty(data, row, 'qty_good'), _report_qty(data, row, 'qty_ng'), user, 'update')
+
+
+def _report_before_delete(c, entity, row):
+    """crud.DELETE_HOOKS：删除报工记录 = 数量改成 0（工单已完工 / 关闭时不能删）。"""
+    if entity == 'report':
+        report_change(c, row, 0, 0, None, 'delete')
+
+
+if _report_before_update not in crud.BEFORE_UPDATE:
+    crud.BEFORE_UPDATE.append(_report_before_update)
+if _report_before_delete not in crud.DELETE_HOOKS:
+    crud.DELETE_HOOKS.append(_report_before_delete)

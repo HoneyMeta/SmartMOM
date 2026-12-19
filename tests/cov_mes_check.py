@@ -11,6 +11,7 @@ K 编号规则              L 料箱 / 主数据同步 / 层级            M 作
 N 终端：激活、心跳、远程命令、工牌 / PIN（锁定）/ 账号 / 人脸登录、登录策略版本   O 环境监测：推送、预警 / 超限、自动安灯
 P 报表看板、现场调度、协同日志（瓶颈）、计件绩效（分摊）、我的绩效、工时规则
 Q 不合格品关闭时按处置结果回写工序合格 / 不良和工单报废（返修复检合格、判报废；不重复回写、历史单子不动）
+R 报工记录改数量 / 删除：同步工序累计和不合格品、记审计；超计划 / 下道已报 / 工单已完工或关闭时拦下
 """
 import json
 import os
@@ -673,6 +674,67 @@ try:
 except HTTPException as ex:
     det = ex.detail
 ok('Q10 让步接收：这件回到本道合格（6 → 7）、不良 1 → 0，工单报废不变', det == (7, 0, 2), det)
+
+# ───────────────────────── R ─────────────────────────
+section('R 报工记录改数量同步工序累计')
+
+
+def rep_upd(rid, data):
+    """通用接口改报工记录；返回 None（改成了）或拦下的原因。"""
+    try:
+        crud.update_('report', rid, data, ADMIN)
+        return None
+    except HTTPException as ex:
+        return ex.detail
+
+
+def rep_del(rid):
+    try:
+        crud.delete_('report', rid, ADMIN)
+        return None
+    except HTTPException as ex:
+        return ex.detail
+
+
+def ncr_of_rep(rid):
+    return next((n for n in rows('ncr', order=TABLES['ncr'].c.id.desc()) if n.get('report') == rid), None)
+
+
+RW, RO = wo_new(10)
+ra = rep(RO[0]['id'], 6)
+rep_upd(ra['id'], {'qty_good': 5})
+ok('R1 报工合格 6 改成 5：工序合格累计跟着 6 → 5', op_(RO[0]['id'])['qty_good'] == 5, op_(RO[0]['id'])['qty_good'])
+with db.engine.connect() as c:
+    au = [dict(x) for x in c.execute(sa.select(audit_t).where((audit_t.c.entity == 'report') & (audit_t.c.entity_id == ra['id']))).mappings()]
+ok('R2 改数量记审计：这条报工改前 → 改后，工序累计改前 → 改后', any((a['diff'] or {}).get('qty_good') == [6, 5] and (a['detail'] or {}).get('op_qty_good') == [6, 5]
+                                                     for a in au), au)
+rb = rep(RO[0]['id'], 2)
+rep_upd(rb['id'], {'qty_good': 1, 'qty_ng': 1})
+o, nb = op_(RO[0]['id']), ncr_of_rep(rb['id'])
+ok('R3 合格 2 改成合格 1 + 不良 1：工序合格 7 → 6、不良 0 → 1，并像报工一样登记不合格品（1 件）', (o['qty_good'], o['qty_ng']) == (6, 1) and nb and nb['qty'] == 1
+   and nb['status'] == 'open', ((o['qty_good'], o['qty_ng']), nb and (nb['qty'], nb['status'])))
+rc = rep(RO[0]['id'], 1, 2)
+rep_upd(rc['id'], {'qty_ng': 1})
+o, nc = op_(RO[0]['id']), ncr_of_rep(rc['id'])
+ok('R4 不良 2 改成 1（不合格品还没处置）：工序不良 3 → 2，不合格品数量 2 → 1', o['qty_ng'] == 2 and nc and nc['qty'] == 1, (o['qty_ng'], nc and nc['qty']))
+nc = nc or ncr_last(RW)           # 修复前不合格品没记报工记录
+act('ncr', nc['id'], 'scrap')
+det = rep_upd(rc['id'], {'qty_ng': 0})
+ok('R5 不合格品已经处置（判废）：不良数不能再改，写明是哪张单', det and nc['code'] in str(det) and op_(RO[0]['id'])['qty_ng'] == 2, det)
+det = rep_upd(ra['id'], {'qty_good': 9})
+ok('R6 改大后超出计划（合格累计 7 + 4 > 10）拦下', det and '计划' in str(det) and op_(RO[0]['id'])['qty_good'] == 7, det)
+rep(RO[1]['id'], 6)
+det = rep_upd(ra['id'], {'qty_good': 3})
+ok('R7 下道已经报了 6 件，上道合格不能改到 5 件', det and '下道' in str(det) and op_(RO[0]['id'])['qty_good'] == 7, det)
+det = rep_upd(ra['id'], {'wo_op': RO[1]['id']})
+ok('R8 报工记录的工序不能改（数量已经计入原工序）', det and op_(RO[0]['id'])['qty_good'] == 7 and get('report', id=ra['id'])['wo_op'] == RO[0]['id'], det)
+rd = rep(RO[1]['id'], 1)
+det = rep_del(rd['id'])
+ok('R9 删除报工记录：工序累计减回去（下道合格 7 → 6）', det is None and op_(RO[1]['id'])['qty_good'] == 6, (det, op_(RO[1]['id'])['qty_good']))
+act('work_order', RW, 'close')
+det = rep_upd(ra['id'], {'qty_good': 4})
+det2 = rep_del(ra['id'])
+ok('R10 工单已关闭：不能改数量、不能删，提示原因', det and '已关闭' in str(det) and det2 and '已关闭' in str(det2) and get('report', id=ra['id'])['qty_good'] == 5, (det, det2))
 
 print()
 passed = sum(1 for _, x in results if x)

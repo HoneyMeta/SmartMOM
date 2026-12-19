@@ -18322,5 +18322,16 @@
 "{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，合格可用 {usable:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}": "{material_name} ({material_code}) required {need:g}{v}, stock {stock:g}, usable {usable:g}, safety stock {safety_stock:g}, shortfall {shortage:g}, affected work order {work_order}",
 " 等 {n} 张": " and {n} in total",
 "不能入库：工单 {w} 还有没关闭的不合格品单 {n}，处置关闭后再入库（策略：生产入库前须有合格的成品检验）": "Cannot receive: work order {w} still has open NCRs {n}; disposition and close them first (policy: inspect before receipt)",
-"不能入库：工单 {w} 合格的成品检验累计 {p:g} 件，已入库 {a:g} 件，这一单 {b:g} 件，超出 {d:g} 件；超出的部分先送检（检验数量按检验单的“批量”，没填按样本数；策略：生产入库前须有合格的成品检验）": "Cannot receive: work order {w} has {p:g} pcs of passed final inspections, {a:g} pcs already received and {b:g} pcs on this receipt, {d:g} pcs over; send the excess for inspection first (inspected quantity = the inspection's lot size, or its sample size when empty; policy: inspect before receipt)"
+"不能入库：工单 {w} 合格的成品检验累计 {p:g} 件，已入库 {a:g} 件，这一单 {b:g} 件，超出 {d:g} 件；超出的部分先送检（检验数量按检验单的“批量”，没填按样本数；策略：生产入库前须有合格的成品检验）": "Cannot receive: work order {w} has {p:g} pcs of passed final inspections, {a:g} pcs already received and {b:g} pcs on this receipt, {d:g} pcs over; send the excess for inspection first (inspected quantity = the inspection's lot size, or its sample size when empty; policy: inspect before receipt)",
+"工单 {code} 当前是“{st}”，不能再改报工 {rc} 的数量": "Work order {code} is \"{st}\"; the quantities of production report {rc} can no longer be changed",
+"报工数量不能小于 0": "Report quantities cannot be less than 0",
+"改完后 {pname} 的累计会变成负数（合格 {g}，不良 {n}），请核对这条报工": "After this change the totals of {pname} would be negative (good {g}, defective {n}); please check this report",
+"超出计划数量：{code} {pname} 计划 {qty_plan} 件，改完合格累计 {g} 件，最多 {limit} 件": "Exceeds the planned quantity: {code} {pname} plans {qty_plan} pcs, the good total would be {g} pcs, at most {limit} pcs",
+"超过上道转来的数量：上道 {seq} {get} 合格 {pgood} 件，{pname} 改完累计 {v} 件": "More than the previous operation passed: previous {seq} {get} passed {pgood} pcs, {pname} would total {v} pcs",
+"下道 {seq} {get} 已经报了 {n} 件，{pname} 的合格累计不能改成 {g} 件": "The next operation {seq} {get} has already reported {n} pcs; the good total of {pname} cannot become {g} pcs",
+"这条报工的不良已登记为不合格品 {code}，并已处置或在评审，不能再改不良数；请在不合格品单上处理": "The defects of this report are registered as NCR {code}, which is already dispositioned or under review, so the defective quantity can no longer be changed; handle it on the NCR",
+" 报工更正：不良改为 0，关闭": " Report corrected: defects changed to 0, closed",
+"报工更正": "Report correction",
+"删除报工": "Delete production report",
+"报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工": "The work order and operation of a production report cannot be changed (its quantities are already counted in that operation); if it was reported on the wrong one, set its quantities to 0 and report again on the right operation"
 }

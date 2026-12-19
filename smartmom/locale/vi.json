@@ -18323,5 +18323,16 @@
 "{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，合格可用 {usable:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}": "{material_name} ({material_code}) cần {need:g}{v}, tồn kho {stock:g}, dùng được {usable:g}, tồn kho an toàn {safety_stock:g}, thiếu hụt {shortage:g}, ảnh hưởng lệnh sản xuất {work_order}",
 " 等 {n} 张": " và tổng cộng {n} phiếu",
 "不能入库：工单 {w} 还有没关闭的不合格品单 {n}，处置关闭后再入库（策略：生产入库前须有合格的成品检验）": "Không thể nhập kho: lệnh {w} vẫn còn phiếu NCR chưa đóng {n}; hãy xử lý và đóng trước khi nhập kho (chiến lược: kiểm trước khi nhập)",
-"不能入库：工单 {w} 合格的成品检验累计 {p:g} 件，已入库 {a:g} 件，这一单 {b:g} 件，超出 {d:g} 件；超出的部分先送检（检验数量按检验单的“批量”，没填按样本数；策略：生产入库前须有合格的成品检验）": "Không thể nhập kho: lệnh {w} có tổng {p:g} cái đã kiểm thành phẩm đạt, đã nhập kho {a:g} cái, phiếu này {b:g} cái, vượt {d:g} cái; hãy gửi kiểm phần vượt trước (số lượng kiểm theo cỡ lô của phiếu kiểm, để trống thì theo cỡ mẫu; chiến lược: kiểm trước khi nhập)"
+"不能入库：工单 {w} 合格的成品检验累计 {p:g} 件，已入库 {a:g} 件，这一单 {b:g} 件，超出 {d:g} 件；超出的部分先送检（检验数量按检验单的“批量”，没填按样本数；策略：生产入库前须有合格的成品检验）": "Không thể nhập kho: lệnh {w} có tổng {p:g} cái đã kiểm thành phẩm đạt, đã nhập kho {a:g} cái, phiếu này {b:g} cái, vượt {d:g} cái; hãy gửi kiểm phần vượt trước (số lượng kiểm theo cỡ lô của phiếu kiểm, để trống thì theo cỡ mẫu; chiến lược: kiểm trước khi nhập)",
+"工单 {code} 当前是“{st}”，不能再改报工 {rc} 的数量": "Lệnh sản xuất {code} đang ở trạng thái \"{st}\"; không thể sửa số lượng của báo cáo sản xuất {rc} nữa",
+"报工数量不能小于 0": "Số lượng báo cáo không được nhỏ hơn 0",
+"改完后 {pname} 的累计会变成负数（合格 {g}，不良 {n}），请核对这条报工": "Sau khi sửa, tổng của {pname} sẽ bị âm (đạt {g}, lỗi {n}); hãy kiểm tra lại báo cáo này",
+"超出计划数量：{code} {pname} 计划 {qty_plan} 件，改完合格累计 {g} 件，最多 {limit} 件": "Vượt số lượng kế hoạch: {code} {pname} kế hoạch {qty_plan} cái, sau khi sửa tổng đạt là {g} cái, tối đa {limit} cái",
+"超过上道转来的数量：上道 {seq} {get} 合格 {pgood} 件，{pname} 改完累计 {v} 件": "Vượt số lượng công đoạn trước chuyển sang: công đoạn trước {seq} {get} đạt {pgood} cái, {pname} sau khi sửa tổng là {v} cái",
+"下道 {seq} {get} 已经报了 {n} 件，{pname} 的合格累计不能改成 {g} 件": "Công đoạn sau {seq} {get} đã báo {n} cái; tổng đạt của {pname} không thể sửa thành {g} cái",
+"这条报工的不良已登记为不合格品 {code}，并已处置或在评审，不能再改不良数；请在不合格品单上处理": "Hàng lỗi của báo cáo này đã được ghi nhận là NCR {code} và đã được xử lý hoặc đang xem xét, nên không thể sửa số lỗi nữa; hãy xử lý trên phiếu NCR",
+" 报工更正：不良改为 0，关闭": " Sửa báo cáo: số lỗi đổi thành 0, đã đóng",
+"报工更正": "Sửa báo cáo sản xuất",
+"删除报工": "Xóa báo cáo sản xuất",
+"报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工": "Không thể sửa lệnh sản xuất và công đoạn của báo cáo (số lượng đã được tính vào công đoạn đó); nếu báo nhầm, hãy sửa số lượng của báo cáo này về 0 rồi báo lại ở công đoạn đúng"
 }
