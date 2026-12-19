@@ -307,10 +307,17 @@ def _done(c, cmd, st, result=None, error=None) -> dict:
 
 
 def on_ack(c, dev, code, ok=True, output=None, msg=None) -> bool:
-    """设备回复（MQTT ack / 模拟器）：指令单号对上、还没终结的才算。"""
+    """设备回复（MQTT ack / 模拟器）：指令单号对上、还没终结的才算。
+    已经判了超时的指令不再改状态：超时后可能已经有人重发，改成“成功”会误导；迟到的回复只记在结果的 late_reply 里。"""
     cmd = db.get(c, 'thing_cmd', code=str(code or ''))
     if not cmd or cmd['device'] != dev['id'] or cmd['status'] not in ('pending', 'sent', 'timeout'):
         return False
+    if cmd['status'] == 'timeout':
+        prev = cmd.get('result')
+        res = dict(prev) if isinstance(prev, dict) else ({'value': prev} if prev is not None else {})
+        res['late_reply'] = {'ok': bool(ok), 'output': output, 'msg': msg, 'at': wall().strftime('%Y-%m-%d %H:%M:%S')}
+        db.update(c, 'thing_cmd', cmd['id'], {'result': res}, raw=True)
+        return True
     _done(c, cmd, 'acked' if ok else 'failed', result=output if output is not None else ({'msg': msg} if msg else None),
           error=None if ok else (msg or _tr('设备返回失败')))
     if not ok and cmd['kind'] == 'set':

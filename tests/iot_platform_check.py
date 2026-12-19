@@ -383,6 +383,12 @@ S._q.clear()
 with db.engine.begin() as c:
     n_to = C.check_timeouts(c, C.wall() + timedelta(seconds=120))
 ok('没确认的指令超时', get('thing_cmd', code=r['cmd']['code'])['status'] == 'timeout' and n_to >= 1)
+_late = get('thing_cmd', code=r['cmd']['code'])
+with db.engine.begin() as _c2:
+    _hit = C.on_ack(_c2, get('thing_device', id=_late['device']), _late['code'], ok=True, output={'v': 1})
+_late = get('thing_cmd', code=r['cmd']['code'])
+ok('超时后才到的确认：状态仍是“超时”，回复只记在结果里', _hit and _late['status'] == 'timeout' and (_late['result'] or {}).get('late_reply', {}).get('ok') is True,
+   (_late['status'], _late['result']))
 with db.engine.connect() as c:
     n_aud = c.execute(sa.text("select count(*) from audit_log where action='iot_command'")).scalar()
 ok('每条指令都有审计', n_aud >= 4, n_aud)
