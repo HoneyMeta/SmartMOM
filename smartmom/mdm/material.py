@@ -71,6 +71,9 @@ def _mbom_line_saved(c, rid, user, op):
     need(fnum(ln.get('qty'), 0) > 0, _tr('用量要大于 0'))
     if not ln.get('unit'):
         quiet(c, 'mbom_line', rid, {'unit': (db.get(c, 'material', ln['component']) or {}).get('unit')})
+    if ln.get('per_qty') is None:
+        quiet(c, 'mbom_line', rid, {'per_qty': 1})
+    need(fnum(ln.get('per_qty'), 1) > 0, _tr('基数要大于 0'))
     if _synced(b):
         sync_bom(c, b['id'])
 
@@ -97,8 +100,8 @@ def _synced(b) -> bool:
 
 
 def line_usage(ln, base=1) -> float:
-    """每 1 个产品的用量 = 明细用量 ÷ 抬头基准数量。"""
-    return round(fnum(ln.get('qty'), 0) / (fnum(base, 1) or 1), 8)
+    """每 1 个产品的用量 = 明细用量 ÷ 明细基数 ÷ 抬头基准数量（25.63 kg / 1000 个 → 0.02563）。"""
+    return round(fnum(ln.get('qty'), 0) / (fnum(ln.get('per_qty'), 1) or 1) / (fnum(base, 1) or 1), 8)
 
 
 def _lines(c, mid):
@@ -106,7 +109,7 @@ def _lines(c, mid):
 
 
 def sync_bom(c, mid, base=None) -> int:
-    """生效版本 → bom（MRP / 齐套 / 用料清单读的那张表）：这个产品的 BOM 行换成本版本的明细（用量 = 明细用量 ÷ 基准数量）。"""
+    """生效版本 → bom（MRP / 齐套 / 用料清单读的那张表）：这个产品的 BOM 行换成本版本的明细（用量 = 明细用量 ÷ 基数 ÷ 基准数量）。"""
     b = db.get(c, 'mbom', mid)
     bt = TABLES['bom']
     c.execute(bt.delete().where(bt.c.product == b['product']))
@@ -159,7 +162,7 @@ def _copy(c, b, body, user):
     row = {k: b[k] for k in ('product', 'plant', 'base_qty', 'lot_min', 'lot_max', 'usage', 'ebom', 'route', 'btype', 'base_unit', 'md_dept', 'md_owner')}
     nid = db.insert(c, 'mbom', {**row, 'version': v, 'vstatus': 'draft', 'alt_version': b['version'], 'md_status': 'draft', 'md_version': 1})
     for ln in _lines(c, b['id']):
-        db.insert(c, 'mbom_line', {k: ln[k] for k in ('seq', 'component', 'qty', 'unit', 'loss_pct', 'supply', 'backflush_at', 'sub_plan', 'valid_from', 'valid_to',
+        db.insert(c, 'mbom_line', {k: ln[k] for k in ('seq', 'component', 'qty', 'per_qty', 'unit', 'loss_pct', 'supply', 'backflush_at', 'sub_plan', 'valid_from', 'valid_to',
                                                        'phantom', 'process')} | {'mbom': nid}, raw=True)
     db.update(c, 'mbom', nid, {'lines_n': count(c, 'mbom_line', TABLES['mbom_line'].c.mbom == nid)}, raw=True)
     return {'msg': _tr('已复制为新版本 {v}（草稿）', v=v), 'id': nid}
@@ -168,7 +171,7 @@ def _copy(c, b, body, user):
 def compare(c, a_id, b_id) -> dict:
     a, b = db.get(c, 'mbom', a_id), db.get(c, 'mbom', b_id)
     need(a and b, _tr('BOM 版本不存在'), 404)
-    keys = ('qty', 'unit', 'loss_pct', 'supply', 'backflush_at', 'sub_plan', 'phantom', 'process')
+    keys = ('qty', 'per_qty', 'unit', 'loss_pct', 'supply', 'backflush_at', 'sub_plan', 'phantom', 'process')
 
     def idx(mid):
         out = {}
@@ -223,7 +226,7 @@ def _from_bom_c(c) -> int:
                                     'md_status': 'published', 'md_source': 'mes', 'md_version': 1, 'sync_status': 'ok',
                                     'base_unit': (db.get(c, 'material', pid) or {}).get('unit')})
         for i, r in enumerate(lines, 1):
-            db.insert(c, 'mbom_line', {'mbom': mid, 'seq': i * 10, 'component': r['component'], 'qty': r['qty'], 'unit': r.get('unit'), 'supply': 'pick'}, raw=True)
+            db.insert(c, 'mbom_line', {'mbom': mid, 'seq': i * 10, 'component': r['component'], 'qty': r['qty'], 'per_qty': 1, 'unit': r.get('unit'), 'supply': 'pick'}, raw=True)
             db.update(c, 'bom', r['id'], {'mbom': mid}, raw=True)
         db.update(c, 'mbom', mid, {'lines_n': len(lines)}, raw=True)
         made += 1

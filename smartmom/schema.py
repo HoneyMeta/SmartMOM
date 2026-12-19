@@ -24,8 +24,9 @@ class F:
     search: bool = False
     unique: bool = False
     hint: str = ''
-    pick: str | None = None      # 文本字段改成下拉选择：uom 计量单位 / currency 币种 / role 角色（值仍存文本，见 PICKS）
+    pick: str | None = None      # 文本字段改成下拉选择：uom 计量单位 / currency 币种 / role 角色 / post 岗位 / process 工序（值仍存文本，见 PICKS）
     many: bool = False           # 可多选：存成英文逗号分隔
+    dec: int | None = None       # 小数字段的显示：0 = 有几位显示几位（BOM 用量：0.02563 不显示成 0.0256）；None = 列表按大小取 1 到 4 位
 
 
 @dataclass
@@ -76,7 +77,7 @@ ENTITIES: list[E] = [
     E('material', '物料', '主数据', [CODE(), NAME(), S('spec', '规格'), S('unit', '单位', default='件'),
                                   EN('mtype', '类型', {'raw': '原材料', 'semi': '半成品', 'fg': '成品', 'aux': '辅料', 'consumable': '易耗品'}),
                                   N('safety_stock', '安全库存'), N('price', '单价 元'), N('weight_kg', '单重 kg')]),
-    E('bom', 'BOM', '主数据', [R('product', '产品', 'material', req=True), R('component', '子件', 'material', req=True), N('qty', '用量', req=True),
+    E('bom', 'BOM', '主数据', [R('product', '产品', 'material', req=True), R('component', '子件', 'material', req=True), N('qty', '用量', req=True, dec=0),
                              S('unit', '单位'), S('remark', '备注')], order='product'),
     E('route', '工艺路线', '主数据', [CODE(), NAME(), R('product', '产品', 'material'), S('version', '版本', default='V1'),
                                    EN('status', '状态', {'draft': '草稿', 'active': '生效', 'obsolete': '作废'}, default='active')],
@@ -400,7 +401,7 @@ from .schema_iot import extend as _iot_extend  # noqa: E402
 _iot_extend(ENTITIES)
 BY_NAME = {e.name: e for e in ENTITIES}
 
-# 有基础数据的文本字段：表单里从下拉里选，不手填（计量单位取「计量单位」，币别取 ISO 币种代码，角色取角色）；存的值不变（单位编码 / 币种代码 / 角色编码，
+# 有基础数据的文本字段：表单里从下拉里选，不手填（计量单位取「计量单位」，币别取 ISO 币种代码，角色取角色，岗位取岗位档案的名称，技能取工序的名称）；存的值不变（单位编码 / 币种代码 / 角色编码，
 # 多选用英文逗号连起来），读这些字段的代码不用改。下拉的数据来自 /api/pick/<类型>（crud.py），列表和详情里角色显示成角色名（attach_labels）。
 # 质检、工艺参数、采集点这类测量单位（℃、MPa、%）不在这里：计量单位表里没有，仍然手填。
 PICKS = {
@@ -415,6 +416,8 @@ PICKS = {
     ('role', False): ['role_conflict.role_a', 'role_conflict.role_b', 'validation_rule.notify_role', 'alert_rule.notify_role', 'alert_rule.escalate_role',
                       'eval_rule.notify_role', 'int_job.notify_role', 'int_cert.owner_role', 'sd_complaint_policy.notify_role', 'sd_complaint_policy.escalate_role',
                       'pu_report_sub.to_role', 'thing_grant.role', 'job_post.role'],
+    ('post', False): ['employee.post'],
+    ('process', True): ['employee.skills'],
 }
 for (_kind, _many), _names in PICKS.items():
     for _n in _names:
@@ -633,7 +636,7 @@ def spec_json():
     for e in ENTITIES:
         out.append({'name': e.name, 'label': e.label, 'module': e.module, 'internal': e.internal, 'menu': e.menu, 'children': e.children,
                     'actions': e.actions,
-                    'fields': [{k: v for k, v in f.__dict__.items() if v not in (None, '', False) or k in ('list',)} for f in e.fields]})
+                    'fields': [{k: v for k, v in f.__dict__.items() if v not in (None, '', False) or k == 'list' or (k == 'dec' and v is not None)} for f in e.fields]})
     for h in SPEC_HOOKS:
         h(out)
     return out

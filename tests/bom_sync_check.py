@@ -4,6 +4,8 @@
 
 A deleting a line of an active BOM updates the copy (all lines gone: the BOM can be deleted)   B changing the header base quantity updates the copy
 C only versions for production write the copy (cost / planning / repair versions do not)       D assembly orders divide the usage by the base quantity
+E base quantity of a line: usage = quantity / line base / header base; copy, compare, every decimal shown
+F upgrade v0891: existing lines get base 1, leftovers of lines deleted before are removed from the copy
 """
 import os
 import sys
@@ -46,7 +48,7 @@ from smartmom.app import build_app  # noqa: E402
 APP = build_app()
 seed.run()
 from smartmom import crud  # noqa: E402
-from smartmom.schema import BY_NAME, TABLES  # noqa: E402
+from smartmom.schema import BY_NAME, TABLES, spec_json  # noqa: E402
 
 with db.engine.begin() as c:
     ADMIN = {**db.get(c, 'sys_user', username='admin'), 'role_list': ['admin'], 'role': 'admin'}
@@ -144,7 +146,57 @@ al = {r['material']: (r['unit_qty'], r['qty']) for r in rows('wm_assembly_line',
 ok('D1 assembly order for 10 pcs, BOM of 25 and 3 per 100 pcs: 0.25 / 0.03 each, 2.5 / 0.3 in total',
    near(al[mats[0]][0], 0.25) and near(al[mats[0]][1], 2.5) and near(al[mats[1]][0], 0.03) and near(al[mats[1]][1], 0.3), al)
 
-ok('E structure after the migrations matches schema.py', migrations.check(db.engine) == [], migrations.check(db.engine)[:3])
+# ---------- E base quantity of a line ----------
+pe = product('E')
+be = mk('mbom', {'product': pe, 'version': 'V1', 'base_qty': 1, 'usage': 'prod'})
+le = [mk('mbom_line', {'mbom': be, 'seq': (i + 1) * 10, 'component': m, **ln})
+      for i, (m, ln) in enumerate(zip(mats, [{'qty': 25.63, 'per_qty': 1000}, {'qty': 1}, {'qty': 1, 'per_qty': 48}, {'qty': 2, 'per_qty': 480}]))]
+act('mbom', be, 'activate')
+s = synced(pe)
+ok('E1 usage = quantity / line base: 25.63/1000, 1/1, 1/48, 2/480', near(s[mats[0]], 0.02563) and s[mats[1]] == 1 and near(s[mats[2]], 1 / 48)
+   and near(s[mats[3]], 2 / 480), s)
+ok('E2 a line without a base is stored with base 1', rows('mbom_line', id=le[1])[0]['per_qty'] == 1)
+put('mbom_line', le[2], {'per_qty': 50})
+ok('E3 base of a line of an active BOM changed: bom follows', near(synced(pe)[mats[2]], 1 / 50), synced(pe))
+put('mbom_line', le[2], {'per_qty': None})
+ok('E4 base emptied = 1', rows('mbom_line', id=le[2])[0]['per_qty'] == 1 and synced(pe)[mats[2]] == 1)
+_, err = try_(lambda: put('mbom_line', le[2], {'per_qty': 0}))
+ok('E5 base 0 is refused, the stored value stays', err and rows('mbom_line', id=le[2])[0]['per_qty'] == 1 and synced(pe)[mats[2]] == 1, err)
+put('mbom', be, {'base_qty': 10})
+ok('E6 header base quantity changed: usage = quantity / line base / header base', near(synced(pe)[mats[0]], 0.002563) and near(synced(pe)[mats[1]], 0.1), synced(pe))
+v2 = act('mbom', be, 'copy')['id']
+l2 = rows('mbom_line', mbom=v2)
+ok('E7 copy as a new version keeps the line bases', l2[0]['per_qty'] == 1000 and l2[3]['per_qty'] == 480, [x['per_qty'] for x in l2])
+put('mbom_line', l2[0]['id'], {'per_qty': 100})
+cmp_ = act('mbom', v2, 'compare', {'other': be})['compare']
+ok('E8 version compare: a changed base alone counts as a change', cmp_['summary']['changed'] == 1
+   and [x['changes'] for x in cmp_['rows'] if x['changes']] == [['per_qty']], cmp_['summary'])
+META = {e['name']: {f['name']: f for f in e['fields']} for e in spec_json()}
+ok('E9 usage and base show every decimal they have (/api/meta dec = 0)', META['mbom_line']['qty'].get('dec') == 0 and META['mbom_line']['per_qty'].get('dec') == 0
+   and META['bom']['qty'].get('dec') == 0 and 'dec' not in META['mbom_line']['loss_pct'])
+
+# ---------- F upgrade v0891 ----------
+pf = product('F')
+bf, lf = bom(pf, [1, 2, 3])
+act('mbom', bf, 'activate')
+with db.engine.begin() as c:
+    L, B = TABLES['mbom_line'], TABLES['bom']
+    c.execute(L.delete().where(L.c.id == lf[0]))                                        # a line deleted the old way, without updating bom
+    c.execute(L.update().where(L.c.mbom == bf).values(per_qty=None))                    # lines from before the column existed
+    c.execute(B.update().where((B.c.product == pf) & (B.c.component == mats[2])).values(component=mats[4]))   # row of line 30 changed by hand in "BOM"
+    c.execute(B.insert().values(product=pf, component=mats[3], qty=5))                  # row written by hand or by an ERP, not from any version
+n0 = len(rows('bom', TABLES['bom'].c.product != pf))
+import importlib  # noqa: E402
+M = importlib.import_module('smartmom.migrations.v0891_mbom_line_base')
+for i in (1, 2):
+    with db.engine.begin() as c:
+        M.up(migrations.Op(c))
+    left = set(synced(pf))
+    ok(f'F{i} upgrade, run {i}: the leftover row is removed, the changed and the hand-written rows stay, base = 1',
+       left == {mats[1], mats[3], mats[4]} and all(x['per_qty'] == 1 for x in rows('mbom_line', mbom=bf)), left)
+ok('F3 bom rows of other products unchanged', len(rows('bom', TABLES['bom'].c.product != pf)) == n0, n0)
+
+ok('G structure after the migrations matches schema.py', migrations.check(db.engine) == [], migrations.check(db.engine)[:3])
 
 n_ok = sum(1 for _, x in results if x)
 print(f'\n{n_ok}/{len(results)} passed')

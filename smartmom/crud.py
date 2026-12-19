@@ -112,8 +112,8 @@ CURRENCY_CODES = [*CURRENCY_NAMES, *(x for x in (
 
 @router.get('/api/pick/{kind}')
 def pick_options(kind: str, user=Depends(principal)):
-    """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种。登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称。
-    角色的选项前端直接用 /api/meta 的 roles。"""
+    """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种、post 岗位档案的名称、process 工序的名称（员工的岗位、技能）。
+    登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称。角色的选项前端直接用 /api/meta 的 roles。"""
     if kind == 'uom':
         t = TABLES['uom']
         q = sa.select(t.c.code, t.c.name).order_by(t.c.id)
@@ -134,6 +134,14 @@ def pick_options(kind: str, user=Depends(principal)):
             own = {r.code: (r.name if i18n.is_zh() else i18n.seed_value(r.name)) for r in c.execute(sa.select(t.c.code, t.c.name).order_by(t.c.id)) if r.code}
         names = {**{x: _tr(n) for x, n in CURRENCY_NAMES.items()}, **own}
         return [{'value': x, 'label': f'{x} {names[x]}' if names.get(x) else x} for x in dict.fromkeys([*own, *CURRENCY_CODES])]
+    if kind in ('post', 'process'):           # 存的是名称：同名的只列一次
+        t = TABLES['job_post' if kind == 'post' else 'process']
+        seen: dict = {}
+        with db.engine.connect() as c:
+            for a, b in c.execute(sa.select(t.c.code, t.c.name).order_by(t.c.id)):
+                if b:
+                    seen.setdefault(b.strip(), a)
+        return [{'value': n, 'label': n, 'sub': a or ''} for n, a in seen.items()]
     raise HTTPException(404, _tr('没有这个接口'))
 
 

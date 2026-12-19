@@ -50,7 +50,7 @@ def fld(ent, name):
 names = [(k, m, *n.split('.')) for (k, m), ns in PICKS.items() for n in ns]
 bad = [n for n in names if fld(n[2], n[3]).t != 'str' or fld(n[2], n[3]).ro or BY_NAME[n[2]].internal]
 ok('1a PICKS 里都是表单能填的文本字段', not bad, bad)
-ok('1b 单位 / 币别 / 角色都有', {k for k, *_ in names} == {'uom', 'currency', 'role'}, names)
+ok('1b 单位 / 币别 / 角色 / 岗位 / 工序（员工技能，2.0.2）都有', {k for k, *_ in names} == {'uom', 'currency', 'role', 'post', 'process'}, names)
 meta = {e['name']: {f['name']: f for f in e['fields']} for e in i18n.tr_meta(spec_json())}
 ok('1c /api/meta 带 pick 和 many', meta['material']['unit'].get('pick') == 'uom' and meta['sys_user']['roles'].get('pick') == 'role' and meta['sys_user']['roles'].get('many'),
    (meta['material']['unit'], meta['sys_user']['roles']))

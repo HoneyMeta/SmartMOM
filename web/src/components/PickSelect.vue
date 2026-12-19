@@ -1,5 +1,5 @@
 <template>
-  <!-- A text field with master data behind it (schema.py PICKS): units, currencies, roles. Pick from the list, no typing.
+  <!-- A text field with master data behind it (schema.py PICKS): units, currencies, roles, job posts, operations. Pick from the list, no typing.
        The stored value stays text (unit / currency / role code; several joined with a half-width comma), so the code that reads it is unchanged.
        A value that is no longer in the list still shows as it is, so editing a record never drops it. -->
   <el-select :model-value="many ? list : (modelValue ?? '')" :multiple="many" filterable :filter-method="(v: string) => (q = v)" clearable :loading="loading"
@@ -9,7 +9,7 @@
 </template>
 
 <script lang="ts">
-// Units and currencies come from /api/pick/<kind> (open to every signed-in user). Shared by all pickers on the page; fetched again after a minute,
+// Units, currencies, job posts and operations come from /api/pick/<kind> (open to every signed-in user). Shared by all pickers on the page; fetched again after a minute,
 // so a unit just added on the units page shows up without reloading the page.
 type Opt = { value: string; label: string; sub?: string };
 const cache: Record<string, { at: number; p: Promise<Opt[]> }> = {};
@@ -40,7 +40,9 @@ const shown = computed(() => {
   return k ? opts.value.filter((o) => o.label.toLowerCase().includes(k) || o.value.toLowerCase().includes(k)) : opts.value;
 });
 
-const list = computed(() => String(props.modelValue ?? '').split(/[,\uFF0C]/).map((x) => x.trim()).filter(Boolean));
+// Skills typed by hand before they became a list were often joined with \u3001: split those too, unless the whole piece is one of the options
+const list = computed(() => String(props.modelValue ?? '').split(/[,\uFF0C]/)
+  .flatMap((x) => (props.kind === 'process' && !opts.value.some((o) => o.value === x.trim()) ? x.split('\u3001') : [x])).map((x) => x.trim()).filter(Boolean));
 function set(v: any) { emit('update:modelValue', Array.isArray(v) ? v.join(',') : (v ?? '')); }
 </script>
 

@@ -44,7 +44,7 @@ const KIND: Record<string, string> = { added: $t('mdmBom.kAdded'), removed: $t('
 const TONE: Record<string, string> = { added: 'ok', removed: 'bad', changed: 'warn', same: 'neutral' };
 const F: Record<string, string> = Object.fromEntries([...(ent('mbom_line')?.fields || []), ...(ent('mbom')?.fields || [])].map((f: any) => [f.name, f.label]));
 const lab = (x: any) => `${x.code} · ${x.product__label || ''} ${x.version}`;
-const cell = (x: any) => (x ? `${x.qty}${x.unit ? ' ' + x.unit : ''}${x.loss_pct ? ' +' + x.loss_pct + '%' : ''}` : '—');
+const cell = (x: any) => (x ? `${x.qty}${x.unit ? ' ' + x.unit : ''}${(x.per_qty ?? 1) !== 1 ? ' / ' + x.per_qty : ''}${x.loss_pct ? ' +' + x.loss_pct + '%' : ''}` : '—');
 async function load() {
   if (!a.value || !b.value) return;
   r.value = await get(`/api/mdm/mbom/compare?a=${a.value}&b=${b.value}`);

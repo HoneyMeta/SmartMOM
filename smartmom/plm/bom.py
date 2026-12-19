@@ -180,7 +180,7 @@ def _to_mbom(c, b, body, user):
     mid = db.insert(c, 'mbom', {'product': b['product'], 'base_qty': b['base_qty'] or 1, 'version': v, 'vstatus': 'draft', 'usage': 'prod', 'ebom': f"{b['code']} {b['version']}",
                                 'btype': 'std', 'md_status': 'draft', 'md_source': 'plm', 'md_version': 1})
     for i, ln in enumerate(ls):
-        db.insert(c, 'mbom_line', {'mbom': mid, 'seq': ln['seq'] or (i + 1) * 10, 'component': ln['component'], 'qty': ln['qty'], 'unit': ln['unit'], 'loss_pct': 0,
+        db.insert(c, 'mbom_line', {'mbom': mid, 'seq': ln['seq'] or (i + 1) * 10, 'component': ln['component'], 'qty': ln['qty'], 'per_qty': 1, 'unit': ln['unit'], 'loss_pct': 0,
                                    'supply': 'phantom' if ln['phantom'] else 'pick', 'phantom': bool(ln['phantom'])}, raw=True)
     db.update(c, 'mbom', mid, {'lines_n': len(ls)}, raw=True)
     db.update(c, 'plm_ebom', b['id'], {'mbom': mid}, raw=True)

@@ -79,6 +79,11 @@ EXC_T = {'off': '停工 / 休息', 'work': '加班 / 上班', 'shift': '改班�
 CYCLE = {'none': '不循环', 'week': '每周', '2week': '每两周', 'month': '每月', 'year': '每年'}
 ORG_T = {'group': '集团', 'legal': '法人', 'branch': '分公司', 'plant': '工厂', 'dept': '部门', 'workshop': '车间', 'team': '班组', 'other': '其他'}
 CARRIER = {'box': '料箱', 'pallet': '托盘', 'rack': '料架', 'cart': '周转车', 'tray': '吸塑盘', 'other': '其他'}
+# 员工的工种、技能等级：内置常用选项，其余在「字典」里加（employee.work_type、employee.skill_level）；以前手填的文字照样显示
+WORK_TYPES = {'operator': '操作工', 'machinist': '机加工', 'welder': '焊工', 'fitter': '钳工', 'electrician': '电工', 'mechanic': '机修工', 'toolmaker': '模具工',
+              'melter': '熔炼工', 'molder': '造型工', 'assembler': '装配工', 'packer': '包装工', 'forklift': '叉车工', 'inspector': '检验员', 'keeper': '仓管员', 'other': '其他'}
+SKILL_LEVELS = {'apprentice': '学徒工', 'junior': '初级工', 'middle': '中级工', 'senior': '高级工', 'technician': '技师', 'senior_tech': '高级技师',
+                'master_tech': '特级技师', 'chief_tech': '首席技师'}
 SYNC_ST = {'none': '未同步', 'ok': '一致', 'diff': '有差异'}
 PRIO = {'high': '高', 'medium': '中', 'low': '低'}
 
@@ -176,8 +181,9 @@ ENTITIES_MDM = [
         I('lines_n', '子件数', ro=True, default=0)] + md_fields(),
       children=[('mbom_line', 'mbom')], actions={'activate': '生效', 'deactivate': '失效', 'copy': '复制为新版本', 'compare': '版本比较'}),
     E('mbom_line', 'BOM 明细行', '主数据中心', [
-        R('mbom', '制造 BOM', 'mbom', req=True), I('seq', '行号', default=10), R('component', '子件', 'material', req=True), N('qty', '用量', req=True), S('unit', '单位'),
-        N('loss_pct', '损耗率%', default=0), EN('supply', '供应类型', {'pick': '领料', 'backflush': '倒冲', 'phantom': '虚拟', 'customer': '客供'}, default='pick'),
+        R('mbom', '制造 BOM', 'mbom', req=True), I('seq', '行号', default=10), R('component', '子件', 'material', req=True), N('qty', '用量', req=True, dec=0),
+        N('per_qty', '基数', default=1, dec=0, hint=_tr('这些用量够做多少个产品：1000 个产品用 25.63 kg，用量填 25.63、基数填 1000；48 个产品用 1 个吸塑盘，用量填 1、基数填 48')),
+        S('unit', '单位'), N('loss_pct', '损耗率%', default=0), EN('supply', '供应类型', {'pick': '领料', 'backflush': '倒冲', 'phantom': '虚拟', 'customer': '客供'}, default='pick'),
         EN('backflush_at', '倒冲时机', {'report': '报工时', 'op': '工序完工时', 'complete': '完工入库时'}), R('sub_plan', '替代料组', 'sub_plan'),
         D('valid_from', '生效日期'), D('valid_to', '失效日期'), B('phantom', '是否虚拟件'), R('process', '分配工序', 'process')], order='seq', menu=False),
     E('sub_plan', '物料替代方案', '主数据中心', [
@@ -409,7 +415,8 @@ def _ext_fields():
         'employee': [S('en_name', _tr('英文名称'), list=False), R('org', _tr('所属组织'), 'org_unit'), R('job_post', _tr('岗位档案'), 'job_post', list=False),
                      EN('ptype', _tr('人员类型'), {'formal': _tr('正式'), 'contract': _tr('劳务'), 'temp': _tr('临时'), 'intern': _tr('实习'), 'outsource': _tr('外包')},
                         default='formal'),
-                     S('work_type', _tr('工种'), list=False), S('skill_level', _tr('技能等级'), list=False), R('reports_to', _tr('汇报线'), 'employee', list=False),
+                     EN('work_type', _tr('工种'), WORK_TYPES, list=False),
+                     EN('skill_level', _tr('技能等级'), SKILL_LEVELS, list=False), R('reports_to', _tr('汇报线'), 'employee', list=False),
                      D('hire_date', _tr('入职日期'), list=False), S('card_no', _tr('工卡号'), list=False), D('leave_date', _tr('离职日期'), list=False),
                      S('login_user', _tr('关联登录用户'), ro=True), EN('sync_status', _tr('同步状态'), SYNC_ST, default='none', ro=True)],
         'plant': [S('en_name', _tr('英文名称'), list=False), R('legal', _tr('所属法人'), 'org_unit'), EN('ptype', _tr('工厂类型'), {'prod': _tr('生产工厂'), 'assembly': _tr('装配工厂'),

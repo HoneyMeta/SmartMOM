@@ -7,6 +7,7 @@ B 排班计划的班次顺序认全角逗号、顿号，保存时检查编码
 C 账号角色串认全角逗号、顿号
 D 告警人员的“接收安灯类型”和“通信渠道”在安灯路由里生效
 E 连接器操作的幂等键（同一个键成功提交过就跳过，记进运行记录）；请求体模板不是合法 JSON 时报错，不再发空请求体
+F 员工的岗位、技能从岗位档案和工序里选，工种、技能等级是选项（能在「字典」里加）；以前手填的文字照样保留
 """
 import json
 import os
@@ -170,6 +171,30 @@ ok('E4 请求体模板不是合法 JSON：调用报错（不再发空请求体�
 rr, det = raises(lambda: crud.update_('int_operation', op1, {'body_tpl': '{"x": 1,}'}, user=ADMIN))
 ok('E5 通用接口保存不合法的请求体模板：400', rr and '不是合法 JSON' in str(det), det)
 srv.shutdown()
+
+# ── F 员工档案下拉 ──
+from smartmom.cfgcenter import core as CFG  # noqa: E402
+from smartmom.schema import BY_NAME  # noqa: E402
+EF = {f.name: f for f in BY_NAME['employee'].fields}
+ok('F1 岗位、技能是下拉（技能多选）', EF['post'].pick == 'post' and not EF['post'].many and EF['skills'].pick == 'process' and EF['skills'].many)
+ok('F2 工种、技能等级是选项字段', EF['work_type'].t == 'enum' and 'welder' in EF['work_type'].enum and EF['skill_level'].t == 'enum' and len(EF['skill_level'].enum) == 8)
+with db.engine.begin() as c:
+    db.insert(c, 'job_post', {'code': 'JP1', 'name': '炉前工'}, raw=True)
+    db.insert(c, 'job_post', {'code': 'JP2', 'name': '炉前工 '}, raw=True)
+    db.insert(c, 'process', {'code': 'P10', 'name': 'CNC'}, raw=True)
+    db.insert(c, 'process', {'code': 'P20', 'name': '首检'}, raw=True)
+posts, procs = crud.pick_options('post', user=ADMIN), crud.pick_options('process', user=ADMIN)
+ok('F3 岗位来自岗位档案、技能来自工序，存名称，同名只列一次', [x['value'] for x in posts] == ['炉前工'] and [x['value'] for x in procs] == ['CNC', '首检'], (posts, procs))
+emp2 = crud.create('employee', {'code': 'E2', 'name': '测试员工', 'post': '炉前工', 'work_type': '老手工文字', 'skill_level': '三级', 'skills': 'CNC、首检'}, user=ADMIN)['id']
+crud.update_('employee', emp2, {'phone': '1'}, user=ADMIN)
+with db.engine.connect() as c:
+    e2 = db.get(c, 'employee', emp2)
+ok('F4 以前手填的内容不丢', (e2['post'], e2['work_type'], e2['skill_level'], e2['skills']) == ('炉前工', '老手工文字', '三级', 'CNC、首检'), e2)
+crud.create('dict_item', {'path': 'employee.work_type', 'key': 'painter', 'label': '喷涂工', 'sort': 1, 'active': True}, user=ADMIN)
+CFG.apply_dict()
+with db.engine.connect() as c:
+    paths = {d['path'] for d in CFG.dictionaries(c)}
+ok('F5 工种能在「字典」里加选项，两个字段都在「字典」页', EF['work_type'].enum.get('painter') == '喷涂工' and {'employee.work_type', 'employee.skill_level'} <= paths, paths)
 
 n = sum(1 for _, x in results if x)
 print(f'\n{n}/{len(results)} passed')

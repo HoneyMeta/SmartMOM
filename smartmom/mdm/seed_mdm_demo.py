@@ -212,7 +212,7 @@ def run(c):
             db.update(c, 'mbom_line', ln[0]['id'], {'qty': round((ln[0]['qty'] or 1) * 0.96, 4), 'loss_pct': 3}, raw=True)
         carb = db.get(c, 'material', code='CM-CARB')
         if carb:
-            db.insert(c, 'mbom_line', {'mbom': res['id'], 'seq': 90, 'component': carb['id'], 'qty': 0.02, 'unit': carb.get('unit'), 'supply': 'backflush', 'backflush_at': 'report'},
+            db.insert(c, 'mbom_line', {'mbom': res['id'], 'seq': 90, 'component': carb['id'], 'qty': 0.02, 'per_qty': 1, 'unit': carb.get('unit'), 'supply': 'backflush', 'backflush_at': 'report'},
                       raw=True)
         db.update(c, 'mbom', res['id'], {'lines_n': CM.count(c, 'mbom_line', TABLES['mbom_line'].c.mbom == res['id'])}, raw=True)
     pig, stl, ret = db.get(c, 'material', code='CM-PIG'), db.get(c, 'material', code='CM-STEEL'), db.get(c, 'material', code='CM-RET')
