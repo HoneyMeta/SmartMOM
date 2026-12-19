@@ -96,7 +96,7 @@ def eid(code):
 # ───────────────────────── A ─────────────────────────
 section('A 新实体增删改查')
 REQ = {
-    'shift_plan': {'start_date': TODAY.isoformat(), 'end_date': (TODAY + timedelta(days=6)).isoformat(), 'name': 'T'},
+    'shift_plan': {'start_date': TODAY.isoformat(), 'end_date': (TODAY + timedelta(days=6)).isoformat(), 'name': 'T', 'shift_order': ''},   # 班次顺序保存时校验编码（2.0.2）：不拿它试改
     'shift_plan_team': lambda: {'plan': rows('shift_plan')[0]['id'], 'team': rows('team')[0]['id']},
     'wo_change': lambda: {'title': 'T', 'doc_type': 'work_order', 'doc_code': rows('work_order')[0]['code'], 'new_qty': 1},
     'process_transfer': lambda: (lambda op: {'work_order': op['work_order'], 'from_op': op['id'], 'qty': 1})(rows('wo_op')[0]),

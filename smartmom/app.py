@@ -178,7 +178,7 @@ def build_app():
         sc = perms.user_scope(user)
         from . import i18n
         names = {**ROLES, **{k: v['name'] for k, v in perms.roles().items()}}
-        codes = user.get('role_list') or [r.strip() for r in str(user.get('roles') or '').split(',') if r.strip()]
+        codes = user.get('role_list') or auth.split_roles(user.get('roles'))
         return {**{k: db.jsonable(v) for k, v in user.items() if not k.startswith('_')}, 'company': company, 'now': db.jsonable(clock.now()),
                 'role_labels': i18n.tr_obj([names.get(r, r) for r in codes]),          # 角色显示名
                 'writable': sorted({e['module'] for e in spec_json() if auth.can_write(user, e['name'])}),

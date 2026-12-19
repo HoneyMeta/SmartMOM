@@ -644,7 +644,7 @@ def _recipients(r, s) -> list:
     if roles:
         with db.engine.connect() as c:
             for u in db.rows(c, 'sys_user'):
-                if u.get('active') and roles & {x.strip() for x in str(u.get('roles') or '').replace(chr(0xff0c), ',').split(',')}:
+                if u.get('active') and roles & set(auth.split_roles(u.get('roles'))):
                     names.append(u['username'])
     out, seen = [], set()
     for n in names or [r['owner']]:

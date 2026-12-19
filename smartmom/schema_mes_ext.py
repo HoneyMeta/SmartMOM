@@ -49,7 +49,7 @@ ENTITIES_MES = [
         CODE('计划编号', auto='PB{d}{n:02}'), NAME('计划名称'), R('category', '班组类型', 'team_category'), R('line', '所属产线', 'line'),
         D('start_date', '开始日期', req=True), D('end_date', '结束日期', req=True), EN('rotation', '轮班方式', ROTATION, default='three'),
         EN('rotate_by', '倒班方式', ROTATE_BY, default='week'), I('rotate_n', '倒班周期', default=1, list=False, hint='每 N 天 / 周 / 月倒一次班'),
-        S('shift_order', '班次顺序', list=False, hint='班次编码，逗号分隔；空 = 按开始时间排的启用班次'),
+        S('shift_order', '班次顺序', list=False, hint='班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次'),
         S('rest_days', '休息日', list=False, hint='周几休息，1–7 逗号分隔，如 7 或 6,7；空 = 不休'),
         I('people', '人数', ro=True), N('saturation', '任务饱和度 %', ro=True),
         EN('status', '单据状态', {'draft': '草稿', 'active': '已确认', 'expired': '已到期', 'disabled': '已停用'}, default='draft', ro=True),

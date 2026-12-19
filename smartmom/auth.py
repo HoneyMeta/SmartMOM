@@ -157,6 +157,12 @@ def has_role(user: dict, role: str | None) -> bool:
     return False
 
 
+def split_roles(v) -> list[str]:
+    """用户的角色串 → 角色编码列表：英文逗号、全角逗号 chr(0xff0c)、顿号 chr(0x3001) 都算分隔（手填成全角逗号也不会让权限全部失效）。"""
+    s = str(v or '').replace(chr(0xff0c), ',').replace(chr(0x3001), ',')
+    return [r.strip() for r in s.split(',') if r.strip()]
+
+
 def is_admin(user: dict | None) -> bool:
     return bool(user) and 'admin' in (user.get('role_list') or [])
 
@@ -176,6 +182,6 @@ def user_by_name(username: str) -> dict | None:
         u = db.get(c, 'sys_user', username=username)
     if not u:
         return None
-    u['role_list'] = [r.strip() for r in (u['roles'] or '').split(',') if r.strip()]
+    u['role_list'] = split_roles(u['roles'])
     u.pop('password_hash', None)
     return u

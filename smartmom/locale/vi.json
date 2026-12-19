@@ -18337,5 +18337,7 @@
 "报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工": "Không thể sửa lệnh sản xuất và công đoạn của báo cáo (số lượng đã được tính vào công đoạn đó); nếu báo nhầm, hãy sửa số lượng của báo cáo này về 0 rồi báo lại ở công đoạn đúng",
 "数据不足：{x}不计分": "Dữ liệu không đủ: {x} không chấm điểm",
 "数据不足：本期没有来料数据，不计总分和等级": "Dữ liệu không đủ: kỳ này không có dữ liệu hàng đến nên không tính tổng điểm và xếp hạng",
-"近 {d} 天：没有来料数据，质量绩效分数据不足（不计分、不评等级）；SCAR {s} 张": "{d} ngày gần đây: không có dữ liệu hàng đến nên điểm chất lượng không đủ dữ liệu (không chấm điểm, không xếp hạng); SCAR: {s} phiếu"
+"近 {d} 天：没有来料数据，质量绩效分数据不足（不计分、不评等级）；SCAR {s} 张": "{d} ngày gần đây: không có dữ liệu hàng đến nên điểm chất lượng không đủ dữ liệu (không chấm điểm, không xếp hạng); SCAR: {s} phiếu",
+"班次顺序里没有这些班次编码：{v}": "Các mã ca trong thứ tự ca không tồn tại: {v}",
+"班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次": "Mã ca, phân tách bằng dấu phẩy (kiểm tra khi lưu); để trống = các ca đang dùng sắp theo giờ bắt đầu"
 }

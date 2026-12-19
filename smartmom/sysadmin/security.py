@@ -16,7 +16,8 @@ _revoked: dict = {'at': 0.0, 'sids': set()}
 
 
 def _roles_of(u) -> set:
-    return {x.strip() for x in str((u or {}).get('roles') or '').replace('，', ',').split(',') if x.strip()}
+    from ..auth import split_roles          # 逗号、全角逗号、顿号都算分隔（和登录时一样）
+    return set(split_roles((u or {}).get('roles')))
 
 
 def _ip(request):

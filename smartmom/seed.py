@@ -45,7 +45,8 @@ def blank_install(blank=None) -> bool:
 
 def needs_admin(c) -> bool:
     """No active administrator yet (fresh production install)."""
-    return not any('admin' in (u.get('roles') or '').split(',') and u.get('active') for u in db.rows(c, 'sys_user'))
+    from .auth import split_roles
+    return not any('admin' in split_roles(u.get('roles')) and u.get('active') for u in db.rows(c, 'sys_user'))
 
 
 def create_admin(c, username, password, name=''):

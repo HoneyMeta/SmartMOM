@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from .. import apikeys, audit, backup, context, db, perms, ts
+from ..auth import split_roles
 from ..perms import require
 from ..schema import TABLES, api_key_t, role_t
 
@@ -36,9 +37,8 @@ def _role_out(r, counts):
 def _role_counts(c):
     cnt = {}
     for (roles,) in c.execute(sa.select(TABLES['sys_user'].c.roles)).all():
-        for r in (roles or '').split(','):
-            if r.strip():
-                cnt[r.strip()] = cnt.get(r.strip(), 0) + 1
+        for r in split_roles(roles):
+            cnt[r] = cnt.get(r, 0) + 1
     return cnt
 
 
@@ -134,7 +134,7 @@ def users_list(user=Depends(require('system.role.manage'))):
         rows = [dict(r) for r in c.execute(sa.select(ut.c.id, ut.c.username, ut.c.name, ut.c.roles, ut.c.active, ut.c.scope).order_by(ut.c.id)).mappings()]
     for r in rows:
         r['scope_label'] = perms.scope_label(r['scope'])
-        r['role_list'] = [x for x in (r['roles'] or '').split(',') if x]
+        r['role_list'] = split_roles(r['roles'])
     return {'items': rows}
 
 
@@ -144,7 +144,7 @@ def users_update(uid: int, body: dict = Body(...), user=Depends(require('system.
     vals = {}
     rs = perms.roles(refresh=True)
     if 'roles' in body:
-        lst = body['roles'] if isinstance(body['roles'], list) else str(body['roles'] or '').split(',')
+        lst = body['roles'] if isinstance(body['roles'], list) else split_roles(body['roles'])
         lst = [x.strip() for x in lst if x and x.strip()]
         bad = [x for x in lst if x not in rs]
         if bad:

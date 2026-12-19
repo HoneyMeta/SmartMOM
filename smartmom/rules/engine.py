@@ -378,7 +378,8 @@ def acting_for(user) -> tuple:
                 if not u:
                     continue
                 users.add(u['username'])
-                rl = [x.strip() for x in str(u.get('roles') or '').replace('，', ',').split(',') if x.strip()]
+                from ..auth import split_roles
+                rl = split_roles(u.get('roles'))          # 逗号、全角逗号、顿号都算分隔（和登录时一样）
                 roles |= set(rl) - {'admin', 'manager'}
             return roles, users
     except Exception:   # noqa: BLE001

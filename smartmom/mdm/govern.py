@@ -18,6 +18,7 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from .. import db, perms
+from ..auth import split_roles
 from ..crud import action, label_of
 from ..schema import BY_NAME, TABLES
 from .common import quiet, acted, count, fnum, need, notify, now, saved, tick, tool, who
@@ -469,7 +470,7 @@ def _exc_assign(c, x, body, user):
     who_ = (body.get('handler') or '').strip()
     role, hint = SUGGEST.get(x.get('etype') or 'other', SUGGEST['other'])
     if not who_:
-        users = [u for u in db.rows(c, 'sys_user') if u.get('active') is not False and role in str(u.get('roles') or '').split(',')]
+        users = [u for u in db.rows(c, 'sys_user') if u.get('active') is not False and role in split_roles(u.get('roles'))]
         who_ = users[0]['username'] if users else role
     from .common import ai_text
     txt, by = ai_text(_tr('给主数据例外写一句处置建议。'), {'type': x.get('etype'), 'object': x.get('target'), 'reason': x.get('reason')}, _tr(hint))

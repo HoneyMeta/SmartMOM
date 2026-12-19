@@ -32,11 +32,16 @@ WORKDAY_HOOKS: list = []      # fn(conn, day[, plan]) -> True 工作日 / False 
 KIND_SHORT = {'work': '班', 'rest': '休息', 'duty': '值班', 'overtime': '加班', 'leave': '请假'}
 
 
+def order_codes(v) -> list[str]:
+    """班次顺序：英文逗号、全角逗号、顿号都算分隔。"""
+    return [x.strip() for x in str(v or '').replace(FW_COMMA, ',').replace(chr(0x3001), ',').split(',') if x.strip()]
+
+
 def _shifts(c, plan) -> list[dict]:
     st = TABLES['shift']
     if plan.get('shift_order'):
         res = []
-        for code in [x.strip() for x in plan['shift_order'].split(',') if x.strip()]:
+        for code in order_codes(plan['shift_order']):
             s = db.get(c, 'shift', code=code)
             if s:
                 res.append(s)
@@ -406,6 +411,14 @@ def refresh_auth():
 def _ws_code(c, wid):
     w = db.get(c, 'workstation', wid) if wid else None
     return w['code'] if w else ''
+
+
+@saved('shift_plan')
+def _plan_saved(c, rid, user, op):
+    """班次顺序里的班次编码要存在（写错了以前会悄悄退回“按开始时间排的启用班次”）。"""
+    p = db.get(c, 'shift_plan', rid)
+    bad = [x for x in order_codes(p.get('shift_order')) if not db.get(c, 'shift', code=x)]
+    need(not bad, _tr('班次顺序里没有这些班次编码：{v}', v=', '.join(bad)))
 
 
 @saved('station_auth')
