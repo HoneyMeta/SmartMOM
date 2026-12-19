@@ -162,6 +162,26 @@ inj = nc.get('injection') or []
 ok('B4 template data links for the kit menu', any(i['kind'] == 'data' and i['entity'] == 'process' and i['path'].startswith('/e/process') for i in inj)
    and any(i['kind'] == 'report' and i['path'].startswith('/impl/reports?id=') for i in inj), inj)
 ok('B4 the base template has no kit group', 'common' not in nc, list(nc))
+# B5 the count is what still exists (operations deleted, the menu still said 9)
+from smartmom import crud as _crud  # noqa: E402
+import sqlalchemy as sa  # noqa: E402
+import urllib.parse as _up  # noqa: E402
+_it = next((i for i in inj if i['kind'] == 'data' and i['count'] > 1 and '?' in i['path']), None)
+ok('B5 a data link with a filter and several records', _it is not None, inj)
+if _it:
+    _u = _up.urlsplit(_it['path'])
+    _ent = _u.path.rsplit('/', 1)[-1]
+    _q, _conds, _t = _crud.build_query(_ent, dict(_up.parse_qsl(_u.query)))
+    with db.engine.begin() as _c:
+        _ids = [r[0] for r in _c.execute(sa.select(_t.c.id).where(*_conds)).all()]
+        _c.execute(_t.delete().where(_t.c.id == _ids[-1]))
+    _after = next(i for i in P.nav_content()['injection'] if i['kind'] == 'data' and i['path'] == _it['path'])
+    ok('B5 after deleting one record the menu count drops by one; tpl_count still says what the template made',
+       _after['count'] == _it['count'] - 1 and _after['tpl_count'] == _it['tpl_count'], (_it, _after, len(_ids)))
+    with db.engine.begin() as _c:
+        _c.execute(_t.delete().where(_t.c.id.in_(_ids)))
+    _gone = next(i for i in P.nav_content()['injection'] if i['kind'] == 'data' and i['path'] == _it['path'])
+    ok('B5 all of them deleted: the menu says 0', _gone['count'] == 0, _gone)
 
 print('FAILED' if fails else 'ALL PASS', fails)
 sys.exit(1 if fails else 0)

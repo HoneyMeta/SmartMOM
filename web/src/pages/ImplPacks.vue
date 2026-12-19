@@ -113,10 +113,12 @@ const apps = computed(() => {
 });
 const cdlg = reactive<any>({ open: false, title: '', changes: null });
 function showChanges(a: any) { Object.assign(cdlg, { open: true, title: $t('packChg.changesOf0', [a.packs.map((p: any) => nameOf(p.pack)).join($t('common.k42'))]), changes: a.changes }); }
+// Same totals as the preview title (changes.totals since 2.0.2; older records: the data rows of the change list)
 function changeLine(ch: any) {
-  const created = (ch.data || []).reduce((n: number, s: any) => n + (s.create || 0), 0);
+  const created = ch.totals ? ch.totals.create : (ch.data || []).reduce((n: number, s: any) => n + (s.create || 0), 0);
   const opts = (ch.enums || []).reduce((n: number, e: any) => n + Object.keys(e.options || {}).length, 0);
-  return $t('packChg.line012', [created, opts, (ch.reports || []).length]) + ((ch.demo || []).length ? $t('packChg.lineDemo0', [ch.demo.map((x: any) => x.plant || x.name).join($t('common.k42'))]) : '');
+  return $t('packChg.line012', [created, opts, (ch.reports || []).length]) + (ch.totals?.settings ? $t('packChg.lineSettings0', [ch.totals.settings]) : '')
+    + ((ch.demo || []).length ? $t('packChg.lineDemo0', [ch.demo.map((x: any) => x.plant || x.name).join($t('common.k42'))]) : '');
 }
 const industry = computed(() => (d.value.packs || []).filter((p: any) => p.kind !== 'base'));
 // Package market: official / partner / company (the server's own <data>/packs folder). Header fields publisher / license / sku may be missing.

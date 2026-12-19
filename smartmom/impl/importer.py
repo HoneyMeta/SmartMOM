@@ -80,6 +80,8 @@ class Importer:
     depends: tuple = ()                         # 一般先导哪些（界面提示）
     exclude: tuple = ()                         # 自动出列时不要的字段
     module: str | None = None                   # 可选模块（行业模板启用后才显示，如 foundry）
+    head: str | None = None                     # 一条记录占多行时（模板 + 项目、路线 + 工序）标识这条记录的列：数“几条”时按它去重
+    finish: Callable | None = None              # fn(ctx)：全部行写完以后（同一事务），如重算统计列
 
     def cols(self) -> list[Col]:
         cs = self.columns() if callable(self.columns) else list(self.columns or [])
@@ -667,6 +669,8 @@ def write_rows(ctx: Ctx, rows: list[Row]) -> dict:
             msg = _tr('编码重复（唯一字段已存在）') if isinstance(ex, sa.exc.IntegrityError) else str(ex)
             raise RowError(r.n, msg)
         done[a] = done.get(a, 0) + 1
+    if imp.finish:
+        imp.finish(ctx)
     return done
 
 

@@ -9,6 +9,8 @@ D 告警人员的“接收安灯类型”和“通信渠道”在安灯路由里
 E 连接器操作的幂等键（同一个键成功提交过就跳过，记进运行记录）；请求体模板不是合法 JSON 时报错，不再发空请求体
 F 员工的岗位、技能从岗位档案和工序里选，工种、技能等级是选项（能在「字典」里加）；以前手填的文字照样保留
 G 车间大屏（/screen）有暗色开关（D 键、?dark=1），不改主界面存的主题；高对比优先（前端，静态检查）
+H 行业模板：预览标题和应用记录的“新增”一样（系统参数另算）；套件菜单“模板带来的数据”按记录数（检验模板按模板数、不按导入行数），
+  删了就少；导入的检验模板“检测项数”算对，迁移 0889 修好已有的库
 """
 import json
 import os
@@ -209,6 +211,57 @@ ok('G2 只显示、不存主题；离开大屏回到存的主题', 'export funct
 ok('G3 高对比优先于暗色', 'const darkOn = computed(() => dark.value && !hc.value);' in scr)
 locs = {lg: json.loads(src(f'web/src/locales/{lg}.json')) for lg in ('zh-CN', 'zh-TW', 'en', 'vi')}
 ok('G4 四种语言都有「暗色模式（D）」', all(l.get('screen', {}).get('darkModeD') for l in locs.values()), {k: v.get('screen', {}).get('darkModeD') for k, v in locs.items()})
+
+# ── H 行业模板的条数 ──
+import sqlalchemy as sa  # noqa: E402
+from smartmom import migrations as MG  # noqa: E402
+from smartmom.impl import packs  # noqa: E402
+from smartmom.schema import TABLES  # noqa: E402
+PACK = 'injection'
+pv = packs.preview([PACK], user=ADMIN)
+ch = pv.get('changes') or {}
+tot = ch.get('totals') or {}
+data_create = sum(s.get('create') or 0 for s in ch.get('data') or [])
+steps_create = sum(s.get('create') or 0 for s in pv.get('steps') or [])
+ok('H1 预览：变化清单带合计，新增 = 清单里的数据行', tot and tot.get('create') == data_create, (tot, data_create))
+ok('H2 预览：数据行 + 系统参数 = 这次建的全部', (tot.get('create') or 0) + (tot.get('settings') or 0) == steps_create, (tot, steps_create))
+packs.apply([PACK], user=ADMIN)
+with db.engine.connect() as c:
+    recs = [dict(r) for r in c.execute(sa.select(packs.T()).order_by(packs.T().c.id)).mappings()]
+rec = next((r['summary'].get('changes') for r in recs if (r.get('summary') or {}).get('changes')), None) or {}
+ok('H3 应用记录的合计和预览一样', rec.get('totals') == tot, (rec.get('totals'), tot))
+step = next(st for st in packs.get(PACK).get('config') or [] if st.get('import') == 'insp_template')
+codes = sorted({r['tpl_code'] for r in step['rows']})
+nav = packs.nav_content([PACK]).get(PACK) or []
+it_nav = next((x for x in nav if x.get('entity') == 'insp_template'), {})
+ok('H4 套件菜单：检验模板按模板数（不是导入行数）', it_nav.get('count') == it_nav.get('tpl_count') == len(codes) < len(step['rows']), (it_nav, codes, len(step['rows'])))
+tt, ti = TABLES['insp_template'], TABLES['insp_item']
+with db.engine.connect() as c:
+    tpls = [dict(r) for r in c.execute(sa.select(tt).where(tt.c.code.in_(codes))).mappings()]
+    items = {}
+    for r in c.execute(sa.select(ti.c.template)).mappings():
+        items[r['template']] = items.get(r['template'], 0) + 1
+ok('H5 导入的检验模板：检测项数 = 模板里的项目数', len(tpls) == len(codes) and all((t.get('n_items') or 0) == items.get(t['id'], 0) > 0 for t in tpls),
+   [(t['code'], t.get('n_items'), items.get(t['id'])) for t in tpls])
+m = dict(MG.versions()).get('0889')
+with db.engine.begin() as c:
+    c.execute(tt.update().values(n_items=0))
+    m.up(MG.Op(c))
+with db.engine.connect() as c:
+    after = {r['id']: r['n_items'] for r in c.execute(sa.select(tt.c.id, tt.c.n_items)).mappings()}
+with db.engine.begin() as c:
+    m.up(MG.Op(c))
+with db.engine.connect() as c:
+    again = {r['id']: r['n_items'] for r in c.execute(sa.select(tt.c.id, tt.c.n_items)).mappings()}
+ok('H6 迁移 0889 把检测项数重算对，跑两次结果一样', all(after[t['id']] == items.get(t['id'], 0) for t in tpls) and again == after, after)
+with db.engine.begin() as c:
+    c.execute(ti.delete().where(ti.c.template == tpls[0]['id']))
+    c.execute(tt.delete().where(tt.c.id == tpls[0]['id']))
+it2 = next((x for x in packs.nav_content([PACK], user=ADMIN).get(PACK) or [] if x.get('entity') == 'insp_template'), {})
+ok('H7 删掉一个模板，菜单上的数就少一个；tpl_count 还是模板建的数', it2.get('count') == len(codes) - 1 and it2.get('tpl_count') == len(codes), it2)
+with open(os.path.join(ROOT, 'web/src/pages/EntityPage.vue'), encoding='utf-8') as fh:
+    ep = fh.read()
+ok('H8 列表页新建 / 删除后重新取菜单上的数（前端，静态检查）', "import { kitDataChanged } from '../impl/state';" in ep and ep.count('kitDataChanged(') == 3, ep.count('kitDataChanged('))
 
 n = sum(1 for _, x in results if x)
 print(f'\n{n}/{len(results)} passed')

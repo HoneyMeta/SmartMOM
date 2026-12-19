@@ -22,7 +22,8 @@
     <template v-if="rep">
       <el-alert v-if="!rep.ok" type="error" :closable="false" show-icon :title="$t('packPreview.previewFailed') + rep.error" />
       <el-alert v-else type="success" :closable="false" show-icon data-test="pack-preview-ok"
-        :title="$t('packPreview.willAdd0Skip1', [sum.create, sum.skip, sum.deferred ? $t('packPreview.n0DeferredUntilEquipmentIs', [sum.deferred]) : '', rep.reports, rep.packs.map(nameOf).join(' → ')])" />
+        :title="$t('packPreview.willAdd0Skip1', [sum.create, sum.skip, sum.deferred ? $t('packPreview.n0DeferredUntilEquipmentIs', [sum.deferred]) : '', rep.reports, rep.packs.map(nameOf).join(' → '),
+          sum.settings ? $t('packPreview.settings0', [sum.settings]) : ''])" />
       <!-- Exact change list of this (rolled-back) run: menus, options, data, KPIs / reports, templates, demo plant -->
       <PackChanges v-if="rep.ok && rep.changes" :changes="rep.changes" :packs="packs" mode="preview" />
       <table v-else-if="rep.ok" class="hm-table dense" data-test="pack-steps">
@@ -49,8 +50,9 @@ watch(() => props.initial, (v) => { if (v) chosen.value = [...v]; });
 watch([chosen, demo], () => { rep.value = null; }, { deep: true });
 const nameOf = (c: string) => props.packs.find((p) => p.code === c)?.name || (c === 'common' ? $t('packPreview.general') : c);
 const packLabel = (s: string) => /\u00b7(Demo|\u6f14\u793a)$/.test(s || '') ? nameOf(s.replace(/\u00b7(Demo|\u6f14\u793a)$/, '')) + $t('packPreview.demo2') : nameOf(s);
-const sum = computed(() => (rep.value?.steps || []).reduce((a: any, s: any) => ({ create: a.create + (s.create || 0), skip: a.skip + (s.skip || 0), deferred: a.deferred + (s.deferred || 0) }),
-  { create: 0, skip: 0, deferred: 0 }));
+// Totals of the change list (same numbers the application record shows afterwards); system parameters are counted separately
+const sum = computed(() => rep.value?.changes?.totals || (rep.value?.steps || []).reduce((a: any, s: any) => ({ create: a.create + (s.create || 0), skip: a.skip + (s.skip || 0),
+  deferred: a.deferred + (s.deferred || 0), settings: 0 }), { create: 0, skip: 0, deferred: 0, settings: 0 }));
 function toggle(c: string) { chosen.value = chosen.value.includes(c) ? chosen.value.filter((x) => x !== c) : [...chosen.value, c]; }
 async function preview() { busy.value = true; try { rep.value = await post('/api/impl/packs/preview', { packs: chosen.value, demo: demo.value }); } finally { busy.value = false; } }
 async function apply() {

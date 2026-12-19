@@ -4,7 +4,7 @@ import { call, post, session, tok } from '../api';
 
 // content: per applied industry template, links to the data it created (the system menu's kit "Template data" group, layout/nav.ts).
 export const implState = reactive<{ loaded: boolean; at: number; pending: boolean; can_setup: boolean; modules: string[] | null; packs: string[]; company: string;
-  content: Record<string, { kind: string; entity?: string; label?: string; count?: number; path: string }[]> }>({
+  content: Record<string, { kind: string; entity?: string; label?: string; count?: number; tpl_count?: number; path: string }[]> }>({
   loaded: false, at: 0, pending: false, can_setup: false, modules: null, packs: [], company: '', content: {},
 });
 
@@ -17,6 +17,11 @@ export async function loadImplState(force = false) {
     Object.assign(implState, { loaded: true, at: Date.now(), pending: !!s.pending, can_setup: !!s.can_setup, modules: s.modules || [], packs: s.packs || [], company: s.company || '', content: s.pack_content || {} });
   } catch { implState.loaded = true; implState.at = Date.now(); }
   return implState;
+}
+
+/** A list the kit menu links to ("Template data", with a live count) was changed: fetch the counts again. */
+export function kitDataChanged(entity: string) {
+  if (Object.values(implState.content || {}).some((l) => l.some((c) => c.entity === entity))) loadImplState(true);
 }
 
 /** Optional module of a menu item (shown only after the industry template is enabled); shown if state wasn't fetched */

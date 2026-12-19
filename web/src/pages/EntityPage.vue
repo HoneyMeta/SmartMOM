@@ -180,6 +180,7 @@
 </template>
 
 <script setup lang="ts">
+import { kitDataChanged } from '../impl/state';
 import { $t } from '../i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'vue';
@@ -375,7 +376,7 @@ async function saveForm() {
   const r = form.id ? await put(`/api/e/${e}/${form.id}`, body) : await post(`/api/e/${e}${src ? '?copy_from=' + src : ''}`, body);
   if (r?.pending_approval) ElMessage.warning(r.msg);          // Approval workflow: submitted for approval, takes effect only once approved
   else ElMessage.success(src && r?.copied ? $t('entityPage.copiedWithLines', [r.copied]) : $t('common.saved'));
-  formOpen.value = false; load();
+  formOpen.value = false; load(); if (!form.id) kitDataChanged(e);
   if (src && r?.id) { copyFrom.value = null; openDetail({ id: r.id }); return; }          // show the new copy with its lines
   if (drawer.value && detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
 }
@@ -435,7 +436,7 @@ function printRow(row: any) { if (row) window.open(`/api/cfg/print/${props.entit
 async function removePicked() {
   await ElMessageBox.confirm($t('docWord.deleteN', [picked.value.length]), E.value.label, { type: 'warning' });
   for (const r of picked.value) await del(`/api/e/${props.entity}/${r.id}`);
-  ElMessage.success($t('common.deleted')); load();
+  ElMessage.success($t('common.deleted')); load(); kitDataChanged(props.entity);
 }
 const importer = ref('');
 watch(() => [sysScheme.value, props.entity], async () => {
@@ -444,7 +445,7 @@ watch(() => [sysScheme.value, props.entity], async () => {
   try { const l = await get('/api/impl/importers', true); importer.value = (l.items || l || []).find((i: any) => i.key === props.entity || i.entity === props.entity)?.key || ''; } catch { /* no import button */ }
 }, { immediate: true });
 async function remove(row: any) {
-  await del(`/api/e/${props.entity}/${row.id}`); ElMessage.success($t('common.deleted')); drawer.value = false; load();
+  await del(`/api/e/${props.entity}/${row.id}`); ElMessage.success($t('common.deleted')); drawer.value = false; load(); kitDataChanged(props.entity);
 }
 // Delete one detail line in the drawer (inspection item, route step…); the server refuses lines still referenced elsewhere
 async function removeChild(child: string, row: any) {

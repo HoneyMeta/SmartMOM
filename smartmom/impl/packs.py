@@ -493,6 +493,10 @@ def _changes(c, order, report, demos, new_enums, fresh) -> dict:
         if not s.get('entity') or not (s.get('demo') or s.get('pack_code') in fresh or s.get('create')):
             continue
         data.append({k: s.get(k) for k in ('pack', 'pack_code', 'demo', 'step', 'entity', 'path', 'rows', 'create', 'update', 'skip', 'deferred')})
+    # 一共新增多少：预览标题和应用记录都用这一份（2.0.2：以前预览按全部步骤数、记录按这份清单数，系统参数这种没有列表页的步骤只算进了预览）
+    totals = {'create': sum(s.get('create') or 0 for s in data), 'skip': sum((s.get('skip') or 0) + (s.get('update') or 0) for s in data),
+              'deferred': sum(s.get('deferred') or 0 for s in data),
+              'settings': sum(s.get('create') or 0 for s in report['steps'] if not s.get('entity'))}
     order = [code for code in order if code in fresh]
     reps = []
     for code in order:
@@ -504,7 +508,7 @@ def _changes(c, order, report, demos, new_enums, fresh) -> dict:
     return {
         'packs': order, 'modules': report.get('modules') or [],
         'enums': [{'path': p, 'options': opts} for p, opts in new_enums.items()],
-        'data': data, 'reports': reps,
+        'data': data, 'totals': totals, 'reports': reps,
         'kpis': [{'pack': code, 'key': k.get('key'), 'label': k.get('label'), 'target': k.get('target'), 'unit': k.get('unit'), 'dir': k.get('dir')}
                  for code in order for k in get(code).get('kpis') or []],
         'device_templates': [{'pack': t['pack'], 'code': t.get('code'), 'name': t.get('name'), 'etype': t.get('etype'), 'installed': t.get('installed')}
@@ -713,8 +717,55 @@ def pack_out(code, have=None) -> dict:
             'publisher': pk.get('publisher') or '', 'license': pk.get('license') or 'free', 'sku': pk.get('sku') or '', 'tier': tier_of(pk)}
 
 
-def nav_content(codes=None) -> dict:
-    """已应用的行业模板建了哪些数据（配置数据 + 它的报表），每条带列表链接：{模板编码: [{kind, entity, label, count, path}]}。
+def record_count(step) -> int:
+    """这一步建了几条记录：一条记录占多行的导入（检验模板 + 项目、工艺路线 + 工序）按导入器的标识列去重，其余按行数。"""
+    rows = [r for r in step.get('rows') or [] if isinstance(r, dict)]
+    head = None
+    if 'import' in step:
+        from . import importer as I
+        try:
+            head = I.get(step['import']).head
+        except Exception:  # noqa: BLE001
+            head = None
+    if head and rows and all(r.get(head) for r in rows):
+        return len({str(r[head]) for r in rows})
+    return len(rows)
+
+
+def live_count(c, entity, step, user=None):
+    """模板这一步建的记录现在还剩几条：按模板行的标识（导入器的标识列，或编码 / 标题）到库里找，删掉的不算；按这个人的数据范围数。
+    数不了（没有能对上的标识列）返回 None，菜单就用模板里的条数。"""
+    from .. import crud
+    rows = [r for r in step.get('rows') or [] if isinstance(r, dict)]
+    if not rows or entity not in BY_NAME:
+        return None
+    try:
+        _, conds, t = crud.build_query(entity, {}, user)          # 只有数据范围（和列表页一样）
+        head = None
+        if 'import' in step:
+            from . import importer as I
+            try:
+                head = I.get(step['import']).head
+            except Exception:  # noqa: BLE001
+                head = None
+        if head and all(r.get(head) for r in rows):          # 一条记录占多行（检验模板 + 项目、路线 + 工序）：标识列 tpl_code / route_code 对实体的编码
+            key, col = head, head if head in t.c else 'code'
+        else:
+            key = next((k for k in ('code', 'title', 'name') if k in t.c and all(r.get(k) for r in rows)), None)
+            col = key
+        if not key or col not in t.c:
+            return None
+        cnt = sa.select(sa.func.count()).select_from(t).where(t.c[col].in_(sorted({str(r[key]) for r in rows})))
+        for x in conds:
+            cnt = cnt.where(x)
+        return int(c.execute(cnt).scalar() or 0)
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def nav_content(codes=None, user=None) -> dict:
+    """已应用的行业模板建了哪些数据（配置数据 + 它的报表），每条带列表链接：{模板编码: [{kind, entity, label, count, tpl_count, path}]}。
+    count = 模板建的记录现在还剩几条（删了就少），tpl_count = 模板建了几条。
     "按系统"菜单里行业套件的"模板带来的数据"一组用它（web/src/layout/nav.ts kitContent）。"""
     from ..schema_impl import T as _T
     rt = _T['report_def']
@@ -734,11 +785,25 @@ def nav_content(codes=None) -> dict:
             ent = step_entity(st)
             if not ent or ent not in BY_NAME:
                 continue
-            items.append({'kind': 'data', 'entity': ent, 'label': BY_NAME[ent].label, 'count': len(st.get('rows') or []), 'path': data_link(ent, st.get('rows') or [])})
+            n = record_count(st)
+            items.append({'kind': 'data', 'entity': ent, 'label': BY_NAME[ent].label, 'count': n, 'tpl_count': n, 'path': data_link(ent, st.get('rows') or []), '_step': st})
         for r in reps:
             if r['source'] == f'pack:{code}':
                 items.append({'kind': 'report', 'label': r['name'], 'path': f"/impl/reports?id={r['id']}"})
         out[code] = items
+    try:
+        with db.engine.connect() as c:
+            for items in out.values():
+                for it in items:
+                    if it['kind'] == 'data':
+                        n = live_count(c, it['entity'], it['_step'], user)
+                        if n is not None:
+                            it['count'] = n
+    except Exception:   # noqa: BLE001
+        pass
+    for items in out.values():
+        for it in items:
+            it.pop('_step', None)
     return out
 
 

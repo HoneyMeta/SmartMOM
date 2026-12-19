@@ -294,7 +294,7 @@ def _route_write(ctx, v, existing):
     return 'create'
 
 
-register(Importer(key='route', label='工艺路线（含工序）', entity=None, columns=_route_cols, keys=('route_code', 'seq'), order=35, group='工艺',
+register(Importer(key='route', label='工艺路线（含工序）', entity=None, columns=_route_cols, keys=('route_code', 'seq'), order=35, group='工艺', head='route_code',
                   find=_route_find, write=_route_write, check_all=_route_all, depends=('material', 'process'),
                   perms=('master.route.create', 'master.route.update', 'master.route_step.create', 'master.route_step.update'),
                   count=lambda c: c.execute(sa.select(sa.func.count()).select_from(TABLES['route_step'])).scalar(),
@@ -474,7 +474,21 @@ def _tpl_write(ctx, v, existing):
     return 'create'
 
 
+def _tpl_finish(ctx):
+    """写完以后：各模板的“检测项数”等统计列（通用新增 / 修改经 SAVE_HOOKS 会算；导入直接写表，要自己算。行业模板也走这里）。"""
+    try:
+        from ..qms_ext.insp import recount_template
+    except ImportError:          # 没有质量扩展的版本：没有这些统计列
+        return
+    tt = TABLES['insp_template']
+    for code in ctx.state.get('tpl_head') or ():
+        tid = ctx.created.get(('insp_template', code)) or ctx.conn.execute(sa.select(tt.c.id).where(tt.c.code == code)).scalar()
+        if tid:
+            recount_template(ctx.conn, tid)
+
+
 register(Importer(key='insp_template', label='检验模板（含项目）', entity=None, columns=_tpl_cols, keys=('tpl_code', 'seq'), order=66, group='质量',
+                  head='tpl_code', finish=_tpl_finish,
                   find=_tpl_find, write=_tpl_write, check_row=_tpl_check, check_all=_tpl_all, depends=('material', 'process'),
                   perms=('quality.insp_template.create', 'quality.insp_template.update', 'quality.insp_item.create', 'quality.insp_item.update'),
                   count=lambda c: c.execute(sa.select(sa.func.count()).select_from(TABLES['insp_item'])).scalar(),

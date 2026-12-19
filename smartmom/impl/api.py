@@ -498,7 +498,7 @@ def setup_state(user=Depends(principal)):
         st = db.setting(c, 'setup_state') or 'done'
         company = db.setting(c, 'company', '')
     return {'state': st, 'pending': st == 'pending', 'modules': sorted(packs.enabled_modules()), 'packs': packs.applied_codes(), 'company': company,
-            'can_setup': perms.can(user, P_SETUP), 'pack_content': packs.nav_content()}
+            'can_setup': perms.can(user, P_SETUP), 'pack_content': packs.nav_content(user=user)}
 
 
 @router.get('/api/impl/setup')
