@@ -18340,5 +18340,9 @@
 "班次顺序里没有这些班次编码：{v}": "These shift codes in the shift order do not exist: {v}",
 "班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次": "Shift codes separated by commas (checked on save); empty = active shifts ordered by start time",
 "inbox 站内信、sms 短信、voice 语音、wechat 企业微信、dingtalk 钉钉，逗号分隔；列了外部渠道时，安灯路由的外部通知只按这里列的发给他；只写 inbox 或空 = 不限": "inbox in-app, sms SMS, voice voice call, wechat WeCom, dingtalk DingTalk, comma separated; when external channels are listed, andon routing sends external notices to this person only on those; inbox only or empty = no restriction",
-"equipment,quality…；安灯路由只把这些类型的安灯发给他；空 = 全部": "equipment,quality…; andon routing sends only these andon types to this person; empty = all"
+"equipment,quality…；安灯路由只把这些类型的安灯发给他；空 = 全部": "equipment,quality…; andon routing sends only these andon types to this person; empty = all",
+"请求体模板不是合法 JSON：{e}": "The request body template is not valid JSON: {e}",
+"幂等键 {k} 已成功提交过，跳过": "Idempotency key {k} was already submitted successfully; skipped",
+"JSON，值可用 {{变量}}；不是合法 JSON 时保存和调用都会报错": "JSON; values may use {{variables}}; invalid JSON is rejected on save and on call",
+"如 {{code}}；写操作按变量算出键，同一个键成功提交过就跳过（记在作业运行记录里），请求头带 Idempotency-Key": "e.g. {{code}}; write operations render the key from the variables and skip a key that was already submitted successfully (noted in the job run log); sent as the Idempotency-Key header"
 }

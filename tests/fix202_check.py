@@ -6,6 +6,7 @@ A 停用的班次不参与排产（日历的班次清单里写了也不排）
 B 排班计划的班次顺序认全角逗号、顿号，保存时检查编码
 C 账号角色串认全角逗号、顿号
 D 告警人员的“接收安灯类型”和“通信渠道”在安灯路由里生效
+E 连接器操作的幂等键（同一个键成功提交过就跳过，记进运行记录）；请求体模板不是合法 JSON 时报错，不再发空请求体
 """
 import json
 import os
@@ -117,6 +118,58 @@ with db.engine.begin() as c:
     chs = [x['channel'] for x in db.rows(c, 'andon_notify', andon=a2)]
 ok('D1 告警人员“接收安灯类型”：别的类型不发给他', n_eq == 0, n_eq)
 ok('D2 告警人员列了外部渠道：路由的外部渠道只走他列的（voice 不发，站内照发）', n_q == 1 and chs == ['inbox'], (n_q, chs))
+
+# ── E 连接器操作：幂等键、请求体模板 ──
+from smartmom.openplat import integ  # noqa: E402
+GOT = []
+
+
+class H(BaseHTTPRequestHandler):
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        GOT.append({'key': self.headers.get('Idempotency-Key'), 'body': json.loads(self.rfile.read(n).decode() or 'null')})
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(b'{"ok": true}')
+
+    def log_message(self, *a):
+        pass
+
+
+srv = HTTPServer(('127.0.0.1', 0), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+with db.engine.begin() as c:
+    cn = db.insert(c, 'int_connector', {'code': 'LOC', 'name': '本机', 'ctype': 'rest', 'config': {'base_url': f'http://127.0.0.1:{srv.server_port}'}, 'status': 'active'}, raw=True)
+    op1 = db.insert(c, 'int_operation', {'code': 'OP1', 'name': '下单', 'connector': cn, 'method': 'POST', 'path': '/orders', 'body_tpl': '{"code": "{{code}}"}',
+                                         'idem_key': '{{code}}', 'retries': 1}, raw=True)
+    op2 = db.insert(c, 'int_operation', {'code': 'OP2', 'name': '作业调用', 'connector': cn, 'method': 'POST', 'path': '/job', 'body_tpl': '{"job": "{{job}}"}',
+                                         'idem_key': 'run-{{job}}', 'retries': 1}, raw=True)
+    op3 = db.insert(c, 'int_operation', {'code': 'OP3', 'name': '坏模板', 'connector': cn, 'method': 'POST', 'path': '/bad', 'body_tpl': '{"a": ', 'retries': 1}, raw=True)
+    job = db.insert(c, 'int_job', {'code': 'J1', 'name': '调用', 'kind': 'call', 'operation': op2, 'retries': 0}, raw=True)
+with db.engine.begin() as c:
+    o1 = db.get(c, 'int_operation', op1)
+    a = integ.call_op(c, o1, {'code': 'A1'})
+    b = integ.call_op(c, o1, {'code': 'A1'})
+    d = integ.call_op(c, o1, {'code': 'A2'})
+ok('E1 同一个幂等键只提交一次（第二次跳过）', len(GOT) == 2 and isinstance(b, dict) and b.get('skipped') and b.get('idem_key') == 'A1', (len(GOT), b))
+ok('E2 请求头带 Idempotency-Key，换了键照常提交', [g['key'] for g in GOT] == ['A1', 'A2'] and GOT[0]['body'] == {'code': 'A1'}, GOT)
+r1 = integ.run_job(job, ADMIN)
+r2 = integ.run_job(job, ADMIN)
+with db.engine.connect() as c:
+    d1, d2 = db.get(c, 'int_run', r1['run'])['detail'], db.get(c, 'int_run', r2['run'])['detail']
+ok('E3 作业运行记录里记幂等键（第一次 sent，第二次 skipped）', (d1 or {}).get('idem', [{}])[0].get('result') == 'sent' and (d2 or {}).get('idem', [{}])[0].get('result') == 'skipped'
+   and (d2 or {}).get('idem', [{}])[0].get('key') == 'run-J1', (d1, d2))
+with db.engine.begin() as c:
+    try:
+        integ.call_op(c, db.get(c, 'int_operation', op3), {})
+        bad = None
+    except RuntimeError as ex:
+        bad = str(ex)
+ok('E4 请求体模板不是合法 JSON：调用报错（不再发空请求体）', bad and '不是合法 JSON' in bad and not any(g['body'] is None for g in GOT), bad)
+rr, det = raises(lambda: crud.update_('int_operation', op1, {'body_tpl': '{"x": 1,}'}, user=ADMIN))
+ok('E5 通用接口保存不合法的请求体模板：400', rr and '不是合法 JSON' in str(det), det)
+srv.shutdown()
 
 n = sum(1 for _, x in results if x)
 print(f'\n{n}/{len(results)} passed')

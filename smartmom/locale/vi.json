@@ -18341,5 +18341,9 @@
 "班次顺序里没有这些班次编码：{v}": "Các mã ca trong thứ tự ca không tồn tại: {v}",
 "班次编码，逗号或顿号分隔（保存时检查编码存在）；空 = 按开始时间排的启用班次": "Mã ca, phân tách bằng dấu phẩy (kiểm tra khi lưu); để trống = các ca đang dùng sắp theo giờ bắt đầu",
 "inbox 站内信、sms 短信、voice 语音、wechat 企业微信、dingtalk 钉钉，逗号分隔；列了外部渠道时，安灯路由的外部通知只按这里列的发给他；只写 inbox 或空 = 不限": "inbox tin nội bộ, sms SMS, voice gọi thoại, wechat WeCom, dingtalk DingTalk, phân tách bằng dấu phẩy; khi có kênh bên ngoài, định tuyến andon chỉ gửi thông báo bên ngoài cho người này qua các kênh đó; chỉ inbox hoặc trống = không giới hạn",
-"equipment,quality…；安灯路由只把这些类型的安灯发给他；空 = 全部": "equipment,quality…; định tuyến andon chỉ gửi các loại andon này cho người này; trống = tất cả"
+"equipment,quality…；安灯路由只把这些类型的安灯发给他；空 = 全部": "equipment,quality…; định tuyến andon chỉ gửi các loại andon này cho người này; trống = tất cả",
+"请求体模板不是合法 JSON：{e}": "Mẫu nội dung yêu cầu không phải JSON hợp lệ: {e}",
+"幂等键 {k} 已成功提交过，跳过": "Khóa lũy đẳng {k} đã được gửi thành công trước đó; bỏ qua",
+"JSON，值可用 {{变量}}；不是合法 JSON 时保存和调用都会报错": "JSON; giá trị có thể dùng {{biến}}; JSON không hợp lệ sẽ báo lỗi khi lưu và khi gọi",
+"如 {{code}}；写操作按变量算出键，同一个键成功提交过就跳过（记在作业运行记录里），请求头带 Idempotency-Key": "vd. {{code}}; thao tác ghi tính khóa từ biến, khóa đã gửi thành công thì bỏ qua (ghi trong nhật ký chạy tác vụ); gửi kèm header Idempotency-Key"
 }

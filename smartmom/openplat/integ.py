@@ -97,12 +97,12 @@ def _ssl_ctx(c, conn):
     return ctx
 
 
-def _http(c, conn, method, path, query=None, body=None, timeout=15):
+def _http(c, conn, method, path, query=None, body=None, timeout=15, headers=None):
     cfg, sec = _j(conn.get('config'), {}), _j(conn.get('secret'), {})
     url = (cfg.get('base_url') or cfg.get('url') or '').rstrip('/') + ('/' + path.lstrip('/') if path else '')
     if query:
         url += ('&' if '?' in url else '?') + urllib.parse.urlencode(query)
-    h = {'Accept': 'application/json', **(cfg.get('headers') or {})}
+    h = {'Accept': 'application/json', **(cfg.get('headers') or {}), **(headers or {})}
     auth_t = cfg.get('auth') or 'none'
     if auth_t == 'basic':
         h['Authorization'] = 'Basic ' + base64.b64encode(f"{sec.get('user', '')}:{sec.get('password', '')}".encode()).decode()
@@ -150,8 +150,51 @@ def test_connector(c, conn) -> tuple:
     return False, _tr('不支持的连接器类型')
 
 
+def body_of(op, vars_=None):
+    """请求体模板 → 请求体（值里的 {{变量}} 替换掉）；模板不是合法 JSON 时抛 RuntimeError（不再静默发空请求体）。"""
+    tpl = op.get('body_tpl')
+    if isinstance(tpl, str):
+        if not tpl.strip():
+            return None
+        try:
+            tpl = json.loads(tpl)
+        except ValueError as ex:
+            raise RuntimeError(_tr('请求体模板不是合法 JSON：{e}', e=str(ex)[:120]))
+    return _deep(tpl, vars_ or {})
+
+
+# ── 幂等键：渲染后的键成功提交过一次，以后同一个键不再提交（记在 int_sent，job = idem:操作编码） ──
+_READS = ('GET', 'SQL', 'READ')
+
+
+def idem_key(op, vars_) -> str:
+    if not op.get('idem_key') or (op.get('method') or 'GET') in _READS:
+        return ''
+    v = render(str(op['idem_key']), vars_ or {})
+    return '' if v is None else str(v).strip()[:500]
+
+
+def _idem_job(op):
+    return ('idem:' + str(op.get('code') or op.get('id')))[:60]
+
+
+def _idem_done(c, op, key) -> bool:
+    st = _sent_t()
+    h = hashlib.sha256(key.encode('utf-8')).hexdigest()
+    return c.execute(sa.select(st.c.id).where((st.c.job == _idem_job(op)) & (st.c.hash == h)).limit(1)).first() is not None
+
+
+def _idem_mark(c, op, key, result):
+    if result == 'sent':
+        st = _sent_t()
+        c.execute(st.insert().values(job=_idem_job(op), rid=op.get('id'), hash=hashlib.sha256(key.encode('utf-8')).hexdigest(), sent_at=db.clock.now()))
+    if getattr(_buf, 'idem', None) is not None:          # 作业运行记录的明细里带上（detail.idem）
+        _buf.idem.append({'op': op.get('code'), 'key': key, 'result': result})
+
+
 def call_op(c, op, vars_, job='', run=None) -> object:
-    """执行一个连接器操作，返回结果（REST：按 resp_path 取出；SQL：行列表；读文件：记录列表；写文件：文件名）。失败抛 RuntimeError。"""
+    """执行一个连接器操作，返回结果（REST：按 resp_path 取出；SQL：行列表；读文件：记录列表；写文件：文件名）。失败抛 RuntimeError。
+    写操作配了幂等键：同一个键已经成功提交过就不再提交，返回 {skipped: True, idem_key}；请求头带 Idempotency-Key。"""
     conn = db.get(c, 'int_connector', op['connector'])
     if not conn or conn.get('status') != 'active':
         raise RuntimeError(_tr('连接器不可用'))
@@ -159,6 +202,11 @@ def call_op(c, op, vars_, job='', run=None) -> object:
     path = render(op.get('path') or '', vars_)
     cfg = _j(conn.get('config'), {})
     t0 = time.time()
+    ik = idem_key(op, vars_)
+    if ik and _idem_done(c, op, ik):
+        _trace(c, job, run, conn['code'], 'out', m, str(path or ''), None, 0, _tr('幂等键 {k} 已成功提交过，跳过', k=ik), '')
+        _idem_mark(c, op, ik, 'skipped')
+        return {'skipped': True, 'idem_key': ik}
     if m == 'SQL':
         sql = str(path).strip()
         if not re.match(r'(?is)^\s*(select|with)\b', sql) or ';' in sql.rstrip(';'):
@@ -188,6 +236,8 @@ def call_op(c, op, vars_, job='', run=None) -> object:
                 with open(fp, 'w', encoding='utf-8') as f:
                     json.dump(data, f, ensure_ascii=False, default=str, indent=1)
             _trace(c, job, run, conn['code'], 'out', 'WRITE', fp, 200, (time.time() - t0) * 1000, json.dumps(data[:5], default=str, ensure_ascii=False), fp)
+            if ik:
+                _idem_mark(c, op, ik, 'sent')
             return fp
         pat = str(path or '*.json')
         rx = re.compile('^' + re.escape(pat).replace(r'\*', '.*') + '$', re.I)
@@ -207,12 +257,12 @@ def call_op(c, op, vars_, job='', run=None) -> object:
             os.replace(fp, os.path.join(done, fn))
         _trace(c, job, run, conn['code'], 'in', 'READ', d, 200, (time.time() - t0) * 1000, ', '.join(files), json.dumps(out[:5], default=str, ensure_ascii=False))
         return out
-    body = _deep(_j(op.get('body_tpl')), vars_) if op.get('body_tpl') else (vars_.get('records') if m in ('POST', 'PUT', 'PATCH') and 'records' in vars_ else None)
+    body = body_of(op, vars_) if op.get('body_tpl') else (vars_.get('records') if m in ('POST', 'PUT', 'PATCH') and 'records' in vars_ else None)
     q = _deep(_j(op.get('query'), {}), vars_)
     tries = max(1, int(op.get('retries') or 1))
     last = None
     for i in range(tries):
-        st, raw, ms, url = _http(c, conn, m, path, q, body, timeout=int(op.get('timeout_s') or 15))
+        st, raw, ms, url = _http(c, conn, m, path, q, body, timeout=int(op.get('timeout_s') or 15), headers={'Idempotency-Key': ik} if ik else None)
         _trace(c, job, run, conn['code'], 'out', m, url, st, ms, json.dumps(body, default=str, ensure_ascii=False) if body is not None else '', raw)
         if st < 500:
             break
@@ -220,6 +270,8 @@ def call_op(c, op, vars_, job='', run=None) -> object:
         time.sleep(min(2 ** i, 4))
     if st >= 400:
         raise RuntimeError(_tr('HTTP {s}：{b}', s=st if last is None else last, b=raw[:300]))
+    if ik:
+        _idem_mark(c, op, ik, 'sent')
     try:
         res = json.loads(raw) if raw else None
     except ValueError:
@@ -353,7 +405,7 @@ def run_job(job_id, user=None, attempt=1) -> dict:
         rid = db.insert(c, 'int_run', {'job': job['code'], 'kind': job['kind'], 'started': db.clock.now(), 'status': 'running', 'attempt': attempt,
                                        'by': (user or {}).get('username') or 'system', 'total': 0, 'ok': 0, 'failed': 0}, raw=True)
     detail, total, ok_n, failed, err, new_wm = {}, 0, 0, 0, '', None
-    _buf.rows = []
+    _buf.rows, _buf.idem = [], []
     try:
         with db.engine.begin() as c:
             job = db.get(c, 'int_job', job_id)
@@ -432,6 +484,9 @@ def run_job(job_id, user=None, attempt=1) -> dict:
     except Exception as ex:   # noqa: BLE001
         err = str(getattr(ex, 'detail', ex))[:1000]
         failed = failed or max(total, 1)
+    if getattr(_buf, 'idem', None):
+        detail['idem'] = _buf.idem[:100]          # 本次用到的幂等键：sent 已提交 / skipped 提交过、跳过
+    _buf.idem = None
     status = 'ok' if not failed else ('partial' if ok_n else 'fail')
     with db.engine.begin() as c:
         job = db.get(c, 'int_job', job_id)

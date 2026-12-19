@@ -31,6 +31,13 @@ def _on_save(c, entity, rid, user, op):
             except Exception:   # noqa: BLE001
                 from fastapi import HTTPException
                 raise HTTPException(400, _tr('证书内容解析不了，请贴 PEM 格式（-----BEGIN CERTIFICATE-----）'))
+    elif entity == 'int_operation':
+        r = db.get(c, entity, rid)
+        try:
+            integ.body_of(r or {}, {})          # 请求体模板必须是合法 JSON
+        except RuntimeError as ex:
+            from fastapi import HTTPException
+            raise HTTPException(400, str(ex))
     if op in ('create', 'update') and entity not in ('open_subscription', 'open_app', 'int_cert'):
         apps.entity_event(c, entity, rid, 'created' if op == 'create' else 'updated')
 

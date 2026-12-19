@@ -49,8 +49,8 @@ ENTITIES_OPENPLAT = [
         EN('status', '状态', ST, default='active'), DT('last_test', '上次测试', ro=True), S('last_result', '测试结果', ro=True)], actions={'test': '测试连接'}, order='code'),
     E('int_operation', '连接器操作', MI, [
         R('connector', '连接器', 'int_connector', req=True), CODE('操作编码'), NAME('名称'), EN('method', '方法', {'GET': 'GET', 'POST': 'POST', 'PUT': 'PUT', 'PATCH': 'PATCH', 'DELETE': 'DELETE', 'SQL': 'SQL 查询', 'READ': '读文件', 'WRITE': '写文件'}, default='GET'),
-        S('path', '路径 / SQL / 文件名', hint=_tr('可用 {{变量}}')), J('query', '查询参数'), T('body_tpl', '请求体模板'), S('resp_path', '结果所在位置', hint=_tr('如 data.items；空 = 整个响应')),
-        S('idem_key', '幂等键', hint=_tr('如 {{code}}；同一个键只成功提交一次')), I('timeout_s', '超时（秒）', default=15), I('retries', '重试次数', default=3),
+        S('path', '路径 / SQL / 文件名', hint=_tr('可用 {{变量}}')), J('query', '查询参数'), T('body_tpl', '请求体模板', hint=_tr('JSON，值可用 {{变量}}；不是合法 JSON 时保存和调用都会报错')), S('resp_path', '结果所在位置', hint=_tr('如 data.items；空 = 整个响应')),
+        S('idem_key', '幂等键', hint=_tr('如 {{code}}；写操作按变量算出键，同一个键成功提交过就跳过（记在作业运行记录里），请求头带 Idempotency-Key')), I('timeout_s', '超时（秒）', default=15), I('retries', '重试次数', default=3),
         J('schema_in', '入参 Schema'), J('schema_out', '出参 Schema')], actions={'try': '试调'}),
     E('int_cert', '证书', MI, [
         NAME('名称'), EN('kind', '类型', CERT_K, default='server'), T('pem', 'PEM 内容'), S('subject', '主题', ro=True), S('issuer', '签发者', ro=True), DT('not_after', '到期时间', ro=True),
