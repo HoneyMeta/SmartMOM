@@ -111,6 +111,8 @@ def install(app):
     pre = wm_docs.PRE_POST.setdefault('wm_prod_in', [])
     if flows.prod_in_device_check not in pre:      # 立库已直接入库的件不再做生产入库（不受策略开关影响）
         pre.append(flows.prod_in_device_check)
+    if misc.prod_in_check not in pre:              # 策略“生产入库前须有合格的成品检验”：在过账动作里查，所有过账入口都拦
+        pre.append(misc.prod_in_check)
     if _spec not in schema.SPEC_HOOKS:
         schema.SPEC_HOOKS.append(_spec)
     from ..mes_ext import floor

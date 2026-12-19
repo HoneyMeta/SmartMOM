@@ -18320,5 +18320,8 @@
 "地址里的密码是遮住的（******）：改地址时请把密码重新填上；不改就保持原样": "Mật khẩu trong địa chỉ này đang được ẩn (******): khi sửa địa chỉ, hãy nhập lại mật khẩu; để nguyên nếu không thay đổi",
 "按 BOM，{join} 还要用 {q:g} {v}，合格可用 {have:g}{note}。建议提交物料申请或调整投产顺序。": "Theo BOM, {join} vẫn cần {q:g} {v}; tồn kho dùng được là {have:g}{note}. Đề xuất gửi yêu cầu vật tư hoặc điều chỉnh thứ tự sản xuất.",
 "值守发现：在制工单需求超过合格可用库存": "Phát hiện khi trực máy: nhu cầu của lệnh sản xuất đang sản xuất vượt quá tồn kho dùng được",
-"{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，合格可用 {usable:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}": "{material_name} ({material_code}) cần {need:g}{v}, tồn kho {stock:g}, dùng được {usable:g}, tồn kho an toàn {safety_stock:g}, thiếu hụt {shortage:g}, ảnh hưởng lệnh sản xuất {work_order}"
+"{material_name}（{material_code}）需 {need:g}{v}，库存 {stock:g}，合格可用 {usable:g}，安全库存 {safety_stock:g}，缺口 {shortage:g}，影响工单 {work_order}": "{material_name} ({material_code}) cần {need:g}{v}, tồn kho {stock:g}, dùng được {usable:g}, tồn kho an toàn {safety_stock:g}, thiếu hụt {shortage:g}, ảnh hưởng lệnh sản xuất {work_order}",
+" 等 {n} 张": " và tổng cộng {n} phiếu",
+"不能入库：工单 {w} 还有没关闭的不合格品单 {n}，处置关闭后再入库（策略：生产入库前须有合格的成品检验）": "Không thể nhập kho: lệnh {w} vẫn còn phiếu NCR chưa đóng {n}; hãy xử lý và đóng trước khi nhập kho (chiến lược: kiểm trước khi nhập)",
+"不能入库：工单 {w} 合格的成品检验累计 {p:g} 件，已入库 {a:g} 件，这一单 {b:g} 件，超出 {d:g} 件；超出的部分先送检（检验数量按检验单的“批量”，没填按样本数；策略：生产入库前须有合格的成品检验）": "Không thể nhập kho: lệnh {w} có tổng {p:g} cái đã kiểm thành phẩm đạt, đã nhập kho {a:g} cái, phiếu này {b:g} cái, vượt {d:g} cái; hãy gửi kiểm phần vượt trước (số lượng kiểm theo cỡ lô của phiếu kiểm, để trống thì theo cỡ mẫu; chiến lược: kiểm trước khi nhập)"
 }

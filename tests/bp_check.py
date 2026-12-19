@@ -10,7 +10,8 @@ D raw material: keyed and delimited QR parsing, LPN registration (duplicate refu
 E exceptions: andon with exception info fills type / andon type / level, stage notifications, automatic repair order, pre-close / reopen / close,
   notice document to roles and to a webhook channel (local HTTP receiver), failing channel = partial, automatic notice for NCRs, watch test push,
   pause record confirmation
-F policies: close needs production receipts >= completed; receipt posting needs a passed final inspection
+F policies: close needs production receipts >= completed; receipt posting needs a passed final inspection: passed inspection quantity >= received
+  total, no open NCR on the work order (named), same check and sentence on the receiving-task path
 G quality: red card (lot -> lot hold, serial -> part hold, pass one, release), shelf-life plan -> material, SPC sample statistics, out of spec ->
   automatic NCR, rule checks, control limits from samples; urgent material close
 H queries: every report query runs, columns match, CSV export, API pages
@@ -431,9 +432,46 @@ if st == 'submitted':
     act('wm_prod_in', pin, 'approve')
 okk, det = raises(lambda: act('wm_prod_in', pin, 'post'), 409)
 ok('F3 receipt posting needs a passed final inspection (inspect first, then receive)', okk, det)
-new('insp_record', {'itype': 'FQC', 'work_order': W1, 'result': 'OK', 'qty_sample': 1})
+new('insp_record', {'itype': 'FQC', 'work_order': W1, 'result': 'OK', 'qty_sample': 1, 'lot_qty': 3})
 act('wm_prod_in', pin, 'post')
-ok('F4 with a passed FQC the receipt posts', get('wm_prod_in', pin)['exec_status'] == 'done', get('wm_prod_in', pin))
+ok('F4 with a passed FQC covering the quantity (batch 3) the receipt posts', get('wm_prod_in', pin)['exec_status'] == 'done', get('wm_prod_in', pin))
+
+
+WF = new('work_order', {'product': P1, 'qty': 10, 'line': LINE['id']})        # F5-F9 on their own work order (J3 counts W1's receipts)
+
+
+def pin_new(qty):
+    h = new('wm_prod_in', {'doc_date': str(prep.today()), 'warehouse': WH, 'work_order': WF, 'doc_type': DT_})
+    new('wm_prod_in_line', {'doc': h, 'seq': 10, 'material': P1, 'qty': qty, 'state': 'good'})
+    act('wm_prod_in', h, 'submit')
+    if get('wm_prod_in', h)['status'] == 'submitted':
+        act('wm_prod_in', h, 'approve')
+    return h
+
+
+new('insp_record', {'itype': 'FQC', 'work_order': WF, 'result': 'OK', 'qty_sample': 1, 'lot_qty': 3})
+act('wm_prod_in', pin_new(3), 'post')
+pin2 = pin_new(2)
+okk, det = raises(lambda: act('wm_prod_in', pin2, 'post'), 409)
+ok('F5 an old passed inspection no longer releases later batches: inspected 3, received 3, this receipt 2 -> refused, the reason gives the numbers',
+   okk and all(s in str(det) for s in ('累计 3', '已入库 3', '这一单 2', '超出 2')), det)
+new('insp_record', {'itype': 'FQC', 'work_order': WF, 'result': 'OK', 'qty_sample': 2, 'lot_qty': 2})
+act('wm_prod_in', pin2, 'post')
+ok('F6 passed inspections cover the received total (3 + 2 >= 3 + 2) -> posts', get('wm_prod_in', pin2)['exec_status'] == 'done')
+NCR_WF = new('ncr', {'work_order': WF, 'qty': 1, 'station': 'BT', 'source': 'manual'})
+new('insp_record', {'itype': 'FQC', 'work_order': WF, 'result': 'OK', 'qty_sample': 1, 'lot_qty': 1})
+pin3 = pin_new(1)
+okk, det7 = raises(lambda: act('wm_prod_in', pin3, 'post'), 409)
+ok('F7 an open NCR on the work order blocks the receipt and is named', okk and get('ncr', NCR_WF)['code'] in str(det7), det7)
+try:
+    tx(lambda c: crud.run_action(c, 'wm_prod_in', db.get(c, 'wm_prod_in', pin3), 'post', {}, ADMIN))     # as the receiving task posts it (wm/tasks._finish_source)
+    det8 = 'posted'
+except HTTPException as ex:
+    det8 = ex.detail
+ok('F8 the receiving-task path (no generic guard) is blocked too, with the same sentence', det8 == det7 and get('wm_prod_in', pin3)['exec_status'] != 'done', det8)
+act('ncr', NCR_WF, 'close')
+act('wm_prod_in', pin3, 'post')
+ok('F9 NCR closed -> posts', get('wm_prod_in', pin3)['exec_status'] == 'done')
 setpol('prod.in_need_fqc', 'false')
 
 # ───────────────────────── G ─────────────────────────
