@@ -101,6 +101,9 @@ jobs:
       - name: Settings that work as described (inactive shifts, separators, andon recipients, connector operations)
         run: python tests/fix202_check.py
 
+      - name: Drop-downs, people picker, filled-in reporters and dates, date pickers in action dialogs
+        run: python tests/fb409_check.py
+
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
 
