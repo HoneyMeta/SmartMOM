@@ -1,5 +1,48 @@
 # Changelog
 
+## 2.0.3 (2026-12-21)
+
+Forms: text fields whose hint named the usual values become drop-downs, reporters and report times fill themselves in
+on new records, and date parameters of actions get a date picker. No migration and no new packages; stored values,
+import and the API are unchanged. A 2.0.2 database starts as it is.
+
+### Drop-down lists
+
+- Fields whose hint listed the usual values offer them in a drop-down: severity method and rule, device template
+  category and station group, route step and workstation group, job grade, receipt / issue type category, label element
+  source field, maintenance cycle and normal result, inspection frequency and default judgement rule, payment stage,
+  cost of quality item, equipment BOM part type, defect effect scope and PPE (several).
+- These are open lists: pick a value or type a new one. The list holds a few built-in values, the values added under
+  Dictionaries and the values already used in the field; station groups also offer the workstation codes and groups.
+  Text typed before stays as it is and is offered next time.
+- Inspection group scope picks inspection types (several), the stocktake plan ABC range picks the material ABC classes,
+  and the purchase change item is an option list of the fields it changes.
+- Reporter, requester, applicant, recorder and author fields pick a person: employees who have not left and accounts,
+  stored by name as before. This covers fault reports, repair orders, spare part and material requests, purchase
+  requisitions, first article requests, Andon, work order changes, work permits, bypass requests, scrap, warehouse
+  requests, urgent orders, schedule proposals, planned downtime, drills, lessons learned, management reviews, document
+  revisions, parameter packs, mould moves, process transfers, and spare part and tooling transactions.
+- Dictionaries lists the open lists; values added there join the drop-down.
+
+### Filled in for you
+
+- New fault reports, repair orders, material requests, first article requests, Andon calls, work order changes and
+  handover items start with the current user as reporter / applicant and the current time. The other reporter fields
+  above start with the current user too.
+- Application dates of outsourcing changes and deductions, supplier onboarding, payment requests, transfer requests, lab
+  tests and compliance declarations start at today.
+- All of them can be changed. Imports and the API are unchanged.
+
+### Action dialogs
+
+- Date parameters of actions are date pickers: capitalisation date, training renewals, outsourcing effective, invoice
+  and promised dates, supplier audit arrangement, payment date, purchase and sales promised dates, proof of delivery
+  sign-off, cycle count start and manufacturing date. Capitalisation, training, invoice, payment and sign-off dates
+  start at today.
+- Action dialogs also show switches and drop-downs for their parameters.
+
+Tests: `fb409_check` (new, in CI).
+
 ## 2.0.2 (2026-12-19)
 
 Fixes for stock, production and quality checks, for settings that were stored but did not work, and a few smaller

@@ -308,19 +308,17 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.2 (2026-12-19)</b></summary>
+<summary><b>Latest release v2.0.3 (2026-12-21)</b></summary>
 
-- Shortage alerts, reservations and low-stock warnings count usable stock only; stock waiting for inspection, frozen or
-  in transit is no longer taken as available.
-- A production receipt needs enough passed final inspections and is blocked by an open nonconformance on the work
-  order. Changing or deleting a production report updates the operation totals.
-- Shifts switched off are no longer scheduled; roles and shift orders typed with full-width commas work; the andon types
-  and channels of an alert person, and the idempotency key of connector operations, take effect.
-- Suppliers without data no longer get full marks; BOM lines have their own base quantity; employee post, skills, trade
-  and skill level are drop-downs; the command centre display has its own dark mode switch; industry template counts
-  match what was made.
-- 2.0.1 databases are upgraded at startup (migrations v0889, v0891); no new packages. Coming from 1.x, read the 2.0.1
-  notes first. Full history in [CHANGELOG.md](CHANGELOG.md).
+- Text fields whose hint named the usual values are drop-downs: severity method, device template category, station
+  groups, job grade, maintenance cycle, inspection frequency, payment stage, cost of quality item, PPE and more. They
+  are open lists: pick a value or type a new one; values added under Dictionaries and values already used are offered.
+- Reporter, applicant and recorder fields pick a person (employees and accounts, stored by name as before). New fault
+  reports, repair orders, material requests, Andon calls and similar records start with the current user and the
+  current time or date.
+- Date parameters in action dialogs (renewals, invoice, payment, promised and sign-off dates) are date pickers.
+- Text entered before stays as it is; import and the API are unchanged. No migration and no new packages: a 2.0.2
+  database starts as it is. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
