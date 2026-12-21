@@ -50,7 +50,7 @@ def fld(ent, name):
 names = [(k, m, *n.split('.')) for (k, m), ns in PICKS.items() for n in ns]
 bad = [n for n in names if fld(n[2], n[3]).t != 'str' or fld(n[2], n[3]).ro or BY_NAME[n[2]].internal]
 ok('1a PICKS 里都是表单能填的文本字段', not bad, bad)
-ok('1b 单位 / 币别 / 角色 / 岗位 / 工序（员工技能，2.0.2）都有', {k for k, *_ in names} == {'uom', 'currency', 'role', 'post', 'process'}, names)
+ok('1b 单位 / 币别 / 角色 / 岗位 / 工序（员工技能，2.0.2）/ 人名 / 检验类型 / 物料 ABC 分类（2.0.3）都有', {k for k, *_ in names} == {'uom', 'currency', 'role', 'post', 'process', 'person', 'insp_type', 'enum:material.abc'}, names)
 meta = {e['name']: {f['name']: f for f in e['fields']} for e in i18n.tr_meta(spec_json())}
 ok('1c /api/meta 带 pick 和 many', meta['material']['unit'].get('pick') == 'uom' and meta['sys_user']['roles'].get('pick') == 'role' and meta['sys_user']['roles'].get('many'),
    (meta['material']['unit'], meta['sys_user']['roles']))
@@ -90,7 +90,7 @@ m = crud.create('material', {'code': 'M-PICK', 'name': '旧数据', 'unit': '手
 crud.update_('material', m, {'name': '旧数据 2'}, user=ADMIN)
 ok('4a 不在单位表里的旧值照常保存、不丢', crud.get_('material', m, user=ADMIN)['item']['unit'] == '手填单位')
 src = open(os.path.join(ROOT, 'web', 'src', 'components', 'PickSelect.vue'), encoding='utf-8').read()
-ok('4b 前端：多选用英文逗号连起来', "v.join(',')" in src)
+ok('4b 前端：多选用英文逗号连起来（去掉空白和空项）', ".filter(Boolean).join(',')" in src)
 
 print(f'\n{sum(results)}/{len(results)} passed')
 sys.exit(0 if all(results) else 1)

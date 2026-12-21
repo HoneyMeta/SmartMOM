@@ -111,9 +111,33 @@ CURRENCY_CODES = [*CURRENCY_NAMES, *(x for x in (
 
 
 @router.get('/api/pick/{kind}')
-def pick_options(kind: str, user=Depends(principal)):
-    """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种、post 岗位档案的名称、process 工序的名称（员工的岗位、技能）。
+def pick_options(kind: str, f: str = '', user=Depends(principal)):
+    """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种、post 岗位档案的名称、process 工序的名称（员工的岗位、技能）、
+    person 人名（员工和账号的姓名）、insp_type 检验类型；values 开放词表字段的常用值（f=实体.字段，schema.VALUES）。
     登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称。角色的选项前端直接用 /api/meta 的 roles。"""
+    if kind == 'values':
+        with db.engine.connect() as c:
+            return _value_options(c, f, user)
+    if kind == 'person':          # 员工档案（没离职的）和账号（启用的）的姓名；存的是姓名，同名的只列一次
+        import datetime as _dt
+        people: dict = {}
+        et, ut, today = TABLES['employee'], TABLES['sys_user'], _dt.date.today()
+        cols = [et.c.code, et.c.name] + ([et.c.leave_date] if 'leave_date' in et.c else [])
+        with db.engine.connect() as c:
+            for r in c.execute(sa.select(*cols).order_by(et.c.id).limit(20000)):
+                left = r[2] if len(r) > 2 else None
+                if r[1] and r[1].strip() and not (isinstance(left, _dt.date) and left <= today):
+                    people.setdefault(r[1].strip(), r[0] or '')
+            for a, b in c.execute(sa.select(ut.c.username, ut.c.name).where(ut.c.active.isnot(False)).order_by(ut.c.username).limit(5000)):
+                if (b or a or '').strip():
+                    people.setdefault((b or a).strip(), a)
+        return [{'value': n, 'label': n, 'sub': s or ''} for n, s in people.items()]
+    if kind == 'insp_type':       # 检验类型：存编码（IQC、IPQC…）
+        t = TABLES['insp_type']
+        q = sa.select(t.c.code, t.c.name).order_by(t.c.id)
+        with db.engine.connect() as c:
+            rows = c.execute(q.where(sa.or_(t.c.status.is_(None), t.c.status != 'disabled')) if 'status' in t.c else q).all()
+        return [{'value': a, 'label': b or a, 'sub': a if b and b != a else ''} for a, b in rows if a]
     if kind == 'uom':
         t = TABLES['uom']
         q = sa.select(t.c.code, t.c.name).order_by(t.c.id)
@@ -143,6 +167,33 @@ def pick_options(kind: str, user=Depends(principal)):
                     seen.setdefault(b.strip(), a)
         return [{'value': n, 'label': n, 'sub': a or ''} for n, a in seen.items()]
     raise HTTPException(404, _tr('没有这个接口'))
+
+
+def _value_options(c, path: str, user) -> list:
+    """开放词表字段（schema.VALUES）的常用值：内置的几项（按界面语言）、「字典」里给它加的、这个字段和相关字段（VALUE_SRC）填过的值
+    （按用得多少排，每个字段取前 200 个）。填过的值要能读那张表才给。表单里也能直接输入新值。"""
+    from .schema import VALUES, VALUE_SRC, VALUES_MANY
+    if path not in VALUES:
+        raise HTTPException(404, _tr('没有这个接口'))
+    out_: dict = {}
+    for x in VALUES[path]:
+        out_.setdefault(_tr(x), None)
+    if 'dict_item' in TABLES:
+        dt = TABLES['dict_item']
+        for (lab,) in c.execute(sa.select(dt.c.label).where((dt.c.path == path) & dt.c.active.isnot(False)).order_by(dt.c.sort, dt.c.id)):
+            if lab and lab.strip():
+                out_.setdefault(lab.strip(), None)
+    for src in [path] + VALUE_SRC.get(path, []):
+        en, fn = src.split('.')
+        if en not in TABLES or fn not in TABLES[en].c or not perms.can(user, perms.entity_perm(en, 'read')):
+            continue
+        col = TABLES[en].c[fn]
+        n = sa.func.count()
+        for v, _k in c.execute(sa.select(col, n).where(col.isnot(None) & (col != '')).group_by(col).order_by(n.desc()).limit(200)):
+            for x in (_split(str(v).replace(chr(0x3001), ',')) if path in VALUES_MANY else [str(v).strip()]):
+                if x:
+                    out_.setdefault(x, None)
+    return [{'value': x, 'label': x} for x in out_]
 
 
 def out(items):

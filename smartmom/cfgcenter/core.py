@@ -313,11 +313,18 @@ def dictionaries(c) -> list:
     dict_keys = {}
     for it in db.rows(c, 'dict_item'):
         dict_keys.setdefault(it['path'], {})[it['key']] = it
+    from ..schema import VALUES
     out = []
     for e in BY_NAME.values():
         if e.internal:
             continue
         for f in e.fields:
+            if f.pick == 'values':          # 开放词表（schema.VALUES）：内置的常用值 + 字典里加的；存进去的是名称（表单里也能直接输入）
+                path = f'{e.name}.{f.name}'
+                opts = [{'key': _tr(x), 'label': _tr(x), 'source': 'builtin', 'id': None, 'active': True} for x in VALUES.get(path, [])]
+                opts += [{'key': k, 'label': it['label'], 'source': 'dict', 'id': it['id'], 'active': bool(it.get('active'))} for k, it in (dict_keys.get(path) or {}).items()]
+                out.append({'path': path, 'entity': e.name, 'entity_label': _tr(e.label), 'field_label': _tr(f.label), 'options': opts, 'free': True})
+                continue
             if f.t != 'enum' or not f.enum:
                 continue
             path = f'{e.name}.{f.name}'

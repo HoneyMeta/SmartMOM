@@ -5593,6 +5593,9 @@
   "toolChange": "換刀",
   "wipOperationsNeedingFirstArticle": "需要首檢的在制工序"
  },
+ "pickSelect": {
+  "pickOrType": "選擇或輸入"
+ },
  "refSelect": {
   "typeToSearch": "輸入搜尋"
  },
@@ -6647,7 +6650,8 @@
   "disable": "停用",
   "enable": "啟用",
   "add": "新增選項",
-  "pick": "從左邊選一個選項清單"
+  "pick": "從左邊選一個選項清單",
+  "free": "表單下拉里給出的常用值；表單裡也能直接輸入新值，在這裡加的會列進下拉。"
  },
  "esignPolicy": {
   "title": "電子簽名策略",

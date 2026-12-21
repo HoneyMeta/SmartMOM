@@ -13,8 +13,9 @@
           <tbody><tr v-for="o in cur.options" :key="o.key" :class="{ off: !o.active }"><td class="hm-mono">{{ o.key }}</td><td>{{ o.label }}</td>
             <td><HmTag :tone="o.source === 'dict' ? 'primary' : o.source === 'pack' ? 'amber' : 'neutral'">{{ SRC[o.source] }}</HmTag></td>
             <td><el-button v-if="o.source === 'dict'" link size="small" type="primary" @click="toggle(o)">{{ o.active ? $t('dicts.disable') : $t('dicts.enable') }}</el-button></td></tr></tbody></table>
-        <div class="add"><el-input v-model="nk" size="small" :placeholder="$t('dicts.key')" style="width:140px" /><el-input v-model="nl" size="small" :placeholder="$t('dicts.label')" style="width:200px" />
-          <el-button size="small" type="primary" :disabled="!nk || !nl" data-test="dict-add" @click="add">{{ $t('dicts.add') }}</el-button></div>
+        <p v-if="cur.free" class="small muted">{{ $t('dicts.free') }}</p>
+        <div class="add"><el-input v-if="!cur.free" v-model="nk" size="small" :placeholder="$t('dicts.key')" style="width:140px" /><el-input v-model="nl" size="small" :placeholder="$t('dicts.label')" style="width:200px" />
+          <el-button size="small" type="primary" :disabled="!(nk || cur.free) || !nl" data-test="dict-add" @click="add">{{ $t('dicts.add') }}</el-button></div>
       </HmCard>
       <HmEmpty v-else compact :title="$t('dicts.pick')" />
     </div>
@@ -36,7 +37,8 @@ async function load() {
   if (cur.value) cur.value = items.value.find((d) => d.path === cur.value.path) || null;
 }
 async function add() {
-  await post('/api/e/dict_item', { path: cur.value.path, key: nk.value.trim(), label: nl.value.trim(), active: true });
+  // open lists (cur.free): the stored value is the label itself
+  await post('/api/e/dict_item', { path: cur.value.path, key: (cur.value.free ? nl.value : nk.value).trim(), label: nl.value.trim(), active: true });
   nk.value = ''; nl.value = ''; ElMessage.success($t('common.saved')); await load(); loadSession();
 }
 async function toggle(o: any) { await put('/api/e/dict_item/' + o.id, { active: !o.active }); await load(); loadSession(); }

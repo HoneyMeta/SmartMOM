@@ -5593,6 +5593,9 @@
   "toolChange": "Tool change",
   "wipOperationsNeedingFirstArticle": "WIP operations needing first article"
  },
+ "pickSelect": {
+  "pickOrType": "Pick or type"
+ },
  "refSelect": {
   "typeToSearch": "Type to search"
  },
@@ -6647,7 +6650,8 @@
   "disable": "Disable",
   "enable": "Enable",
   "add": "Add option",
-  "pick": "Pick an option list on the left"
+  "pick": "Pick an option list on the left",
+  "free": "Common values offered in the form. The form also takes a value typed by hand; values added here join the list."
  },
  "esignPolicy": {
   "title": "E-signature Policy",

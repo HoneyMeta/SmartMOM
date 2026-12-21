@@ -5593,6 +5593,9 @@
   "toolChange": "Thay dao",
   "wipOperationsNeedingFirstArticle": "Công đoạn đang sản xuất cần kiểm mẫu đầu"
  },
+ "pickSelect": {
+  "pickOrType": "Chọn hoặc nhập"
+ },
  "refSelect": {
   "typeToSearch": "Nhập để tìm kiếm"
  },
@@ -6647,7 +6650,8 @@
   "disable": "Tắt",
   "enable": "Bật",
   "add": "Thêm tùy chọn",
-  "pick": "Chọn danh sách bên trái"
+  "pick": "Chọn danh sách bên trái",
+  "free": "Các giá trị thường dùng hiển thị trong biểu mẫu. Biểu mẫu vẫn cho phép tự nhập; giá trị thêm ở đây sẽ có trong danh sách."
  },
  "esignPolicy": {
   "title": "Chính sách chữ ký điện tử",

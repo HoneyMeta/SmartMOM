@@ -120,7 +120,7 @@
             <span v-else-if="f.roRole" class="muted">{{ form[f.name + '__label'] || form[f.name] || '—' }}</span>
             <el-select v-else-if="f.t === 'enum'" v-model="form[f.name]" clearable style="width:100%"><el-option v-for="(v, k) in f.enum" :key="k" :label="v" :value="k" /></el-select>
             <RefSelect v-else-if="f.t === 'ref'" v-model="form[f.name]" :entity="f.ref" :label="form[f.name + '__label']" />
-            <PickSelect v-else-if="f.pick" v-model="form[f.name]" :kind="f.pick" :many="f.many" />
+            <PickSelect v-else-if="f.pick" v-model="form[f.name]" :kind="f.pick" :many="f.many" :path="formEntity + '.' + f.name" :data-test="'pick-' + f.name" />
             <el-input-number v-else-if="f.t === 'int' || f.t === 'float'" v-model="form[f.name]" :step="f.t === 'int' ? 1 : 0.01" :controls="false" style="width:100%" />
             <el-switch v-else-if="f.t === 'bool'" v-model="form[f.name]" />
             <el-date-picker v-else-if="f.t === 'date'" v-model="form[f.name]" type="date" value-format="YYYY-MM-DD" style="width:100%" />

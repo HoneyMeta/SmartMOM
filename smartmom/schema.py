@@ -418,12 +418,53 @@ PICKS = {
                       'pu_report_sub.to_role', 'thing_grant.role', 'job_post.role'],
     ('post', False): ['employee.post'],
     ('process', True): ['employee.skills'],
+    # 人名：员工档案和账号的姓名（存的是姓名，和以前手填的、系统按当前用户写的一样）
+    ('person', False): ['fault_report.reporter', 'repair_order.reported_by', 'spare_request.requester', 'purchase_req.requester', 'material_request.requested_by',
+                        'first_article.requested_by', 'andon.raised_by', 'wo_change.applicant', 'work_permit.applicant', 'ep_bypass.applicant', 'wm_scrap.applicant',
+                        'wms_request.by', 'bp_urgent.by', 'schedule_proposal.created_by', 'downtime_plan.created_by', 'contingency_drill.by', 'lesson_learned.recorder',
+                        'mgmt_review.recorder', 'ctrl_doc_rev.author', 'param_pack.author', 'mold_move.by', 'process_transfer.by', 'spare_txn.by', 'tooling_txn.handler'],
+    ('insp_type', True): ['insp_group.scope'],              # 检验类型编码（IQC、IPQC…），检验分派按它认
+    ('enum:material.abc', True): ['wm_count_plan.abc'],     # 选项就是物料的 ABC 分类
 }
 for (_kind, _many), _names in PICKS.items():
     for _n in _names:
         _en, _fn = _n.split('.')
         _f = next(f for f in BY_NAME[_en].fields if f.name == _fn)
         _f.pick, _f.many = _kind, _many
+# 开放词表的文本字段：下拉里给常用值，也能直接输入新值，存的仍是文字（pick = values）。常用值 = 内置的几项（按界面语言翻译）+「字典」里给这个字段加的
+# + 这个字段已经填过的值 + 相关字段填过的值（VALUE_SRC）。数据来自 /api/pick/values?f=实体.字段（crud.py）。以前填的、导入的、接口写的文字照样保存和显示。
+VALUES = {
+    'severity_rule.method': ['8D', '5Why', 'A3', 'PDCA', 'QRQC'],
+    'severity_rule.rule': ['安全特性不合格', '法规特性不合格', '影响装配', '影响功能', '外观缺陷'],
+    'device_template.category': ['机加', '铸造', '压铸', '装配', '物流', '检测', '公用', '物联网'],
+    'device_template.station_group': [],
+    'route_step.station_group': [],
+    'workstation.group': [],
+    'job_post.grade': [],
+    'wm_rd_type.category': ['采购', '生产', '销售', '委外', '调拨', '盘点', '期初', '库内', '其他'],
+    'bp_lb_element.source': ['work_order.code', 'work_order.customer', 'material.code', 'material.name', 'material.spec', 'line.code', 'workshop.code', 'plant.code',
+                             'customer.code', 'customer.name'],
+    'check_item.cycle': ['每班', '每天', '每周', '每月', '每季度', '每半年', '每年'],
+    'check_item.std': ['正常', '是', '无异常', '合格'],
+    'insp_freq.freq': ['首件', '首末件', '每批', '每班', '每 2 小时 5 件', '全检'],
+    'insp_type.judge_rule': ['Ac/Re 判定', '全项合格', '关键项合格'],
+    'sd_pay_plan.stage': ['预付款', '发货后', '验收后', '开票后', '质保金'],
+    'copq_entry.item': ['报废', '返工/返修', '来料不良', '客诉处理', '检验人工', '校准', '保修索赔'],
+    'equip_bom_line.part_type': ['主轴', '传动', '液压', '气动', '电气', '机械', '润滑', '冷却', '过滤', '热工', '耐材'],
+    'defect_effect.scope': ['本工序', '下工序', '本厂', '客户装配线', '终端用户', '法规符合性'],
+    'ppe_requirement.ppe': ['安全帽', '护目镜', '防护面罩', '耳塞', '防尘口罩', '防护手套', '绝缘手套', '安全鞋', '绝缘鞋', '防护服', '安全带'],
+}
+VALUES_MANY = {'ppe_requirement.ppe'}          # 可选多个：英文逗号连起来
+VALUE_SRC = {                                   # 相关字段填过的值也列出来（工位组：工位档案的工位组和工位编码，派工按它们认）
+    'route_step.station_group': ['workstation.group', 'workstation.code', 'device_template.station_group'],
+    'device_template.station_group': ['workstation.group', 'route_step.station_group'],
+    'workstation.group': ['route_step.station_group', 'device_template.station_group'],
+}
+for _n in VALUES:
+    _en, _fn = _n.split('.')
+    _f = next((f for f in BY_NAME[_en].fields if f.name == _fn), None) if _en in BY_NAME else None
+    if _f is not None and _f.t == 'str' and not _f.pick:
+        _f.pick, _f.many = 'values', _n in VALUES_MANY
 COLTYPE = {'str': sa.String(200), 'text': sa.Text, 'int': sa.Integer, 'float': sa.Float, 'bool': sa.Boolean, 'date': sa.Date, 'datetime': sa.DateTime,
            'enum': sa.String(40), 'ref': sa.Integer, 'json': sa.JSON}
 # 非 int 外键：按字段名特判
@@ -438,6 +479,16 @@ for e in ENTITIES:
     names = {f.name for f in e.fields}
     cols += [sa.Column(n, sa.DateTime) for n in ('created_at', 'updated_at') if n not in names]
     TABLES[e.name] = sa.Table(e.name, metadata, *cols)
+
+# 存的是键、以前却是文本框的字段改成下拉（在建表之后改：列仍是 200 宽的文本，以前存的文字不受影响；「字典」里可以加选项）
+TEXT_ENUMS = {
+    'pu_change.item': {'qty': '数量', 'price': '单价', 'due': '交期 / 到货日期', 'end': '到期日', 'valid_to': '失效日期'},     # 反写时按它认要改的字段
+}
+for _n, _opts in TEXT_ENUMS.items():
+    _en, _fn = _n.split('.')
+    _f = next((f for f in BY_NAME[_en].fields if f.name == _fn), None) if _en in BY_NAME else None
+    if _f is not None and _f.t == 'str':
+        _f.t, _f.enum, _f.hint = 'enum', dict(_opts), ''
 
 # 设备点位最新值（采集写，界面读）
 tag_latest = sa.Table('tag_latest', metadata, sa.Column('key', sa.String(300), primary_key=True), sa.Column('equipment', sa.Integer, index=True),
