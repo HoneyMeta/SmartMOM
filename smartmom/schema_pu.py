@@ -515,7 +515,7 @@ def _f(name, label, t='str', **k):
 # 动作参数表单（/api/meta 的 action_forms；标签在 pu/__init__ 里按请求语言翻译）
 ACTION_FORMS = {
     'pu_site.assign_org': [_f('use_org', '采购组织', 'ref', ref='org_unit')],
-    'pu_onboard.arrange_audit': [_f('date', '稽核安排日', hint='YYYY-MM-DD'), _f('lead', '稽核组长')],
+    'pu_onboard.arrange_audit': [_f('date', '稽核安排日', 'date'), _f('lead', '稽核组长')],
     'pu_onboard.reject': [_f('reason', '驳回原因', 'text')],
     'pu_onboard.approve': [_f('sign_result', '会签结论', 'enum', enum={'agree': '同意', 'conditional': '有条件同意'}, default='agree'), _f('note', '会签意见', 'text')],
     'pu_cert.verify': [_f('result', '核验结论', 'enum', enum={'ok': '已核验', 'fail': '核验不通过'}, default='ok'), _f('note', '说明')],
@@ -532,10 +532,10 @@ ACTION_FORMS = {
     'pu_change.reject': [_f('reason', '驳回原因', 'text')],
     'pu_change.confirm': [_f('result', '供应商意见', 'enum', enum={'confirmed': '已确认', 'refused': '已拒绝'}, default='confirmed'), _f('note', '说明')],
     'pu_asn.reject': [_f('seq', '行号（空 = 第一行）', 'num'), _f('qty', '拒收数量', 'num'), _f('reason', '拒收原因', 'text')],
-    'pu_pay_req.pay': [_f('amount', '实付金额（空 = 未付余额）', 'num'), _f('date', '实付日期', hint='YYYY-MM-DD'), _f('voucher_no', '付款凭证号 / 银行流水号'),
+    'pu_pay_req.pay': [_f('amount', '实付金额（空 = 未付余额）', 'num'), _f('date', '实付日期', 'date', fill='today'), _f('voucher_no', '付款凭证号 / 银行流水号'),
                        _f('mode', '实付来源', 'enum', enum={'system': '系统付款单', 'manual': '手工登记（仅作记录）'}, default='system')],
     'pu_pay_req.void': [_f('reason', '作废原因')],
-    'pu_expedite.reply': [_f('reply', '供应商回复', 'text'), _f('promise_date', '承诺交期', hint='YYYY-MM-DD')],
+    'pu_expedite.reply': [_f('reply', '供应商回复', 'text'), _f('promise_date', '承诺交期', 'date')],
     'pu_grade_change.cite': [_f('perf', '记分卡（空 = 最近一期）', 'ref', ref='supplier_perf')],
     'pu_grade_change.reject': [_f('reason', '驳回原因')],
     'pu_freeze.release_req': [_f('reason', '解冻理由', 'text')],

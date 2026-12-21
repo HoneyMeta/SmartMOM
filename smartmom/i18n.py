@@ -272,7 +272,7 @@ def tr_obj(o, skip=frozenset()):
     return walk(o)
 
 
-META_SKIP = frozenset({'name', 'module', 'ref', 't', 'auto', 'default', 'mkey', 'children', 'pick'})
+META_SKIP = frozenset({'name', 'module', 'ref', 't', 'auto', 'default', 'mkey', 'children', 'pick', 'fill'})
 
 
 def tr_meta(ents):

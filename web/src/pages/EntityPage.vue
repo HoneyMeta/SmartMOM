@@ -156,6 +156,10 @@
         <el-form-item v-for="f in act.fields" :key="f.name" :label="f.label">
           <RefSelect v-if="f.t === 'ref'" v-model="act.body[f.name]" :entity="f.ref" />
           <el-select v-else-if="f.t === 'enum'" v-model="act.body[f.name]" style="width:100%"><el-option v-for="(v, k) in f.enum" :key="k" :label="v" :value="k" /></el-select>
+          <el-date-picker v-else-if="f.t === 'date'" v-model="act.body[f.name]" type="date" value-format="YYYY-MM-DD" :placeholder="f.hint" style="width:100%" :data-test="'act-' + f.name" />
+          <el-date-picker v-else-if="f.t === 'datetime'" v-model="act.body[f.name]" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" :placeholder="f.hint" style="width:100%" />
+          <el-switch v-else-if="f.t === 'bool'" v-model="act.body[f.name]" />
+          <PickSelect v-else-if="f.pick" v-model="act.body[f.name]" :kind="f.pick" :many="f.many" />
           <el-input v-else v-model="act.body[f.name]" :type="f.t === 'text' ? 'textarea' : 'text'" :placeholder="f.hint" />
         </el-form-item>
       </el-form>
@@ -311,7 +315,7 @@ async function load(p?: number) {
 const tools = computed(() => (E.value?.tools || []).filter((t: any) => can(t.perm)));
 async function runTool(t: any) {
   Object.assign(act, { entity: props.entity, row: null, name: '', tool: t.key, label: t.label, fields: t.form || [], body: {}, busy: false });
-  for (const f of t.form || []) if (f.default) act.body[f.name] = f.default;
+  for (const f of t.form || []) if (f.default) act.body[f.name] = f.default; else if (f.fill) act.body[f.name] = fillValue(f.fill);
   if (t.form?.length) { actOpen.value = true; return; }
   await ElMessageBox.confirm($t('entityPage.confirm0', [t.label]), E.value.label);
   await runAction();
@@ -321,13 +325,20 @@ async function openDetail(row: any) {
   detail.value = await get(`/api/e/${props.entity}/${row.id}`); drawer.value = true;
   setAssistantRecord({ entity: props.entity, id: detail.value.item.id, label: `${E.value.label} ${labelOf(detail.value.item)}` });
 }
+// New records start with the reporter / applicant = the signed-in user and the report time / date = now / today (schema F.fill; can be changed)
+const pad = (n: number) => String(n).padStart(2, '0');
+function fillValue(kind: string) {
+  const d = new Date(), day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return kind === 'me' ? session.user?.name || session.user?.username || '' : kind === 'now' ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+    : kind === 'today' ? day : undefined;
+}
 function openForm(row?: any, entity?: string) {
   formEntity.value = entity || props.entity;
   copyFrom.value = null;
   for (const k of Object.keys(form)) delete form[k];
   const fe = ent(formEntity.value);
   if (row) Object.assign(form, row);
-  else for (const f of fe.fields) if (f.default !== undefined) form[f.name] = f.default;
+  else for (const f of fe.fields) if (f.default !== undefined) form[f.name] = f.default; else if (f.fill) form[f.name] = fillValue(f.fill);
   if (!row && !entity) for (const [k, v] of Object.entries(route.query)) if (k.startsWith('f_') && fe.fields.some((f: any) => f.name === k.slice(2))) form[k.slice(2)] = v;   // new record from a filtered menu link (/e/check_item?f_kind=spot) starts with that value
   for (const k of Object.keys(jsonOrig)) delete jsonOrig[k];
   for (const f of fe.fields) if (f.t === 'json' && !f.ro && form[f.name] != null) { jsonOrig[f.name] = form[f.name]; form[f.name] = jsonToText(form[f.name]); }
@@ -495,7 +506,7 @@ const ACTION_FORM: Record<string, any[]> = {
 async function doAction(entity: string, row: any, name: string, label: any) {
   const fields = ACTION_FORM[`${entity}.${name}`] || ent(entity)?.action_forms?.[name];          // action_forms: parameter forms declared by backend packages in /api/meta
   Object.assign(act, { entity, row, name, tool: '', label: $t('common.n012', [label, labelOf(row)]), fields: fields || [], body: {}, busy: false });
-  for (const f of fields || []) if (f.default) act.body[f.name] = f.default;
+  for (const f of fields || []) if (f.default) act.body[f.name] = f.default; else if (f.fill) act.body[f.name] = fillValue(f.fill);
   if (fields) { actOpen.value = true; return; }
   await ElMessageBox.confirm($t('entityPage.confirm0', [label]), labelOf(row));
   await runAction();

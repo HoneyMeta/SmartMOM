@@ -414,7 +414,7 @@ _af('special_equipment', 'schedule', _f('plan_date', '计划日期', 'date'), _f
 _af('special_equipment', 'urgent', _f('plan_date', '计划日期', 'date'), _f('org', '检验机构'))
 _af('safety_incident', 'handle', _f('rectification', '整改', 'text'))
 _af('hazard', 'finish', _f('note', '整改结果'))
-_af('asset_accept', 'capitalize', _f('cap_date', '转固日期', 'date'))
+_af('asset_accept', 'capitalize', _f('cap_date', '转固日期', 'date', fill='today'))
 _af('asset_scrap', 'appraise', _f('appraisal', '技术鉴定意见', 'text'))
 _af('asset_scrap', 'confirm_liability', _f('liability', '责任认定'))
 _af('asset_scrap', 'reject', _f('note', '驳回原因'))

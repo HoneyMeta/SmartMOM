@@ -377,10 +377,10 @@ LIFECYCLE = {
 }
 ACTION_FORMS = {
     'shift_plan.allocate': [{'name': 'days', 'label': '分配天数', 'default': '7'}],
-    'station_auth.renew': [{'name': 'date', 'label': '培训日期', 'hint': 'YYYY-MM-DD'}],
+    'station_auth.renew': [{'name': 'date', 'label': '培训日期', 't': 'date', 'fill': 'today'}],
     'station_auth.renew_done': [{'name': 'months', 'label': '延长月数', 'default': '12'}],
     'station_auth.revoke': [{'name': 'note', 'label': '原因'}],
-    'skill.renew': [{'name': 'date', 'label': '培训日期'}],
+    'skill.renew': [{'name': 'date', 'label': '培训日期', 't': 'date', 'fill': 'today'}],
     'skill.renew_done': [{'name': 'months', 'label': '延长月数', 'default': '12'}],
     'shift_handover.confirm': [{'name': 'note', 'label': '接班意见'}],
     'shift_handover.to_qms': [{'name': 'note', 'label': '问题描述', 't': 'text'}],

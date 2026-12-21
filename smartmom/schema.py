@@ -27,6 +27,7 @@ class F:
     pick: str | None = None      # 文本字段改成下拉选择：uom 计量单位 / currency 币种 / role 角色 / post 岗位 / process 工序（值仍存文本，见 PICKS）
     many: bool = False           # 可多选：存成英文逗号分隔
     dec: int | None = None       # 小数字段的显示：0 = 有几位显示几位（BOM 用量：0.02563 不显示成 0.0256）；None = 列表按大小取 1 到 4 位
+    fill: str | None = None      # 新建时表单里预填（可改）：me 当前用户的姓名 / now 现在 / today 今天（见 FILLS）
 
 
 @dataclass
@@ -465,6 +466,20 @@ for _n in VALUES:
     _f = next((f for f in BY_NAME[_en].fields if f.name == _fn), None) if _en in BY_NAME else None
     if _f is not None and _f.t == 'str' and not _f.pick:
         _f.pick, _f.many = 'values', _n in VALUES_MANY
+# 新建记录时表单里预填（可改；只在界面上，导入和接口不变）：报修人 / 申请人这类填当前用户的姓名，报修时间 / 申请日期这类填现在 / 今天
+FILLS = {
+    'me': PICKS[('person', False)],
+    'now': ['fault_report.reported_at', 'repair_order.reported_at', 'material_request.requested_at', 'first_article.requested_at', 'andon.raised_at', 'wo_change.applied_at',
+            'handover_item.raised_at'],
+    'today': ['os_change.apply_date', 'os_deduct.apply_date', 'pu_onboard.apply_date', 'pu_pay_req.apply_date', 'wm_transfer_req.doc_date', 'lab_test.sent',
+              'plm_declaration.decl_date'],
+}
+for _v, _names in FILLS.items():
+    for _n in _names:
+        _en, _fn = _n.split('.')
+        _f = next((f for f in BY_NAME[_en].fields if f.name == _fn), None) if _en in BY_NAME else None
+        if _f is not None and not _f.ro and _f.default is None:
+            _f.fill = _v
 COLTYPE = {'str': sa.String(200), 'text': sa.Text, 'int': sa.Integer, 'float': sa.Float, 'bool': sa.Boolean, 'date': sa.Date, 'datetime': sa.DateTime,
            'enum': sa.String(40), 'ref': sa.Integer, 'json': sa.JSON}
 # 非 int 外键：按字段名特判
