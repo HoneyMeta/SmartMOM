@@ -103,6 +103,8 @@ jobs:
 
       - name: Drop-downs, people picker, filled-in reporters and dates, date pickers in action dialogs
         run: python tests/fb409_check.py
+      - name: One kind of drop-down per field meaning (people, departments, partners, periods, reasons, units)
+        run: python tests/fb410_check.py
 
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py

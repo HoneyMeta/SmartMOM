@@ -118,8 +118,8 @@ ok('D1 person list: employees and account names, stored value = name', '测试�
 ok('D2 people who left are not offered', '已离职乙' not in ps)
 it = [o['value'] for o in pick('insp_type')]
 ok('D3 inspection types by code', 'IQC' in it or len(it) > 0, it[:6])
-nperson = sum(1 for e in S.ENTITIES for x in e.fields if x.pick == 'person')
-ok('D4 24 reporter / applicant fields pick a person', nperson == 24, nperson)
+nperson = [p for p in S.REPORTERS if fld(p).pick == 'person']
+ok('D4 24 reporter / applicant fields pick a person', len(nperson) == 24, len(nperson))
 
 # E: auto-fill
 fills = {(e.name, x.name): x.fill for e in S.ENTITIES for x in e.fields if x.fill}
@@ -175,7 +175,7 @@ W = os.path.join(ROOT, 'web', 'src')
 srcs = {p: open(os.path.join(W, p), encoding='utf-8').read() for p in ('components/PickSelect.vue', 'pages/EntityPage.vue', 'erp/ErpField.vue', 'pages/Dictionaries.vue')}
 ok('H1 no Chinese characters in the changed web sources', not any(CJK.search(t) for t in srcs.values()), [p for p, t in srcs.items() if CJK.search(t)])
 ps = srcs['components/PickSelect.vue']
-ok('H2 open lists allow a typed value, master-data lists do not', ':allow-create="free"' in ps and "kind === 'values'" in ps)
+ok('H2 open lists allow a typed value, master-data lists do not', ':allow-create="free"' in ps and "FREE = ['values'" in ps)
 ep = srcs['pages/EntityPage.vue']
 ok('H3 action dialog: date / datetime pickers, switches, pick lists', "f.t === 'date'\" v-model=\"act.body[f.name]\"" in ep and 'act.body[f.name]" :kind="f.pick"' in ep)
 ok('H4 new records and action dialogs are pre-filled from F.fill', ep.count('fillValue(f.fill)') == 3 and "kind === 'me'" in ep)

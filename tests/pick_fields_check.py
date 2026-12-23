@@ -50,7 +50,8 @@ def fld(ent, name):
 names = [(k, m, *n.split('.')) for (k, m), ns in PICKS.items() for n in ns]
 bad = [n for n in names if fld(n[2], n[3]).t != 'str' or fld(n[2], n[3]).ro or BY_NAME[n[2]].internal]
 ok('1a PICKS 里都是表单能填的文本字段', not bad, bad)
-ok('1b 单位 / 币别 / 角色 / 岗位 / 工序（员工技能，2.0.2）/ 人名 / 检验类型 / 物料 ABC 分类（2.0.3）都有', {k for k, *_ in names} == {'uom', 'currency', 'role', 'post', 'process', 'person', 'insp_type', 'enum:material.abc'}, names)
+ok('1b 单位 / 币别 / 角色 / 岗位 / 工序（员工技能，2.0.2）/ 人名 / 检验类型 / 物料 ABC 分类（2.0.3）/ 客户 / 供应商 / 部门 / 渠道 / 工号 / 期间（2.0.4）都有', {k for k, *_ in names} == {'uom', 'currency', 'role', 'post', 'process', 'person', 'insp_type', 'enum:material.abc',
+   'customer', 'supplier', 'dept', 'channel', 'empcode', 'period', 'period:month'}, sorted({k for k, *_ in names}))
 meta = {e['name']: {f['name']: f for f in e['fields']} for e in i18n.tr_meta(spec_json())}
 ok('1c /api/meta 带 pick 和 many', meta['material']['unit'].get('pick') == 'uom' and meta['sys_user']['roles'].get('pick') == 'role' and meta['sys_user']['roles'].get('many'),
    (meta['material']['unit'], meta['sys_user']['roles']))
