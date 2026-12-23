@@ -119,7 +119,7 @@
           <el-radio-group v-model="cf.result"><el-radio-button value="pass">{{ $t('common.good') }}</el-radio-button><el-radio-button value="adjust">{{ $t('gauges.passAfterAdjustment') }}</el-radio-button><el-radio-button value="fail">{{ $t('common.ng') }}</el-radio-button></el-radio-group>
         </el-form-item>
         <el-form-item :label="$t('common.method')"><el-radio-group v-model="cf.agency"><el-radio value="internal">{{ $t('gauges.internal') }}</el-radio><el-radio value="external">{{ $t('gauges.external') }}</el-radio></el-radio-group></el-form-item>
-        <el-form-item :label="$t('gauges.calibrationProvider')"><el-input v-model="cf.provider" :placeholder="$t('gauges.eGProvincialMetrologyInstitute')" /></el-form-item>
+        <el-form-item :label="$t('gauges.calibrationProvider')"><PickSelect v-model="cf.provider" kind="values" path="gauge_cal.provider" data-test="gcal-provider" /></el-form-item>
         <el-form-item :label="$t('gauges.certificateNo')"><el-input v-model="cf.cert_no" /></el-form-item>
         <el-form-item :label="$t('gauges.nextDue')"><el-date-picker v-model="cf.next_due" type="date" value-format="YYYY-MM-DD" :placeholder="$t('gauges.leaveEmptyToDeriveFrom')" style="width: 100%" /></el-form-item>
         <el-form-item :label="$t('gauges.calibrationData')"><el-input v-model="cf.readings" type="textarea" :rows="3" :placeholder="$t('gauges.indicationErrorReadingsAtEach')" /></el-form-item>
@@ -142,8 +142,8 @@
         <el-form-item :label="$t('common.name')" required><el-input v-model="nf.name" /></el-form-item>
         <el-form-item :label="$t('common.type')"><el-select v-model="nf.gtype" style="width: 100%"><el-option v-for="(t, k) in GT" :key="k" :value="k" :label="t" /></el-select></el-form-item>
         <el-form-item :label="$t('gauges.rangeSpec')"><el-input v-model="nf.spec" placeholder="0–150 / 0.01" /></el-form-item>
-        <el-form-item :label="$t('gauges.location')"><el-input v-model="nf.location" /></el-form-item>
-        <el-form-item :label="$t('gauges.custodian')"><el-input v-model="nf.owner" /></el-form-item>
+        <el-form-item :label="$t('gauges.location')"><PickSelect v-model="nf.location" kind="values" path="gauge.location" data-test="gnew-location" /></el-form-item>
+        <el-form-item :label="$t('gauges.custodian')"><PickSelect v-model="nf.owner" kind="person" data-test="gnew-owner" /></el-form-item>
         <el-form-item :label="$t('gauges.calibrationInterval')"><el-input-number v-model="nf.cal_interval_days" :min="1" :max="3650" :controls="false" style="width: 120px" />{{ $t('common.days') }}</el-form-item>
         <el-form-item :label="$t('gauges.serialNo')"><el-input v-model="nf.serial" /></el-form-item>
       </el-form>
@@ -162,6 +162,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ent, get, post, session, tok } from '../api';
+import PickSelect from '../components/PickSelect.vue';
 import { fmtNum, fmtTime } from '../design';
 
 const router = useRouter(), route = useRoute();

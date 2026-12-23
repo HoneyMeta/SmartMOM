@@ -24,7 +24,7 @@ class F:
     search: bool = False
     unique: bool = False
     hint: str = ''
-    pick: str | None = None      # 文本字段改成下拉选择：uom 计量单位 / currency 币种 / role 角色 / post 岗位 / process 工序（值仍存文本，见 PICKS）
+    pick: str | None = None      # 文本字段改成下拉选择：uom 计量单位 / currency 币种 / role 角色 / post 岗位 / process 工序 / customer 客户…（值仍存文本，见 PICKS）
     many: bool = False           # 可多选：存成英文逗号分隔
     dec: int | None = None       # 小数字段的显示：0 = 有几位显示几位（BOM 用量：0.02563 不显示成 0.0256）；None = 列表按大小取 1 到 4 位
     fill: str | None = None      # 新建时表单里预填（可改）：me 当前用户的姓名 / now 现在 / today 今天（见 FILLS）
@@ -402,6 +402,11 @@ from .schema_iot import extend as _iot_extend  # noqa: E402
 _iot_extend(ENTITIES)
 BY_NAME = {e.name: e for e in ENTITIES}
 
+# 报修人 / 申请人 / 记录人：选人，新建时预填当前用户的姓名（FILLS）
+REPORTERS = ['fault_report.reporter', 'repair_order.reported_by', 'spare_request.requester', 'purchase_req.requester', 'material_request.requested_by',
+             'first_article.requested_by', 'andon.raised_by', 'wo_change.applicant', 'work_permit.applicant', 'ep_bypass.applicant', 'wm_scrap.applicant',
+             'wms_request.by', 'bp_urgent.by', 'schedule_proposal.created_by', 'downtime_plan.created_by', 'contingency_drill.by', 'lesson_learned.recorder',
+             'mgmt_review.recorder', 'ctrl_doc_rev.author', 'param_pack.author', 'mold_move.by', 'process_transfer.by', 'spare_txn.by', 'tooling_txn.handler']
 # 有基础数据的文本字段：表单里从下拉里选，不手填（计量单位取「计量单位」，币别取 ISO 币种代码，角色取角色，岗位取岗位档案的名称，技能取工序的名称）；存的值不变（单位编码 / 币种代码 / 角色编码，
 # 多选用英文逗号连起来），读这些字段的代码不用改。下拉的数据来自 /api/pick/<类型>（crud.py），列表和详情里角色显示成角色名（attach_labels）。
 # 质检、工艺参数、采集点这类测量单位（℃、MPa、%）不在这里：计量单位表里没有，仍然手填。
@@ -416,22 +421,39 @@ PICKS = {
                      'andon_route_step.roles', 'bp_exc_notify.roles', 'bp_notice_doc.roles'],
     ('role', False): ['role_conflict.role_a', 'role_conflict.role_b', 'validation_rule.notify_role', 'alert_rule.notify_role', 'alert_rule.escalate_role',
                       'eval_rule.notify_role', 'int_job.notify_role', 'int_cert.owner_role', 'sd_complaint_policy.notify_role', 'sd_complaint_policy.escalate_role',
-                      'pu_report_sub.to_role', 'thing_grant.role', 'job_post.role'],
-    ('post', False): ['employee.post'],
-    ('process', True): ['employee.skills'],
+                      'pu_report_sub.to_role', 'thing_grant.role', 'job_post.role', 'alert_person.role', 'contact_member.role', 'mdm_setting.role', 'pl_exc_rule.role',
+                      'pl_exception.role', 'pu_eval_tpl.role', 'pu_kpi.role', 'pu_tolerance.role'],
+    ('post', False): ['employee.post', 'insp_freq.post', 'training_plan.post', 'training_record.post', 'training_request.post'],
+    ('process', True): ['employee.skills', 'box_type.process', 'gauge_type.process', 'tool_type.process'],
     # 人名：员工档案和账号的姓名（存的是姓名，和以前手填的、系统按当前用户写的一样）
-    ('person', False): ['fault_report.reporter', 'repair_order.reported_by', 'spare_request.requester', 'purchase_req.requester', 'material_request.requested_by',
-                        'first_article.requested_by', 'andon.raised_by', 'wo_change.applicant', 'work_permit.applicant', 'ep_bypass.applicant', 'wm_scrap.applicant',
-                        'wms_request.by', 'bp_urgent.by', 'schedule_proposal.created_by', 'downtime_plan.created_by', 'contingency_drill.by', 'lesson_learned.recorder',
-                        'mgmt_review.recorder', 'ctrl_doc_rev.author', 'param_pack.author', 'mold_move.by', 'process_transfer.by', 'spare_txn.by', 'tooling_txn.handler'],
+    ('person', False): REPORTERS + [                   # 负责人 / 责任人 / 保管人 / 处理人 / 经办
+        'audit_finding.owner', 'containment.owner', 'contingency_plan.owner', 'csr_doc.owner', 'ctrl_doc.owner', 'ecn.owner', 'ecn_task.owner',
+        'gauge.owner', 'hazard.owner', 'impl_task.owner', 'lesson_deploy.owner', 'mgmt_review_action.owner', 'pfmea.owner', 'pfmea_row.owner', 'phm_case.owner',
+        'pl_exception.owner', 'plm_mold_issue.owner', 'plm_proj_task.owner', 'poka_yoke.owner', 'quality_metric.owner', 'quality_objective.owner',
+        'report_8d.owner', 'risk_item.owner', 'safety_incident.owner', 'mdm_task.assignee', 'stock_txn.employee'],
+    ('person', True): ['control_plan.team', 'pfmea.team', 'qms_audit.team'],          # 小组成员 / 审核组员
+    ('empcode', False): ['wm_status_conv.inspector'],      # 存工号（检验判定写进来的就是工号），列表里显示姓名
+    # 部门 / 客户 / 供应商：下拉给组织、客户、供应商主数据的名称（编码在旁边），没建档的也能直接输入；存的是名称，和以前手填的一样
+    ('dept', False): ['asset_accept.dept', 'downtime_reason.dept', 'ecn.dept', 'equipment.dept', 'fixed_asset.dept', 'lab_test.dept', 'npi_stage.dept',
+                      'recall_event.dept', 'record_class.dept', 'training_request.dept', 'csr.owner', 'skip_rule.owner'],
+    ('customer', False): ['complaint.customer', 'concession_req.customer', 'containment.customer', 'csr.customer', 'label_rule.customer',
+                          'label_template.customer', 'pack_rule.customer', 'plm_special_char.customer', 'ship_load.customer', 'wm_pick.customer',
+                          'wm_ship_task.customer', 'work_order.customer'],
+    ('supplier', False): ['mat_lot.supplier', 'os_chase.supplier', 'os_deduct.supplier', 'os_rework.supplier', 'os_settle.supplier', 'outsource_order.supplier',
+                          'route_step.supplier', 'scar.supplier', 'spare_part.supplier', 'spare_txn.supplier'],
+    ('channel', False): ['alert_rule.channel', 'msg_template.channel', 'pu_report_sub.channel'],     # 站内消息 + 消息通道的编码
+    # 期间：下拉给最近的月份（结算、扣款、质量成本只按月）或月份 / 季度 / 半年 / 年（2026-10、2026Q3、2026H1、2026），也能直接输入
+    ('period:month', False): ['copq_entry.period', 'os_deduct.period', 'os_settle.period'],
+    ('period', False): ['customer_score.period', 'pu_eval.period', 'pu_grade_change.period', 'satisfaction_survey.period', 'supplier_perf.period'],
     ('insp_type', True): ['insp_group.scope'],              # 检验类型编码（IQC、IPQC…），检验分派按它认
     ('enum:material.abc', True): ['wm_count_plan.abc'],     # 选项就是物料的 ABC 分类
 }
 for (_kind, _many), _names in PICKS.items():
     for _n in _names:
         _en, _fn = _n.split('.')
-        _f = next(f for f in BY_NAME[_en].fields if f.name == _fn)
-        _f.pick, _f.many = _kind, _many
+        _f = next((f for f in BY_NAME[_en].fields if f.name == _fn), None) if _en in BY_NAME else None
+        if _f is not None and _f.t == 'str':
+            _f.pick, _f.many = _kind, _many
 # 开放词表的文本字段：下拉里给常用值，也能直接输入新值，存的仍是文字（pick = values）。常用值 = 内置的几项（按界面语言翻译）+「字典」里给这个字段加的
 # + 这个字段已经填过的值 + 相关字段填过的值（VALUE_SRC）。数据来自 /api/pick/values?f=实体.字段（crud.py）。以前填的、导入的、接口写的文字照样保存和显示。
 VALUES = {
@@ -454,12 +476,96 @@ VALUES = {
     'equip_bom_line.part_type': ['主轴', '传动', '液压', '气动', '电气', '机械', '润滑', '冷却', '过滤', '热工', '耐材'],
     'defect_effect.scope': ['本工序', '下工序', '本厂', '客户装配线', '终端用户', '法规符合性'],
     'ppe_requirement.ppe': ['安全帽', '护目镜', '防护面罩', '耳塞', '防尘口罩', '防护手套', '绝缘手套', '安全鞋', '绝缘鞋', '防护服', '安全带'],
+    # 原因
+    'asset_scrap.reason': ['损坏无法修复', '维修不经济', '技术淘汰', '达到使用年限', '丢失', '安全隐患'],
+    'bp_red_card.reason': ['外观不良', '尺寸超差', '功能失效', '混料', '标识错误'],
+    'bp_urgent.reason': ['客户急单', '插单', '补单', '断料风险'],
+    'delegation.reason': ['出差', '休假', '病假', '外出培训', '岗位调整'],
+    'handover.reason': ['离职', '调岗', '休假'],
+    'lot_hold.reason': ['待检', '质量异常', '客户投诉', '超期', '复检'],
+    'material_request.reason': ['按派工备料', '补料', '报废补料', '试制', '返工用料'],
+    'sales_return.reason': ['质量问题', '发错货', '数量差异', '运输损坏', '客户取消订单', '超期'],
+    'supplier_return.reason': ['来料检验不合格', '数量差异', '规格不符', '包装破损', '超期', '订单取消'],
+    'training_request.reason': ['新员工入职', '转岗', '新工艺', '新产品', '质量问题', '资质到期', 'FMEA 更新'],
+    'wm_adjust.reason': ['盘盈', '盘亏', '损耗', '系统差异', '错收错发'],
+    'wm_attr_change.reason': ['批号录错', '有效期更正', '库存状态更正', '供应商批号更正'],
+    'wm_count_adj.reason': ['漏盘', '错盘', '单据未过账', '损耗', '计量误差'],
+    'wm_freeze.reason': ['质量问题待检', '临期冻结', '客户投诉', '盘点冻结', '法规要求'],
+    'wm_misc_in.reason': ['盘盈入库', '样品退回', '赠品', '借出归还', '废料回收'],
+    'wm_move.reason': ['库位整理', '补货', '质量隔离', '储位优化'],
+    'wm_status_conv.reason': ['检验合格', '检验不合格', '复检', '让步接收'],
+    'wm_transfer_req.reason': ['生产需要', '补货', '库存平衡', '客户发货'],
+    'wm_zone_ctrl.reason': ['设备检修', '盘点', '安全管控', '库区整理'],
+    # 位置 / 区域（车间、产线的名称和库位编码也列出来，见 VALUE_SRC）
+    **{n: [] for n in ('asset_accept.location', 'fixed_asset.location', 'box.location', 'cal_event.location', 'equipment.location', 'gauge.location', 'hazard.location',
+                       'marker.location', 'mes_sample.location', 'retained_sample.location', 'mold_move.location', 'tooling.location', 'printer.location',
+                       'record_class.location', 'safety_incident.location', 'spare_part.location', 'thing_device.location', 'thing_video.location',
+                       'env_point.area', 'patrol_point.area', 'work_permit.area')},
+    # 测量单位（质检、工艺参数、采集点；计量单位表的编码也列出来）
+    **{n: ['mm', 'μm', 'cm', 'm', '°', '℃', '%', 'MPa', 'kPa', 'bar', 'N', 'N·m', 'kN', 'kg', 'g', 's', 'min', 'h', 'rpm', 'Hz', 'V', 'A', 'kW', 'kWh',
+           'mm/s', 'm³/h', 'L/min', 'dB', 'HRC', 'HB', 'HV', 'Ra', 'ppm']
+       for n in ('bp_param_def.unit', 'bp_spc_spec.unit', 'check_item.unit', 'cp_item.unit', 'insp_item.unit', 'iot_thing.unit', 'monitor_point.unit',
+                 'param_item.unit', 'pfmea_row.unit', 'phm_feature.unit', 'plm_design_char.unit', 'plm_feature.unit', 'tag_point.unit')},
+    'pu_kpi.unit': ['%', 'ppm', '天', '次', '件', '元'],
+    'quality_metric.unit': ['%', 'ppm', '天', '次', '件', '元'],
+    # 货主（客户 / 供应商）
+    'tooling.owner': [], 'wm_brand.owner': [], 'wm_misc_in.owner': [],
+    # 标准
+    'qms_audit.standard': ['IATF 16949', 'ISO 9001', 'ISO 14001', 'ISO 45001', 'VDA 6.3', 'VDA 6.5'],
+    'training_plan.standard': ['IATF 16949', 'ISO 9001', 'ISO 14001', 'ISO 45001', 'VDA 6.3', 'VDA 6.5'],
+    'sampling_plan.standard': ['GB/T 2828.1', 'ISO 2859-1', 'ANSI/ASQ Z1.4'],
+    'lab_capability.standard': [], 'std_mapping.standard': [],
+    # 承运商（承运商档案的名称也列出来）
+    **{n: [] for n in ('delivery_order.carrier', 'pu_asn.carrier', 'sd_delivery_method.carrier', 'wm_ship_task.carrier', 'wm_transfer.carrier', 'wm_wave.carrier')},
+    # 组 / 方法 / 职务 / 来源 / 类别 / 场景 / 部件 / 频率 / 地区 / 其他
+    'sd_rate.group': [], 'wm_recount.group': [], 'wm_robot.group': [],
+    'check_item.method': ['目视', '手感', '听音', '测量', '仪器检测'],
+    'cp_item.method': ['目视', '卡尺', '千分尺', '三坐标', '检具', '量规', '粗糙度仪', '硬度计'],
+    'insp_item.method': ['目视', '卡尺', '千分尺', '三坐标', '检具', '量规', '粗糙度仪', '硬度计'],
+    'open_api.method': ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    'rework.method': ['补焊', '打磨', '重新加工', '更换零件', '重新装配', '清洗'],
+    'pu_contact.post': ['总经理', '销售经理', '质量经理', '技术负责人', '财务', '业务员'],
+    'pu_site.post': ['总经理', '销售经理', '质量经理', '技术负责人', '财务', '业务员'],
+    'open_event_type.source': ['ERP', 'MES', 'WMS', 'QMS', 'PLM', '通用'],
+    'asset_accept.category': ['房屋及建筑物', '机器设备', '运输设备', '电子设备', '办公设备', '工器具', '软件'],
+    'fixed_asset.category': ['房屋及建筑物', '机器设备', '运输设备', '电子设备', '办公设备', '工器具', '软件'],
+    'consent_record.channel': ['线上勾选', '纸质签署', '电子签名'],
+    'contingency_plan.scenario': ['停电', '设备故障', '关键物料断供', '关键人员缺失', '火灾', '自然灾害', '信息系统故障'],
+    'phm_instance.part': ['主轴', '传动', '液压', '气动', '电气', '机械', '润滑', '冷却', '过滤', '热工', '耐材'],
+    'phm_prediction.part': ['主轴', '传动', '液压', '气动', '电气', '机械', '润滑', '冷却', '过滤', '热工', '耐材'],
+    'insp_type.freq': ['首件', '首末件', '每批', '每班', '每 2 小时 5 件', '全检'],
+    'plm_regulation.region': ['中国', '欧盟', '美国', '日本', '韩国', '全球'],
+    'lab_capability.equipment': [], 'kb_doc.language': ['zh-CN', 'en', 'vi'], 'impl_task.project': [], 'handover_item.workstation': [],
+    'qms_audit.scope': [], 'gauge_cal.provider': [],
 }
-VALUES_MANY = {'ppe_requirement.ppe'}          # 可选多个：英文逗号连起来
+VALUES_MANY = {'ppe_requirement.ppe', 'handover_item.workstation'}          # 可选多个：英文逗号连起来
+VALUES_NOUSED = {'lot_hold.reason', 'training_request.reason', 'wm_status_conv.reason'}     # 系统会写进带单号的说明：只列常用值，不列这个字段填过的
 VALUE_SRC = {                                   # 相关字段填过的值也列出来（工位组：工位档案的工位组和工位编码，派工按它们认）
     'route_step.station_group': ['workstation.group', 'workstation.code', 'device_template.station_group'],
     'device_template.station_group': ['workstation.group', 'route_step.station_group'],
     'workstation.group': ['route_step.station_group', 'device_template.station_group'],
+    **{n: ['workshop.name', 'line.name'] for n in ('equipment.location', 'gauge.location', 'hazard.location', 'marker.location', 'printer.location',
+                                                   'thing_device.location', 'thing_video.location', 'env_point.area', 'patrol_point.area', 'work_permit.area')},
+    'asset_accept.location': ['fixed_asset.location', 'workshop.name', 'line.name'],
+    'fixed_asset.location': ['asset_accept.location', 'workshop.name', 'line.name'],
+    'safety_incident.location': ['hazard.location', 'workshop.name', 'line.name'],
+    'tooling.location': ['mold_move.location', 'workshop.name', 'line.name'],
+    'mold_move.location': ['tooling.location', 'workshop.name', 'line.name'],
+    **{n: ['location.code'] for n in ('box.location', 'mes_sample.location', 'retained_sample.location', 'spare_part.location')},
+    **{n: ['uom.code'] for n in ('bp_param_def.unit', 'bp_spc_spec.unit', 'check_item.unit', 'cp_item.unit', 'insp_item.unit', 'iot_thing.unit', 'monitor_point.unit',
+                                 'param_item.unit', 'pfmea_row.unit', 'phm_feature.unit', 'plm_design_char.unit', 'plm_feature.unit', 'tag_point.unit')},
+    'tooling.owner': ['customer.name'], 'wm_brand.owner': ['customer.name'], 'wm_misc_in.owner': ['customer.code', 'supplier.code'],
+    'qms_audit.standard': ['training_plan.standard'], 'training_plan.standard': ['qms_audit.standard'], 'lab_capability.standard': ['sampling_plan.standard'],
+    **{n: ['bp_carrier.name', 'delivery_order.carrier', 'wm_ship_task.carrier'] for n in ('delivery_order.carrier', 'pu_asn.carrier', 'sd_delivery_method.carrier',
+                                                                                          'wm_ship_task.carrier', 'wm_transfer.carrier', 'wm_wave.carrier')},
+    'sd_rate.group': ['workstation.group', 'route_step.station_group', 'workstation.code'],
+    'cp_item.method': ['gauge.name', 'insp_item.method'], 'insp_item.method': ['gauge.name', 'cp_item.method'],
+    'pu_contact.post': ['pu_site.post'], 'pu_site.post': ['pu_contact.post'],
+    'asset_accept.category': ['fixed_asset.category'], 'fixed_asset.category': ['asset_accept.category'],
+    'phm_instance.part': ['equip_bom_line.part_type', 'phm_prediction.part'], 'phm_prediction.part': ['equip_bom_line.part_type', 'phm_instance.part'],
+    'insp_type.freq': ['insp_freq.freq'],
+    'lab_capability.equipment': ['gauge.name', 'equipment.name'], 'kb_doc.language': ['language.code'], 'handover_item.workstation': ['workstation.code'],
+    'qms_audit.scope': ['org_unit.name', 'line.name'], 'gauge_cal.provider': ['supplier.name'],
 }
 for _n in VALUES:
     _en, _fn = _n.split('.')
@@ -468,7 +574,7 @@ for _n in VALUES:
         _f.pick, _f.many = 'values', _n in VALUES_MANY
 # 新建记录时表单里预填（可改；只在界面上，导入和接口不变）：报修人 / 申请人这类填当前用户的姓名，报修时间 / 申请日期这类填现在 / 今天
 FILLS = {
-    'me': PICKS[('person', False)],
+    'me': REPORTERS,
     'now': ['fault_report.reported_at', 'repair_order.reported_at', 'material_request.requested_at', 'first_article.requested_at', 'andon.raised_at', 'wo_change.applied_at',
             'handover_item.raised_at'],
     'today': ['os_change.apply_date', 'os_deduct.apply_date', 'pu_onboard.apply_date', 'pu_pay_req.apply_date', 'wm_transfer_req.doc_date', 'lab_test.sent',

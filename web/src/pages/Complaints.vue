@@ -138,7 +138,7 @@
     <!-- Log complaint -->
     <el-dialog v-model="nf.open" :title="$t('complaints.logCustomerComplaint')" width="min(720px, 96vw)" append-to-body destroy-on-close>
       <el-form label-width="92px" class="fgrid" data-test="cmp-form">
-        <el-form-item :label="$t('common.customer')" required><el-input v-model="nf.customer" data-test="cmp-f-customer" /></el-form-item>
+        <el-form-item :label="$t('common.customer')" required><PickSelect v-model="nf.customer" kind="customer" data-test="cmp-f-customer" /></el-form-item>
         <el-form-item :label="$t('complaints.customerRefNo')"><el-input v-model="nf.customer_ref" :placeholder="$t('complaints.customerComplaintNo')" /></el-form-item>
         <el-form-item :label="$t('common.deliveryOrderNo')"><el-input v-model="nf.delivery_code" data-test="cmp-f-delivery" /></el-form-item>
         <el-form-item :label="$t('common.product')"><RefSelect v-model="nf.material" entity="material" /></el-form-item>
@@ -170,6 +170,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { aiBus, aiOn, openAiDock } from '../ai';
 import { get, post, tok } from '../api';
+import PickSelect from '../components/PickSelect.vue';
 import RefSelect from '../components/RefSelect.vue';
 import CmpImpact from '../components/exec/CmpImpact.vue';
 import { fmtNum, fmtTime } from '../design';

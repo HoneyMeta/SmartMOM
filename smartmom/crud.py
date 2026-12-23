@@ -74,7 +74,7 @@ def attach_labels(conn, entity: str, items: list[dict]):
         for r in items:
             if r.get(f.name):
                 r[f.name + '__label'] = lab.get(r[f.name], f'#{r[f.name]}')
-    picks = [f for f in e.fields if f.pick == 'role']
+    picks = [f for f in e.fields if f.pick in ('role', 'channel', 'empcode')]
     if picks and items:
         _pick_labels(conn, items, picks)
     for h in LABEL_HOOKS:
@@ -87,9 +87,26 @@ def _split(v) -> list:
 
 
 def _pick_labels(conn, items, fields):
-    """角色字段（schema.PICKS）补 <字段>__label：列表和详情显示角色名，不显示编码。"""
+    """角色、消息通道、工号字段（schema.PICKS）补 <字段>__label：列表和详情显示角色名、通道名称、姓名，不显示编码。"""
     from . import i18n
     from .schema import ROLES
+    for kind, en in (('channel', 'msg_channel'), ('empcode', 'employee')):
+        fs = [f for f in fields if f.pick == kind]
+        vals = {(r.get(f.name) or '').strip() for f in fs for r in items} - {''}
+        if not vals or en not in TABLES:
+            continue
+        t = TABLES[en]
+        names = {a: b for a, b in conn.execute(sa.select(t.c.code, t.c.name).where(t.c.code.in_(vals))) if b}
+        if kind == 'channel':
+            names['inbox'] = _tr('站内消息')
+        for f in fs:
+            for r in items:
+                n = names.get((r.get(f.name) or '').strip())
+                if n:
+                    r[f.name + '__label'] = n
+    fields = [f for f in fields if f.pick == 'role']
+    if not fields:
+        return
     roles = {**ROLES, **{k: v['name'] for k, v in perms.roles().items()}}
     sep = chr(0x3001) if i18n.lang().startswith('zh') else ', '
     for f in fields:
@@ -113,8 +130,9 @@ CURRENCY_CODES = [*CURRENCY_NAMES, *(x for x in (
 @router.get('/api/pick/{kind}')
 def pick_options(kind: str, f: str = '', user=Depends(principal)):
     """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种、post 岗位档案的名称、process 工序的名称（员工的岗位、技能）、
-    person 人名（员工和账号的姓名）、insp_type 检验类型；values 开放词表字段的常用值（f=实体.字段，schema.VALUES）。
-    登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称。角色的选项前端直接用 /api/meta 的 roles。"""
+    person 人名（员工和账号的姓名）、insp_type 检验类型；customer / supplier / dept 客户、供应商、组织的名称（编码放在旁边）；
+    channel 站内消息和消息通道的编码、empcode 员工工号；values 开放词表字段的常用值（f=实体.字段，schema.VALUES）。
+    登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称；客户、供应商、组织要有那张表的读权限，没有就返回空。角色的选项前端直接用 /api/meta 的 roles。"""
     if kind == 'values':
         with db.engine.connect() as c:
             return _value_options(c, f, user)
@@ -132,6 +150,32 @@ def pick_options(kind: str, f: str = '', user=Depends(principal)):
                 if (b or a or '').strip():
                     people.setdefault((b or a).strip(), a)
         return [{'value': n, 'label': n, 'sub': s or ''} for n, s in people.items()]
+    if kind in ('customer', 'supplier', 'dept'):          # 存名称，同名的只列一次；编码放在旁边，按编码也能搜
+        en = 'org_unit' if kind == 'dept' else kind
+        if not perms.can(user, perms.entity_perm(en, 'read')):          # 往来单位名单只给能读这张表的（小权限的 API 密钥、自定义角色拿不到）；表单里仍可直接输入
+            return []
+        t = TABLES[en]
+        q = sa.select(t.c.code, t.c.name).order_by(t.c.id).limit(20000)
+        for col in ('active', 'enabled'):          # 停用的不列
+            if col in t.c:
+                q = q.where(t.c[col].isnot(False))
+        named: dict = {}
+        with db.engine.connect() as c:
+            for a, b in c.execute(q):
+                if (b or '').strip():
+                    named.setdefault(b.strip(), a or '')
+        return [{'value': n, 'label': n, 'sub': a} for n, a in named.items()]
+    if kind == 'channel':         # 站内消息 + 消息通道（存编码；发送时按编码或类型找通道）
+        t = TABLES['msg_channel']
+        with db.engine.connect() as c:
+            rows = c.execute(sa.select(t.c.code, t.c.name, t.c.ctype).order_by(t.c.id)).all()
+        return [{'value': 'inbox', 'label': _tr('站内消息'), 'sub': 'inbox'}] + [{'value': a, 'label': b or a, 'sub': f'{a} · {ct}' if ct else a}
+                                                                               for a, b, ct in rows if a and a != 'inbox']
+    if kind == 'empcode':         # 员工工号（存工号，显示姓名）
+        t = TABLES['employee']
+        with db.engine.connect() as c:
+            rows = c.execute(sa.select(t.c.code, t.c.name).order_by(t.c.id).limit(20000)).all()
+        return [{'value': a, 'label': b or a, 'sub': a} for a, b in rows if a]
     if kind == 'insp_type':       # 检验类型：存编码（IQC、IPQC…）
         t = TABLES['insp_type']
         q = sa.select(t.c.code, t.c.name).order_by(t.c.id)
@@ -172,7 +216,7 @@ def pick_options(kind: str, f: str = '', user=Depends(principal)):
 def _value_options(c, path: str, user) -> list:
     """开放词表字段（schema.VALUES）的常用值：内置的几项（按界面语言）、「字典」里给它加的、这个字段和相关字段（VALUE_SRC）填过的值
     （按用得多少排，每个字段取前 200 个）。填过的值要能读那张表才给。表单里也能直接输入新值。"""
-    from .schema import VALUES, VALUE_SRC, VALUES_MANY
+    from .schema import VALUES, VALUE_SRC, VALUES_MANY, VALUES_NOUSED
     if path not in VALUES:
         raise HTTPException(404, _tr('没有这个接口'))
     out_: dict = {}
@@ -183,7 +227,7 @@ def _value_options(c, path: str, user) -> list:
         for (lab,) in c.execute(sa.select(dt.c.label).where((dt.c.path == path) & dt.c.active.isnot(False)).order_by(dt.c.sort, dt.c.id)):
             if lab and lab.strip():
                 out_.setdefault(lab.strip(), None)
-    for src in [path] + VALUE_SRC.get(path, []):
+    for src in ([] if path in VALUES_NOUSED else [path]) + VALUE_SRC.get(path, []):
         en, fn = src.split('.')
         if en not in TABLES or fn not in TABLES[en].c or not perms.can(user, perms.entity_perm(en, 'read')):
             continue
