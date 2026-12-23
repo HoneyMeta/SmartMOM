@@ -308,16 +308,17 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.3 (2026-12-21)</b></summary>
+<summary><b>Latest release v2.0.4 (2026-12-23)</b></summary>
 
-- Text fields whose hint named the usual values are drop-downs: severity method, device template category, station
-  groups, job grade, maintenance cycle, inspection frequency, payment stage, cost of quality item, PPE and more. They
-  are open lists: pick a value or type a new one; values added under Dictionaries and values already used are offered.
-- Reporter, applicant and recorder fields pick a person (employees and accounts, stored by name as before). New fault
-  reports, repair orders, material requests, Andon calls and similar records start with the current user and the
-  current time or date.
-- Date parameters in action dialogs (renewals, invoice, payment, promised and sign-off dates) are date pickers.
-- Text entered before stays as it is; import and the API are unchanged. No migration and no new packages: a 2.0.2
+- Fields that mean the same thing use the same drop-down on every page: owners and keepers pick a person, control plan,
+  FMEA and audit teams several people; departments, customers and suppliers come from the master data with the code
+  beside the name, and a party without a record can still be typed.
+- Periods offer recent months, quarters, halves and years; message channels are picked from the channels that are set up
+  and shown by name.
+- About 90 more fields (reasons, places, measuring units, carriers, standards, inspection methods and others) offer
+  common values and still take a new one.
+- A quality notice addressed to a person's name reaches that person's account.
+- Text entered before stays as it is; import and the API are unchanged. No migration and no new packages: a 2.0.3
   database starts as it is. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>

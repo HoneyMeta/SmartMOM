@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.0.4 (2026-12-23)
+
+Forms, second part: fields that mean the same thing now use the same kind of drop-down on every page. No migration and
+no new packages; stored values, import and the API are unchanged. A 2.0.3 database starts as it is.
+
+### Drop-down lists
+
+- Owners, persons in charge, keepers and handlers (24 owner fields such as audit findings, containment, engineering
+  changes, gauges, hazards, FMEA, 8D, risks and quality objectives, plus task assignees and stock transaction handlers)
+  pick a person. Control plan, FMEA and audit teams pick several people.
+- Departments, customers and suppliers pick from the organisation, customer and supplier lists, with the code beside
+  the name; the search finds both. The name is stored as before, and a party without a master record can be typed.
+  The names are listed only for accounts and API keys that may read those records.
+- Periods offer the recent months, or months, quarters, halves and years where all of them make sense.
+- Message channels of alert rules, message templates and purchase report subscriptions pick the in-app message or a
+  channel that is set up. Lists and details show the channel name and the employee name instead of the code.
+- Roles, job posts and operations are drop-downs in more places: alert persons, contacts, planning exceptions, supplier
+  scoring, inspection frequency, training, box, gauge and tool types.
+- Open lists (pick a value or type a new one) for about 90 more fields: 19 kinds of reasons, places and areas,
+  measuring units, carriers, standards, inspection methods, contact posts, asset categories, contingency scenarios and
+  others. Places offer the names of workshops and lines or the bin codes, units the units of measure, carriers the
+  carrier list.
+- The complaint form and the gauge form use the same drop-downs.
+
+### Notices
+
+- A quality notice addressed to a person's name reaches that person's account. Before, a name that was not a role or an
+  account name got a notice nobody saw.
+
+Text typed before stays as it is, is shown and saved as before, and is offered next time.
+
+Tests: `fb410_check` (new, in CI).
+
 ## 2.0.3 (2026-12-21)
 
 Forms: text fields whose hint named the usual values become drop-downs, reporters and report times fill themselves in
