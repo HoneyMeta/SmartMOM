@@ -250,10 +250,19 @@ def conflicts(rules: list) -> list:
 
 # ───────────────────────── 通知 ─────────────────────────
 def notify(c, to, title, content='', level='info', link='', channel='inbox', webhook='', source=None):
-    """to = "qc,manager,zhangsan"：角色发给角色，其余当账号。返回发出的条数。channel=webhook 时推送到 webhook（失败不影响业务）。"""
-    from ..schema import ROLES
+    """to = "qc,manager,zhangsan"：角色发给角色，其余当账号；不是账号、是某个账号的姓名时发给那个账号（负责人这类字段存的是姓名）。
+    返回发出的条数。channel=webhook 时推送到 webhook（失败不影响业务）。"""
+    from ..schema import ROLES, TABLES
     from .. import perms
+    import sqlalchemy as sa
     roles = set(ROLES) | set(perms.roles())
+    ut = TABLES['sys_user']
+
+    def account(t):
+        if t in roles or c.execute(sa.select(ut.c.id).where(ut.c.username == t)).first():
+            return t
+        u = c.execute(sa.select(ut.c.username).where((ut.c.name == t) & ut.c.active.isnot(False)).order_by(ut.c.id)).first()
+        return u[0] if u else t
     n = 0
     src = source or _tr('质量体系')
     if channel == 'webhook' and webhook:
@@ -263,7 +272,7 @@ def notify(c, to, title, content='', level='info', link='', channel='inbox', web
             n += 1
         except Exception:       # noqa: BLE001 —— Webhook 失败只记站内信
             pass
-    for t in [x.strip() for x in str(to or '').replace(chr(0xff0c), ',').split(',') if x.strip()] or ['qc']:
+    for t in [account(x.strip()) for x in str(to or '').replace(chr(0xff0c), ',').split(',') if x.strip()] or ['qc']:
         db.insert(c, 'notice', {'title': title[:190], 'content': content, 'to_role': t if t in roles else None, 'to_user': None if t in roles else t,
                                 'channel': 'board' if channel == 'board' else 'inbox', 'level': level, 'link': link or None, 'source': src, 'read': False,
                                 'time': clock.now()}, raw=True)
