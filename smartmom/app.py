@@ -227,12 +227,14 @@ def build_app():
     if os.path.isdir(WEB):
         app.mount('/assets', StaticFiles(directory=os.path.join(WEB, 'assets')), name='assets')
 
+        fresh = {'Cache-Control': 'no-cache'}          # 首页每次都要问一下服务器：不然升级后浏览器还拿旧首页，去找已经不存在的脚本
+
         @app.get('/{path:path}')
         def spa(path: str):
             if path.startswith('api/'):
                 raise HTTPException(404, _tr('没有这个接口'))
             f = os.path.join(WEB, path)
             if path and os.path.isfile(f) and os.path.abspath(f).startswith(os.path.abspath(WEB)):
-                return FileResponse(f)
-            return FileResponse(os.path.join(WEB, 'index.html'))
+                return FileResponse(f, headers=fresh if f.endswith(('.html', 'sw.js')) else None)
+            return FileResponse(os.path.join(WEB, 'index.html'), headers=fresh)
     return app
