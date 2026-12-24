@@ -308,18 +308,21 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.4 (2026-12-23)</b></summary>
+<summary><b>Latest release v2.0.5 (2026-12-24)</b></summary>
 
-- Fields that mean the same thing use the same drop-down on every page: owners and keepers pick a person, control plan,
-  FMEA and audit teams several people; departments, customers and suppliers come from the master data with the code
-  beside the name, and a party without a record can still be typed.
-- Periods offer recent months, quarters, halves and years; message channels are picked from the channels that are set up
-  and shown by name.
-- About 90 more fields (reasons, places, measuring units, carriers, standards, inspection methods and others) offer
-  common values and still take a new one.
-- A quality notice addressed to a person's name reaches that person's account.
-- Text entered before stays as it is; import and the API are unchanged. No migration and no new packages: a 2.0.3
-  database starts as it is. Full history in [CHANGELOG.md](CHANGELOG.md).
+- The Kingdee Cloud (金蝶云星空) connector was checked item by item against a real 9.2 on-premises account set and
+  rewritten. Earlier versions were only tested against a mock and cannot write to the real system: please upgrade if
+  you use Kingdee.
+- It pulls materials, customers, suppliers, BOMs, sales orders, purchase orders and released production orders, and
+  writes back production receipts, material issues and returns, purchase receipts, deliveries and returns, each linked
+  to its order in the ERP.
+- A lost connection, a timeout or a retry never makes a second document; one refused document does not block the ones
+  behind it. Stock differences are only listed by default, not posted.
+- The settings page has a go-live check (warehouses, materials, units, batches, rights for each document) and a stock
+  comparison; a document entered in the ERP by hand can be marked as handled.
+- After an upgrade the browser loads the new start page instead of keeping the old one.
+- No migration and no new packages: a 2.0.4 database starts as it is. Go-live steps and what has not been checked:
+  [docs/对接金蝶云星空.md](docs/对接金蝶云星空.md) (in Chinese). Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 

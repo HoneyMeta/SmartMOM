@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.0.5 (2026-12-24)
+
+Kingdee Cloud (金蝶云星空): the connector was checked against a real 9.2 on-premises account set and rewritten where the
+real system refused the documents. No migration and no new packages; existing connector settings keep working.
+
+### Kingdee Cloud connector
+
+- Before, production receipts, deliveries and purchase receipts were only tested against a mock, and the real system
+  refused them. All documents now follow the real field order and links.
+- Pulled from the ERP: materials, customers, suppliers, BOM versions, sales orders, purchase orders and, new, released
+  production orders (they become work orders). Orders closed or cancelled in the ERP end in the MES as well.
+- Written back, each linked to its order in the ERP: production receipts, material issues, returns and supplementary
+  issues, purchase receipts, deliveries, sales returns and returns to suppliers. Three steps: save, submit, audit; the
+  last one can be left to the ERP users (`auto_audit`: true, "submit" or false).
+- No second document after a lost reply or a retry: every document has a fixed number and is looked up first.
+- A connection that is down does not use up attempts, and one refused document no longer blocks the ones behind it.
+- Stock differences are only listed. Posting them is a separate step that waits until all documents have been sent.
+- If none of the open documents exist in the ERP, the account set is taken to be a different one and nothing is
+  cancelled in the MES.
+
+### Settings page (ERP integration > Kingdee / Yonyou)
+
+- The Kingdee settings are form fields: account set, user, organisation, go-live date, minutes between pulls, what to
+  pull and what to write back. The full JSON is still there.
+- Go-live check: login, organisation, warehouses, materials, units, batch control, orders already under way and the
+  rights for each document, with what is missing in plain words. It writes nothing to the ERP.
+- Compare stock: materials whose quantity differs between the MES and the ERP.
+- A failed delivery can be marked as handled when the document was entered in the ERP by hand; it is not sent again.
+- The last pull shows its result and, if it failed, the reason.
+
+Not checked on a real system: the public cloud edition, login with an app secret, settlement between organisations,
+serial numbers, bins, outsourcing and customised account sets. Yonyou U8 and YonSuite were still only tested against a
+mock. Run the go-live check and one complete flow on a test account set first.
+
+### Start page after an upgrade
+
+- The browser asks for a new version of the start page every time. Before, it could keep the old page after an upgrade
+  and look for script files that no longer exist.
+
+Tests: `kingdee_check` (new, in CI); the Kingdee mock follows the behaviour of the real system.
+
 ## 2.0.4 (2026-12-23)
 
 Forms, second part: fields that mean the same thing now use the same kind of drop-down on every page. No migration and
