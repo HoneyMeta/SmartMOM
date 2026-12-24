@@ -388,7 +388,7 @@ with db.engine.begin() as c:
     db.insert(c, 'stock', {'material': pick['material'], 'warehouse': db.get(c, 'warehouse', code='W-BLANK')['id'], 'qty': 5000}, raw=True)
 act('wo_bom', pick['id'], 'issue', {'qty': 100})
 x = get('wo_bom', id=pick['id'])
-ok('J9 用料清单：按 BOM 展开、领料后已领 / 待领更新', x['issued'] == 100 and x['to_issue'] == round(x['need'] - 100, 3) and x['status'] == 'partial', x)
+ok('J9 用料清单：按 BOM 展开、领料后已领 / 待领更新', x['issued'] == pick['issued'] + 100 and x['to_issue'] == round(x['need'] - x['issued'], 3) and x['status'] == 'partial', (pick['issued'], x))
 act('wo_bom', pick['id'], 'change', {'need': 50, 'note': '减量'})
 ok('J10 变更需求量 → 已领齐', get('wo_bom', id=pick['id'])['status'] == 'done')
 with db.engine.begin() as c:

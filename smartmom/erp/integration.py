@@ -1,7 +1,7 @@
 """外部 ERP 集成：模式开关（内置 / 外部 ERP，谁做主）、业务事件 → 投递（Webhook 签名 + 重试、中间库、对接器），中间库同步作业，
 标准 REST 接口 /api/erp/v1（API 密钥），集成监控（队列、失败、重试、手动重新同步）。设计说明见 docs/dev/erp.md「外部 ERP 模式」。
 
-事件（event）：wo.completion 完工 / material.issued 领料 / receipt.posted 采购入库 / delivery.posted 发货 / stock.changed 库存变化 /
+事件（event）：wo.completion 完工 / wo.stocked 生产入库 / material.issued 领料 / receipt.posted 采购入库 / delivery.posted 发货 / stock.changed 库存变化 /
 return.received 退货 / supplier_return.shipped 退供 / so.confirmed|changed|cancelled 订单 / po.sent 采购订单 / ping 测试。
 回传开关（postback）按业务分：completion issue receipt delivery stock return。"""
 from ..i18n import _tr
@@ -43,7 +43,7 @@ P_MON = perms.declare('erp.monitor.view', '集成监控（队列、失败、日�
 P_SYNC = perms.declare('erp.sync.run', '重试投递、手动重新同步、运行中间库同步', 'ERP 集成')
 P_API_R = perms.declare('erp.api.read', 'ERP 接口：读（主数据、订单、事件、库存）', 'ERP 集成')
 P_API_W = perms.declare('erp.api.write', 'ERP 接口：写（下发主数据、订单、工单）', 'ERP 集成')
-EVENTS = {'wo.completion': ('completion', '工单完工'), 'material.issued': ('issue', '生产领料'), 'receipt.posted': ('receipt', '采购入库'),
+EVENTS = {'wo.completion': ('completion', '工单完工'), 'wo.stocked': ('completion', '生产入库'), 'material.issued': ('issue', '生产领料'), 'receipt.posted': ('receipt', '采购入库'),
           'delivery.posted': ('delivery', '销售发货'), 'stock.changed': ('stock', '库存变化'), 'return.received': ('return', '销售退货'),
           'supplier_return.shipped': ('return', '退供应商'), 'so.confirmed': (None, '订单确认'), 'so.changed': (None, '订单变更'),
           'so.cancelled': (None, '订单取消'), 'po.sent': (None, '采购订单下发'), 'ping': (None, '测试')}
@@ -129,17 +129,21 @@ _dispatch_lock = threading.Lock()
 
 def dispatch(limit=200, channel=None) -> dict:
     """投递到期的待投递（每条在自己的短事务里认领 / 记结果；HTTP 调用不占数据库事务）。失败按 10s/30s/2m/10m/30m/2h/6h 退避重试，
-    超过 Webhook 的最大次数（默认 6）记为 dead（监控页可以手动重试）。"""
+    超过 Webhook 的最大次数（默认 6）记为 dead（监控页可以手动重试）。
+    对接器连不上对方系统（ERP 停机、断网、超时）不算失败次数：整个通道每分钟试一次，恢复后按原来的顺序接着投。"""
     from . import connectors
     dt, et = T['erp_delivery'], T['erp_event']
     res = {'sent': 0, 'failed': 0, 'dead': 0}
     with _dispatch_lock:
         with db.engine.connect() as c:
-            q = sa.select(dt.c.id).where(dt.c.status.in_(('pending', 'retry')) & (dt.c.next_try <= now()))
+            q = sa.select(dt.c.id, dt.c.channel).where(dt.c.status.in_(('pending', 'retry')) & (dt.c.next_try <= now()))
             if channel:
                 q = q.where(dt.c.channel == channel)
-            ids = list(c.execute(q.order_by(dt.c.id).limit(limit)).scalars())
-        for did in ids:
+            todo = list(c.execute(q.order_by(dt.c.id).limit(limit)).all())
+        down = set()                     # 这一轮里连不上的对接器：后面的单据不再一条条等超时
+        for did, ch in todo:
+            if ch in down:
+                continue
             with db.engine.begin() as c:
                 n = c.execute(dt.update().where((dt.c.id == did) & dt.c.status.in_(('pending', 'retry'))).values(status='sending')).rowcount
                 if n != 1:
@@ -150,7 +154,7 @@ def dispatch(limit=200, channel=None) -> dict:
                 if d['channel'].startswith('webhook:'):
                     hook = c.execute(sa.select(T['erp_webhook']).where(T['erp_webhook'].c.id == int(d['channel'].split(':')[1]))).mappings().first()
                     hook = dict(hook) if hook else None
-            code, resp, err = None, '', None
+            code, resp, err, off = None, '', None, False
             try:
                 if d['channel'].startswith('webhook:'):
                     if not hook:
@@ -164,6 +168,11 @@ def dispatch(limit=200, channel=None) -> dict:
                 elif d['channel'].startswith('connector:'):
                     resp = json.dumps(connectors.push(d['channel'].split(':', 1)[1], ev), ensure_ascii=False, default=str)[:2000]
                     code = 200
+            except connectors.ConnDown as ex:
+                err = str(ex)[:1000]
+                off = not connectors.alive(ch.split(':', 1)[1])          # 对方还活着、只是这一张出错 / 超时：按普通失败处理，别把整个通道堵住
+            except connectors.ConnError as ex:
+                err = str(ex)[:1000]
             except Exception as ex:          # noqa: BLE001  网络 / 对方系统的任何错误都记下来重试
                 err = f'{type(ex).__name__}: {ex}'[:1000]
             with db.engine.begin() as c:
@@ -174,6 +183,12 @@ def dispatch(limit=200, channel=None) -> dict:
                     if hook:
                         c.execute(T['erp_webhook'].update().where(T['erp_webhook'].c.id == hook['id']).values(last_ok=now(), last_error=None))
                     res['sent'] += 1
+                elif off:
+                    down.add(ch)
+                    nxt = now() + timedelta(seconds=60)
+                    c.execute(dt.update().where(dt.c.id == did).values(status='retry', last_error=err, next_try=nxt))
+                    c.execute(dt.update().where((dt.c.channel == ch) & dt.c.status.in_(('pending', 'retry')) & (dt.c.next_try < nxt)).values(next_try=nxt))
+                    res['failed'] += 1
                 else:
                     mx = int((hook or {}).get('max_attempts') or 6)
                     dead = att >= mx
@@ -305,8 +320,10 @@ def collect() -> int:
         cur = _pb_get(c, 'cursor:issue')
         for x in db.rows(c, 'material_issue', mi.c.id > cur, order=mi.c.id, limit=2000):
             m = db.get(c, 'material', x['material']) or {}
+            wo = db.get(c, 'work_order', x['work_order']) if x['work_order'] else None
             n += bool(emit(c, 'material.issued', 'material_issue', x['code'], {
-                'code': x['code'], 'kind': x['kind'], 'work_order': core.code_of(c, 'work_order', x['work_order']), 'material': m.get('code'),
+                'code': x['code'], 'kind': x['kind'], 'work_order': wo['code'] if wo else None, 'product': core.code_of(c, 'material', wo['product']) if wo else None,
+                'ext': _ext(c, 'work_order', wo['id']) if wo else None, 'material': m.get('code'),
                 'qty': x['qty'], 'unit': m.get('unit'), 'warehouse': core.code_of(c, 'warehouse', x['warehouse']), 'lot': x['lot'],
                 'time': db.jsonable(x['time'])}, key=f"material.issued:{x['id']}"))
             _pb_set(c, 'cursor:issue', x['id'])
@@ -322,6 +339,18 @@ def collect() -> int:
                                                                                  'time': db.jsonable(clock.now())}, key=f"stock.changed:{rows[-1]['id']}"))
             _pb_set(c, 'cursor:stock', rows[-1]['id'])
     return n
+
+
+def emit_stocked(c, doc_type, code, wo, lines):
+    """办了生产入库（内置入库、仓储的生产入库单、外部 WMS 回执）→ wo.stocked。一张单据一条事件；lines = [{material, qty, lot, warehouse}]，物料和仓库是 id。"""
+    if not wo or not lines:
+        return None
+    m = db.get(c, 'material', wo['product']) or {}
+    ls = [{'material': core.code_of(c, 'material', x['material']), 'qty': float(x['qty']), 'lot': x.get('lot'), 'warehouse': core.code_of(c, 'warehouse', x.get('warehouse')),
+           'produce_date': db.jsonable(x.get('produce_date'))} for x in lines if float(x.get('qty') or 0) > 0]
+    return emit(c, 'wo.stocked', doc_type, code, {'code': code, 'work_order': wo['code'], 'product': m.get('code'), 'product_name': m.get('name'), 'unit': m.get('unit'),
+                                                  'qty': sum(x['qty'] for x in ls), 'lines': ls, 'ext': _ext(c, 'work_order', wo['id']), 'time': db.jsonable(clock.now())},
+                key=f'wo.stocked:{doc_type}:{code}')
 
 
 def _ext(c, entity, rid):
@@ -390,6 +419,56 @@ def _same(c, entity, system, ext_id, h):
     return r.local_id if r and r.hash == h and r.local_id else None
 
 
+LINE_ENT = {'sales_order': 'so_line', 'purchase_order': 'po_line'}
+
+
+def _pre_lines(c, entity, system, data, code):
+    """按 ERP 的行内码（ext_line）找回 MES 的明细行，把行号换成 MES 这边的。ERP 里删掉中间一行，后面的行号会往前挪，只按行号对会对到别的物料上。"""
+    lent = LINE_ENT.get(entity)
+    lines = [dict(ln) for ln in data.get('lines') or []]
+    if not lent or not any(ln.get('ext_line') for ln in lines):
+        return data
+    cur = db.get(c, entity, code=code)
+    if cur:
+        lt = T['erp_link']
+        local = {x['id']: x for x in core.lines_of(c, entity, cur['id'])}
+        known = {r.ext_id: r.local_id for r in c.execute(sa.select(lt.c.ext_id, lt.c.local_id).where(
+            (lt.c.entity == lent) & (lt.c.system == system) & lt.c.local_id.in_(list(local) or [0])))}
+        linked = set(known.values())
+        by_seq = {x['seq']: x for x in local.values()}
+        used = set(by_seq)
+        for ln in lines:
+            lid = known.get(str(ln.get('ext_line')))
+            if lid:
+                ln['seq'] = local[lid]['seq']
+                continue
+            o = by_seq.get(ln.get('seq'))
+            if o is not None:
+                m = _by_code(c, 'material', ln.get('material'), _tr('物料'))
+                if o['id'] in linked or (m and o['material'] != m['id']):          # 这个行号在 MES 里已经是别的行了
+                    ln['seq'] = max(used) + 10
+            used.add(ln['seq'])
+    return {**data, 'lines': lines}
+
+
+def _link_lines(c, entity, rid, system, data):
+    lent = LINE_ENT.get(entity)
+    if not lent or not rid or data.get('status') in ('cancelled', 'closed'):
+        return
+    by_seq = {x['seq']: x['id'] for x in core.lines_of(c, entity, rid)}
+    for ln in data.get('lines') or []:
+        if ln.get('ext_line') and by_seq.get(ln.get('seq')):
+            _link(c, lent, by_seq[ln['seq']], system, str(ln['ext_line']), f"{data.get('code')}#{ln['seq']}", None)
+
+
+def line_ext(c, lent, local_id):
+    """明细行在 ERP 里的行内码（没对接过 = None）。"""
+    if not local_id:
+        return None
+    lt = T['erp_link']
+    return c.execute(sa.select(lt.c.ext_id).where((lt.c.entity == lent) & (lt.c.local_id == local_id))).scalar()
+
+
 def _fields(entity, data, skip=()):
     names = {f.name: f for f in BY_NAME[entity].fields}
     out_ = {}
@@ -397,6 +476,10 @@ def _fields(entity, data, skip=()):
         if k in names and k not in skip and not names[k].ro and names[k].t != 'ref':
             out_[k] = v
     return db.coerce(entity, out_)
+
+
+def item_hash(data) -> str:
+    return _hash({k: v for k, v in data.items() if k not in ('ext_id',)})
 
 
 def upsert(c, entity, data, system='api', ext_key=None, op='upsert', user=None):
@@ -407,7 +490,7 @@ def upsert(c, entity, data, system='api', ext_key=None, op='upsert', user=None):
     if not code:
         raise HTTPException(400, _tr('缺少 code'))
     ext_id = str(data.get('ext_id') or ext_key or code)
-    h = _hash({k: v for k, v in data.items() if k not in ('ext_id',)})
+    h = item_hash(data)
     same = _same(c, entity, system, ext_id, h)
     if same and op != 'delete':
         return 'unchanged', same
@@ -415,8 +498,10 @@ def upsert(c, entity, data, system='api', ext_key=None, op='upsert', user=None):
           'work_order': _up_wo}[entity]
     # 同步写入：审计来源记"接口"（API 密钥）或"导入"（中间库 / 对接器），ERP 做主的数据也能写
     with context.source('api' if context.current_source() == 'api' else 'import'):
+        data = _pre_lines(c, entity, system, data, code)
         act, rid = fn(c, entity, data, code, op, user)
-    _link(c, entity if entity != 'bom' else 'bom', rid, system, ext_id, code, h)
+    _link(c, entity, rid, system, ext_id, code, h)
+    _link_lines(c, entity, rid, system, data)
     return act, rid
 
 
@@ -450,7 +535,8 @@ def _up_bom(c, entity, data, code, op, user):
     want = {}
     for it in items:
         comp = _by_code(c, 'material', it.get('component') or it.get('material'), _tr('子件'))
-        want[comp['id']] = (float(it.get('qty') or 0) / float(it.get('base_qty') or 1), it.get('unit'))
+        q = float(it.get('qty') or 0) / float(it.get('base_qty') or 1)
+        want[comp['id']] = (round(want.get(comp['id'], (0, None))[0] + q, 9), it.get('unit'))          # 同一个子件写了两行：用量相加
     have = {r['component']: r for r in db.rows(c, 'bom', bt.c.product == prod['id'])}
     ch = 0
     for comp, (q, unit) in want.items():
@@ -503,7 +589,8 @@ def _up_so(c, entity, data, code, op, user):
         body['lines'].append({**ln, 'id': o['id']} if o else ln)
     body['remove'] = [o['id'] for s_, o in old.items() if s_ not in {ln['seq'] for ln in lines} and o['status'] != 'cancelled']
     try:
-        sales.change_order(c, cur, body, user)
+        # 已经发完的订单，ERP 又加了数量 / 加了行：照样改（发货状态会重新算）
+        sales.change_order(c, {**cur, 'status': 'partial'} if cur['status'] == 'shipped' else cur, body, user)
     except HTTPException as ex:
         if ex.detail in _i18n.variants('没有改动'):
             return 'unchanged', cur['id']
@@ -557,17 +644,28 @@ def _up_po(c, entity, data, code, op, user):
 
 
 def _up_wo(c, entity, data, code, op, user):
-    prod = _by_code(c, 'material', data.get('product'), _tr('产品'))
-    so = db.get(c, 'sales_order', code=str(data['sales_order'])) if data.get('sales_order') else None
     cur = db.get(c, 'work_order', code=code)
-    vals = {'product': prod['id'], 'qty': int(round(float(data.get('qty') or 0))), 'due': db.parse_dt(data.get('due')), 'start_plan': db.parse_dt(data.get('start_plan')),
-            'priority': int(data.get('priority') or 5), 'customer': data.get('customer'), 'sales_order': so['id'] if so else None, 'remark': data.get('remark')}
-    vals = {k: v for k, v in vals.items() if v is not None}
+    if data.get('status') == 'closed':          # ERP 那边已经完工 / 结案：没开工的取消，做了一部分的关闭
+        if not cur or cur['status'] in ('completed', 'closed', 'cancelled'):
+            return 'unchanged', cur['id'] if cur else None
+        from ..crud import run_action
+        run_action(c, 'work_order', cur, 'close' if (cur['qty_done'] or 0) > 0 or cur['status'] == 'in_progress' else 'cancel', {}, user)
+        return 'deleted', cur['id']
     if op == 'delete' or data.get('status') == 'cancelled':
         if cur and cur['status'] in ('draft', 'released'):
             db.update(c, 'work_order', cur['id'], {'status': 'cancelled'}, raw=True)
             return 'deleted', cur['id']
+        if cur and cur['status'] == 'in_progress':
+            raise HTTPException(409, _tr('ERP 里工单 {code} 已经取消，但 MES 已经开工，请人工处理', code=code))
         return 'unchanged', cur['id'] if cur else None
+    prod = _by_code(c, 'material', data.get('product'), _tr('产品'))
+    so = db.get(c, 'sales_order', code=str(data['sales_order'])) if data.get('sales_order') else None
+    q = float(data.get('qty') or 0)
+    if abs(q - round(q)) > 1e-6:
+        raise HTTPException(400, _tr('工单 {code} 的数量 {q:g} 带小数，MES 工单按整数排产；请把物料的基本单位换成更小的单位（比如 kg 换成 g）', code=code, q=q))
+    vals = {'product': prod['id'], 'qty': int(round(q)), 'due': db.parse_dt(data.get('due')), 'start_plan': db.parse_dt(data.get('start_plan')),
+            'priority': int(data.get('priority') or 5), 'customer': data.get('customer'), 'sales_order': so['id'] if so else None, 'remark': data.get('remark')}
+    vals = {k: v for k, v in vals.items() if v is not None}
     if vals.get('qty', 1) <= 0:
         raise HTTPException(400, _tr('工单数量要大于 0'))
     if not cur:
@@ -770,10 +868,25 @@ def monitor(user=Depends(require(P_MON))):
 @router.post('/api/erp/deliveries/{did}/retry')
 def retry_one(did: int, user=Depends(require(P_SYNC))):
     with db.engine.begin() as c:
-        n = c.execute(T['erp_delivery'].update().where((T['erp_delivery'].c.id == did) & T['erp_delivery'].c.status.in_(('retry', 'dead', 'sent'))).values(
+        n = c.execute(T['erp_delivery'].update().where((T['erp_delivery'].c.id == did) & T['erp_delivery'].c.status.in_(('retry', 'dead', 'sent', 'closed'))).values(
             status='pending', next_try=now(), attempts=0)).rowcount
         audit.audit(c, 'erp_retry', None, None, detail={'delivery': did}, target=f'erp_delivery:{did}')
     return {'ok': bool(n), 'result': dispatch()}
+
+
+@router.post('/api/erp/deliveries/{did}/close')
+def close_one(did: int, body: dict = Body(default={}), user=Depends(require(P_SYNC))):
+    """传不过去、已经在对方系统里手工处理了的：标成已处理，不再重试，也不再算没传完。"""
+    dt = T['erp_delivery']
+    with db.engine.begin() as c:
+        r = c.execute(sa.select(dt).where(dt.c.id == did)).mappings().first()
+        if not r:
+            raise HTTPException(404, _tr('投递记录不存在'))
+        if r['status'] not in ('retry', 'dead'):
+            raise HTTPException(409, _tr('只有失败、重试中的才能标记已处理'))
+        c.execute(dt.update().where(dt.c.id == did).values(status='closed', response=_tr('{who} 标记已手工处理 {note}', who=who(user), note=str(body.get('note') or '')[:200]).strip()))
+        audit.audit(c, 'erp_close', None, None, detail={'delivery': did, 'note': body.get('note')}, target=f'erp_delivery:{did}')
+    return {'ok': True}
 
 
 @router.post('/api/erp/deliveries/retry_failed')
@@ -831,7 +944,8 @@ def resync(body: dict = Body(...), user=Depends(require(P_SYNC))):
                 raise HTTPException(404, _tr('没有这张工单'))
             m = db.get(c, 'material', w['product']) or {}
             eid = emit(c, 'wo.completion', 'work_order', code, {'work_order': code, 'product': m.get('code'), 'qty': w['qty_done'], 'qty_done': w['qty_done'],
-                                                                'status': w['status'], 'resync': True}, key=f'wo.completion:{code}:resync:{int(time.time())}', force=True)
+                                                                'qty_plan': w['qty'], 'warehouse': core.code_of(c, 'warehouse', core.wh_of_type(c, 'fg')), 'ext': _ext(c, 'work_order', w['id']),
+                                                                'time': db.jsonable(clock.now()), 'status': w['status'], 'resync': True}, key=f'wo.completion:{code}:resync:{int(time.time())}', force=True)
         else:
             raise HTTPException(400, _tr('doc_type 只能是 delivery_order / purchase_receipt / work_order，或者给 connector'))
         audit.audit(c, 'erp_resync', None, None, detail=body, target=f'{dtp}:{code}')

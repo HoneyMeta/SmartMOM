@@ -48,7 +48,7 @@
         <el-table :data="mon?.channels || []" size="small">
           <template #empty><HmEmpty compact plain :title="$t('erpIntegration.noDeliveriesYet')" /></template>
           <el-table-column prop="name" :label="$t('erpIntegration.channel')" min-width="200" />
-          <el-table-column v-for="s in ['pending', 'retry', 'sent', 'dead']" :key="s" :label="DST[s]" align="right" min-width="90">
+          <el-table-column v-for="s in ['pending', 'retry', 'sent', 'dead', 'closed']" :key="s" :label="DST[s]" align="right" min-width="90">
             <template #default="{ row }"><span class="hm-num" :class="{ bad: s === 'dead' && row[s] }">{{ row[s] || 0 }}</span></template></el-table-column>
         </el-table>
       </HmCard>
@@ -62,7 +62,10 @@
           <el-table-column :label="$t('common.count')" align="right" min-width="60"><template #default="{ row }"><span class="hm-num">{{ row.attempts }}</span></template></el-table-column>
           <el-table-column prop="last_error" :label="$t('common.reason')" min-width="260" />
           <el-table-column :label="$t('erpIntegration.next')" min-width="130"><template #default="{ row }"><span class="hm-num">{{ fmtTime(row.next_try) }}</span></template></el-table-column>
-          <el-table-column label="" min-width="70"><template #default="{ row }"><el-button link size="small" type="primary" v-perm="'erp.sync.run'" @click="retry(row)">{{ $t('common.retry') }}</el-button></template></el-table-column>
+          <el-table-column label="" min-width="150"><template #default="{ row }">
+            <el-button link size="small" type="primary" v-perm="'erp.sync.run'" @click="retry(row)">{{ $t('common.retry') }}</el-button>
+            <el-button link size="small" v-perm="'erp.sync.run'" data-test="int-close" @click="closeOne(row)">{{ $t('erpIntegration.markHandled') }}</el-button>
+          </template></el-table-column>
         </el-table>
       </HmCard>
       <HmCard :title="$t('erpIntegration.syncLog')" flush class="mt">
@@ -124,20 +127,52 @@
     </template>
 
     <template v-else>
-      <div class="grid g3" data-tour="int-conns">
-        <HmCard v-for="k in Object.keys(conn.kinds || {})" :key="k" :title="conn.kinds[k]" :sub="connOf(k)?.last_sync ? $t('erpIntegration.lastSync01', [fmtTime(connOf(k).last_sync), connOf(k).last_status]) : $t('erpIntegration.notConfigured')">
-          <el-form label-position="top" class="cf">
+      <div class="grid g2" data-tour="int-conns">
+        <HmCard v-for="k in Object.keys(conn.kinds || {})" :key="k" :class="{ wide: conn.extra?.[k] }" :title="conn.kinds[k]" :sub="connOf(k)?.last_sync ? $t('erpIntegration.lastSync01', [fmtTime(connOf(k).last_sync), CST[connOf(k).last_status] || connOf(k).last_status || '']) : $t('erpIntegration.notConfigured')">
+          <el-form label-position="top" class="cf" :class="{ cols: conn.extra?.[k] }">
             <el-form-item :label="$t('common.address')"><el-input v-model="cf[k].base_url" :placeholder="PH[k]" /></el-form-item>
-            <el-form-item :label="$t('erpIntegration.configJson')"><el-input v-model="cf[k].config" type="textarea" :rows="5" class="mono" /></el-form-item>
+            <template v-if="conn.extra?.[k]">
+              <el-form-item :label="$t('erpIntegration.accountSetId')"><el-input :model-value="opt(k).acct_id" @update:model-value="(v: string) => setOpt(k, 'acct_id', v)" /></el-form-item>
+              <el-form-item :label="$t('erpIntegration.userName')"><el-input :model-value="opt(k).username" @update:model-value="(v: string) => setOpt(k, 'username', v)" /></el-form-item>
+              <el-form-item :label="$t('erpIntegration.appIdOptional')"><el-input :model-value="opt(k).app_id" @update:model-value="(v: string) => setOpt(k, 'app_id', v)" /></el-form-item>
+            </template>
             <el-form-item :label="k === 'kingdee' ? $t('erpIntegration.passwordAppSecretLeaveEmpty') : $t('erpIntegration.appSecretAppSecretLeave')"><el-input v-model="cf[k].secret" type="password" show-password /></el-form-item>
+            <template v-if="conn.extra?.[k]">
+              <el-form-item :label="$t('erpIntegration.orgCode')"><el-input :model-value="opt(k).org" @update:model-value="(v: string) => setOpt(k, 'org', v)" /></el-form-item>
+              <el-form-item :label="$t('erpIntegration.goLiveDate')"><el-date-picker :model-value="opt(k).start_date" type="date" value-format="YYYY-MM-DD" :placeholder="$t('erpIntegration.olderOrdersNotPulled')" @update:model-value="(v: any) => setOpt(k, 'start_date', v)" /></el-form-item>
+              <el-form-item :label="$t('erpIntegration.pullEveryMinutes')"><el-input-number :model-value="Number(opt(k).pull_minutes || 0)" :min="0" :max="1440" controls-position="right" @update:model-value="(v: any) => setOpt(k, 'pull_minutes', v || undefined)" /></el-form-item>
+              <el-form-item class="full" :label="$t('erpIntegration.whatToPull')">
+                <el-checkbox-group :model-value="opt(k).pull || conn.extra[k].pull" @update:model-value="(v: any) => setOpt(k, 'pull', v)"><el-checkbox v-for="e in conn.extra[k].pull" :key="e" :value="e">{{ mode.own_keys?.[e] || e }}</el-checkbox></el-checkbox-group>
+              </el-form-item>
+              <el-form-item class="full" :label="$t('erpIntegration.whatToWriteBack')">
+                <el-checkbox-group :model-value="pushOf(k)" @update:model-value="(v: any) => setPush(k, v)"><el-checkbox v-for="e in pushOpts(k)" :key="e" :value="e">{{ mode.events?.[e] || e }}</el-checkbox></el-checkbox-group>
+                <div class="muted small">{{ $t('erpIntegration.finishedGoodsChoice') }}</div>
+              </el-form-item>
+            </template>
+            <el-form-item v-if="!conn.extra?.[k]" :label="$t('erpIntegration.configJson')"><el-input v-model="cf[k].config" type="textarea" :rows="5" class="mono" /></el-form-item>
+            <el-collapse v-else class="full"><el-collapse-item :title="$t('erpIntegration.advancedJson')"><el-input v-model="cf[k].config" type="textarea" :rows="10" class="mono" /></el-collapse-item></el-collapse>
             <el-checkbox v-model="cf[k].enabled">{{ $t('erpIntegration.enabledPushEventsBackIn') }}</el-checkbox>
           </el-form>
           <div class="cbtn">
             <el-button size="small" type="primary" v-perm:disable="'erp.connector.manage'" @click="saveConn(k)">{{ $t('common.save') }}</el-button>
             <el-button size="small" :disabled="!connOf(k)" @click="testConn(k)">{{ $t('erpIntegration.testConnection') }}</el-button>
-            <el-button size="small" :disabled="!connOf(k)" @click="pullConn(k)">{{ $t('erpIntegration.pullMasterDataOrders') }}</el-button>
+            <el-button v-if="conn.extra?.[k]" size="small" :disabled="!connOf(k)" :loading="busy === 'check'" data-test="conn-check" @click="checkConn(k)">{{ $t('erpIntegration.goLiveCheck') }}</el-button>
+            <el-button size="small" :disabled="!connOf(k)" :loading="busy === 'pull' + k" @click="pullConn(k)">{{ $t('erpIntegration.pullMasterDataOrders') }}</el-button>
+            <el-button v-if="conn.extra?.[k]" size="small" :disabled="!connOf(k)" :loading="busy === 'cmp'" data-test="conn-compare" @click="compareStock(k)">{{ $t('erpIntegration.compareStock') }}</el-button>
           </div>
-          <div v-if="cres[k]" class="small cres">{{ cres[k] }}</div>
+          <div v-if="cres[k] || connOf(k)?.last_error" class="small cres">{{ cres[k] || connOf(k).last_error }}</div>
+          <el-table v-if="checks[k]" :data="checks[k]" size="small" class="mt" data-test="conn-checks">
+            <el-table-column prop="name" :label="$t('erpIntegration.checkItem')" width="150" />
+            <el-table-column :label="$t('erpIntegration.result')" width="100"><template #default="{ row }"><HmTag :tone="row.ok === true ? 'ok' : row.ok === false ? 'bad' : 'amber'">{{ row.ok === true ? $t('erpIntegration.passed') : row.ok === false ? $t('erpIntegration.notPassed') : $t('erpIntegration.note') }}</HmTag></template></el-table-column>
+            <el-table-column prop="detail" :label="$t('erpIntegration.explanation')" min-width="320" />
+          </el-table>
+          <template v-if="cmp[k]">
+            <p class="small mt">{{ $t('erpIntegration.compared0Different1', [cmp[k].compared, cmp[k].items.length]) }}<template v-if="cmp[k].waiting"> {{ $t('erpIntegration.waiting0NotSent', [cmp[k].waiting]) }}</template></p>
+            <el-table v-if="cmp[k].items.length" :data="cmp[k].items" size="small" max-height="360" data-test="conn-cmp">
+              <el-table-column prop="material" :label="$t('common.material')" min-width="140" /><el-table-column prop="name" :label="$t('common.name')" min-width="160" /><el-table-column prop="warehouse" :label="$t('erpIntegration.erpWarehouse')" min-width="110" />
+              <el-table-column prop="mes" label="MES" align="right" min-width="90" /><el-table-column prop="erp" label="ERP" align="right" min-width="90" /><el-table-column prop="diff" :label="$t('erpIntegration.difference')" align="right" min-width="90" />
+            </el-table>
+          </template>
         </HmCard>
       </div>
       <p class="muted small mt">{{ $t('erpIntegration.connectorsHaveOnlyBeenVerified') }}</p>
@@ -155,15 +190,16 @@ import { fmtTime } from '../design/format';
 import { statusTone } from '../erp/docs';
 
 const router = useRouter();
-const DST: Record<string, string> = { pending: $t('erpIntegration.pending'), retry: $t('erpIntegration.retrying'), sent: $t('erpIntegration.delivered'), dead: $t('common.failed'), sending: $t('erpIntegration.delivering') };
+const DST: Record<string, string> = { pending: $t('erpIntegration.pending'), retry: $t('erpIntegration.retrying'), sent: $t('erpIntegration.delivered'), dead: $t('common.failed'), sending: $t('erpIntegration.delivering'), closed: $t('erpIntegration.handledByHand') };
 const SST: Record<string, string> = { new: $t('erpDocs.new'), done: $t('common.resolved'), skipped: $t('erpIntegration.unchangedSkipped'), error: $t('common.error2'), acked: $t('erpIntegration.erpAcknowledged'), read: $t('erpIntegration.erpRead') };
+const CST: Record<string, string> = { ok: $t('common.succeeded'), partial: $t('erpIntegration.someRecordsFailed'), error: $t('common.failed') };
 const PH: Record<string, string> = { kingdee: $t('erpIntegration.httpKingdeeServerK3cloud'), yonyou_u8: 'https://api.yonyouup.com', yonsuite: 'https://api.diwork.com' };
 const CFG0: Record<string, any> = { kingdee: { acct_id: '', username: '', org: '100', wh_map: {} }, yonyou_u8: { from_account: '', to_account: '', app_key: '', wh_map: {} },
   yonsuite: { app_key: '', org: '', wh_map: {} } };
 const tab = ref('mode'), mode = ref<any>({ own_keys: {}, postback_keys: {}, events: {} }), mon = ref<any>(null), hooks = ref<any[]>([]), newSecret = ref('');
 const mf = reactive<any>({ mode: 'builtin', owner: {}, postback: {}, erp_staging_in: false, erp_staging_out: false, staging_url: '' });
 const hf = reactive<any>({ name: '', url: '', events: [] });
-const conn = ref<any>({ items: [], kinds: {} }), cf = reactive<any>({}), cres = reactive<any>({});
+const conn = ref<any>({ items: [], kinds: {} }), cf = reactive<any>({}), cres = reactive<any>({}), checks = reactive<any>({}), cmp = reactive<any>({}), busy = ref('');
 const count = (s: string) => (mon.value?.channels || []).reduce((a: number, c: any) => a + (c[s] || 0), 0);
 const connOf = (k: string) => conn.value.items.find((x: any) => x.kind === k);
 
@@ -177,6 +213,11 @@ async function saveMode() { await put('/api/erp/mode', { ...mf }); ElMessage.suc
 async function loadMon() { try { mon.value = await get('/api/erp/monitor', true); } catch { mon.value = null; } }
 async function dispatch() { const r = await post('/api/erp/dispatch', {}); ElMessage.success($t('erpIntegration.collected0Delivered1Failed', [r.collected, r.sent, r.failed + r.dead])); loadMon(); }
 async function retry(row: any) { await post(`/api/erp/deliveries/${row.id}/retry`, {}); loadMon(); }
+async function closeOne(row: any) {
+  let note = '';
+  try { const r: any = await ElMessageBox.prompt($t('erpIntegration.markHandledHint', [row.doc_code]), $t('erpIntegration.markHandled'), { inputPlaceholder: $t('erpIntegration.remarkOptional') }); note = r.value || ''; } catch { return; }
+  await post(`/api/erp/deliveries/${row.id}/close`, { note }); loadMon();
+}
 async function retryAll() { const r = await post('/api/erp/deliveries/retry_failed', {}); ElMessage.success($t('erpIntegration.reQueued0', [r.requeued])); loadMon(); }
 async function loadHooks() { try { hooks.value = await get('/api/erp/webhooks', true); } catch { hooks.value = []; } }
 async function createHook() { const r = await post('/api/erp/webhooks', { ...hf, events: hf.events.length ? hf.events : ['*'] }); newSecret.value = r.secret; hf.url = ''; hf.name = ''; loadHooks(); }
@@ -193,6 +234,21 @@ async function loadConn() {
     cf[k] = { base_url: c?.base_url || '', config: JSON.stringify(c?.config || CFG0[k], null, 1), secret: '', enabled: !!c?.enabled };
   }
 }
+// The form fields and the JSON box are two views of the same config: the text is the only copy.
+function opt(k: string): any { try { return JSON.parse(cf[k].config || '{}') || {}; } catch { return {}; } }
+function setOpt(k: string, key: string, v: any) {
+  let c: any;
+  try { c = JSON.parse(cf[k].config || '{}') || {}; } catch { ElMessage.error($t('erpIntegration.configIsNotValidJson')); return; }
+  if (v === undefined || v === null || v === '') delete c[key]; else c[key] = v;
+  cf[k].config = JSON.stringify(c, null, 1);
+}
+const pushOpts = (k: string) => [...(conn.value.push_events || []), ...(conn.value.extra?.[k]?.push || [])].filter((e: string) => e !== 'stock.changed');
+const pushOf = (k: string) => (opt(k).push || conn.value.push_events || []).filter((e: string) => e !== 'stock.changed');
+function setPush(k: string, v: string[]) {          // finished goods are written once: at completion, or when the stock-in is posted
+  const had = pushOf(k);
+  if (v.includes('wo.stocked') && v.includes('wo.completion')) v = v.filter((e) => e !== (had.includes('wo.stocked') ? 'wo.stocked' : 'wo.completion'));
+  setOpt(k, 'push', [...v, ...(opt(k).push || []).filter((e: string) => e === 'stock.changed')]);
+}
 async function saveConn(k: string) {
   let config: any;
   try { config = JSON.parse(cf[k].config || '{}'); } catch { ElMessage.error($t('erpIntegration.configIsNotValidJson')); return; }
@@ -202,8 +258,21 @@ async function saveConn(k: string) {
 }
 async function testConn(k: string) { const r = await post(`/api/erp/connectors/${connOf(k).code}/test`, {}); cres[k] = r.ok ? $t('erpIntegration.connectedSuccessfully') : $t('erpIntegration.failed') + r.error; }
 async function pullConn(k: string) {
-  const r = await post(`/api/erp/connectors/${connOf(k).code}/pull`, {});
-  cres[k] = Object.entries(r.summary || {}).map(([e, v]: any) => $t('erpIntegration.n0Added1Updated2', [e, v.created, v.updated, v.unchanged, v.error])).join($t('common.k764')); loadConn();
+  busy.value = 'pull' + k;
+  try {
+    const r = await post(`/api/erp/connectors/${connOf(k).code}/pull`, {});
+    const errs = Object.values(r.summary || {}).flatMap((v: any) => v.errors || []).slice(0, 10);
+    cres[k] = Object.entries(r.summary || {}).map(([e, v]: any) => $t('erpIntegration.n0Added1Updated2', [mode.value.own_keys?.[e] || e, v.created, v.updated, v.unchanged, v.error])).join($t('common.k764')) + (errs.length ? '\n' + errs.join('\n') : '');
+  } finally { busy.value = ''; }
+  loadConn();
+}
+async function checkConn(k: string) {
+  busy.value = 'check';
+  try { checks[k] = (await get(`/api/erp/connectors/${connOf(k).code}/check`)).items; } finally { busy.value = ''; }
+}
+async function compareStock(k: string) {
+  busy.value = 'cmp';
+  try { cmp[k] = await get(`/api/erp/connectors/${connOf(k).code}/stock_compare`); } finally { busy.value = ''; }
 }
 function openDocs() { window.open('/api/docs?token=' + tok(), '_blank'); }
 watch(tab, (t) => { if (t === 'queue' || t === 'stage') loadMon(); if (t === 'hook') loadHooks(); if (t === 'conn') loadConn(); });
@@ -223,6 +292,9 @@ h4 { margin: var(--hm-sp-4) 0 var(--hm-sp-2); font-size: var(--hm-fs-sm); }
 .hn { width: calc(160px * var(--hm-scale)); } .hu { width: calc(340px * var(--hm-scale)); max-width: 100%; } .he { width: calc(280px * var(--hm-scale)); }
 .cnts { display: flex; flex-wrap: wrap; gap: var(--hm-sp-2); }
 .cf :deep(textarea) { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); }
+.wide { grid-column: 1 / -1; }
+.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(260px * var(--hm-scale)), 1fr)); column-gap: var(--hm-sp-4); }
+.cols .full { grid-column: 1 / -1; }
 .cbtn { display: flex; flex-wrap: wrap; gap: var(--hm-sp-2); margin-top: var(--hm-sp-2); }
 .cres { margin-top: var(--hm-sp-2); color: var(--hm-text-2); white-space: pre-wrap; }
 </style>

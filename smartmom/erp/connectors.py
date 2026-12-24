@@ -1,19 +1,16 @@
-"""金蝶云星空 / 用友 U8 OpenAPI / 用友 YonSuite OpenAPI 对接样例：从 ERP 拉物料、客户、供应商、BOM、销售订单（进 MES），
-把完工入库、销售出库、采购入库、库存差异推回 ERP。
+"""ERP 对接器：从 ERP 拉物料、客户、供应商、BOM、订单、生产订单进 MES，把完工入库、领料、销售出库、采购入库推回 ERP。
 
-**只对着 tests/mocks/ 里的模拟服务验证过**（接口路径、认证、报文结构按公开文档整理，见 docs/dev/erp.md「对接器」）。
-真实环境里表单标识 / 字段键 / 接口路径因版本和客户二开会不同：每个对接器的 ENDPOINTS、FORMS、FIELDS 都可以在对接配置（erp_connector.config）里覆盖，
-不用改代码；上线前要在客户的测试账套上逐项核对（文档里列了清单）。"""
+- 金蝶云星空：`kingdee.py`，在真实的星空 9.2 账套上逐项验证过。
+- 用友 U8 OpenAPI / YonSuite OpenAPI：本文件里的样例，**只对着 tests/mocks/ 里的模拟服务验证过**
+  （接口路径、认证、报文结构按公开文档整理，见 docs/dev/erp.md「对接器」），上线前要在客户的测试账套上逐项核对。
+
+表单标识 / 字段键 / 接口路径因版本和客户二开会不同，都可以在对接配置（erp_connector.config）里覆盖，不用改代码。"""
 from ..i18n import _tr
 import base64
 import hashlib
 import hmac
-import http.cookiejar
-import json
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -21,223 +18,17 @@ from datetime import datetime, timedelta
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from .. import audit, db
+from .. import audit, compat, db
 from ..perms import require
-from ..schema import ERP_TABLES
+from ..schema import ERP_TABLES, TABLES
+from .connbase import Base, ConnDown, ConnError          # noqa: F401  ConnDown / ConnError 给 integration.dispatch 用
+from .kingdee import Kingdee
 
 router = APIRouter()
 T = ERP_TABLES
 KINDS = {'kingdee': '金蝶云星空 WebAPI', 'yonyou_u8': '用友 U8 OpenAPI', 'yonsuite': '用友 YonSuite OpenAPI'}
 DEFAULT_PUSH = ['wo.completion', 'delivery.posted', 'receipt.posted', 'stock.changed']
 DEFAULT_PULL = ['material', 'customer', 'supplier', 'bom', 'sales_order']
-
-
-class ConnError(Exception):
-    pass
-
-
-class Base:
-    kind = ''
-
-    def __init__(self, row):
-        self.row = row
-        self.code = row['code']
-        self.base = (row.get('base_url') or '').rstrip('/')
-        self.cfg = row.get('config') or {}
-        self.sec = row.get('secret') or {}
-        self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
-        self.calls = []
-
-    def ep(self, key):
-        return (self.cfg.get('endpoints') or {}).get(key) or self.ENDPOINTS[key]
-
-    def http(self, method, url, body=None, headers=None, timeout=30):
-        data = json.dumps(body, ensure_ascii=False).encode('utf-8') if body is not None else None
-        req = urllib.request.Request(url, data=data, method=method, headers={'Content-Type': 'application/json;charset=utf-8', **(headers or {})})
-        t0 = time.time()
-        try:
-            with self.opener.open(req, timeout=timeout) as r:
-                raw = r.read()
-                code = r.status
-        except urllib.error.HTTPError as ex:
-            raw, code = ex.read(), ex.code
-        except OSError as ex:
-            raise ConnError(_tr('连不上 {v}：{ex}', v=url.split("?")[0], ex=ex))
-        self.calls.append({'url': url.split('?')[0], 'method': method, 'status': code, 'ms': int((time.time() - t0) * 1000)})
-        try:
-            j = json.loads(raw or b'null')
-        except ValueError:
-            raise ConnError(_tr('{v} 返回的不是 JSON（HTTP {code}）：{v2!r}', v=url.split("?")[0], code=code, v2=raw[:200]))
-        if code >= 400:
-            raise ConnError(_tr('HTTP {code}：{v}', code=code, v=str(j)[:300]))
-        return j
-
-    def wh(self, mes_code):
-        return (self.cfg.get('wh_map') or {}).get(mes_code, mes_code)
-
-    def push(self, ev):
-        fn = {'wo.completion': self.push_completion, 'delivery.posted': self.push_delivery, 'receipt.posted': self.push_receipt,
-              'stock.changed': self.push_stock}.get(ev['event'])
-        if not fn:
-            return {'skipped': ev['event']}
-        return fn(ev['payload'] or {}, ev)
-
-
-# ───────────────── 金蝶云星空 ─────────────────
-class Kingdee(Base):
-    """金蝶云星空 WebAPI（K/3 Cloud）：
-    登录   POST {base}/Kingdee.BOS.WebApi.ServicesStub.AuthService.ValidateUser.common.kdsvc   {acctID, username, password, lcid:2052} → LoginResultType=1，会话 Cookie kdservice-sessionid
-           或 LoginByAppSecret（第三方系统登录授权：acctid, username, appid, appsecret, lcid）
-    查询   POST …DynamicFormService.ExecuteBillQuery.common.kdsvc   {data: {FormId, FieldKeys, FilterString, StartRow, Limit}} → [[字段值…], …]
-    保存   POST …DynamicFormService.Save.common.kdsvc   {formid, data: {Model, IsAutoSubmitAndAudit}} → {Result: {ResponseStatus: {IsSuccess, Errors, SuccessEntitys}}}"""
-    kind = 'kingdee'
-    ENDPOINTS = {'login': 'Kingdee.BOS.WebApi.ServicesStub.AuthService.ValidateUser.common.kdsvc',
-                 'login_app': 'Kingdee.BOS.WebApi.ServicesStub.AuthService.LoginByAppSecret.common.kdsvc',
-                 'query': 'Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.ExecuteBillQuery.common.kdsvc',
-                 'save': 'Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.Save.common.kdsvc'}
-    FORMS = {'material': 'BD_MATERIAL', 'customer': 'BD_Customer', 'supplier': 'BD_Supplier', 'bom': 'ENG_BOM', 'sales_order': 'SAL_SaleOrder',
-             'completion': 'PRD_INSTOCK', 'delivery': 'SAL_OUTSTOCK', 'receipt': 'STK_InStock', 'stock': 'STK_Inventory', 'other_in': 'STK_MISCELLANEOUS',
-             'other_out': 'STK_MisDelivery'}
-    KEYS = {'material': 'FMATERIALID,FNumber,FName,FSpecification,FBaseUnitId.FNumber,FErpClsID',
-            'customer': 'FCUSTID,FNumber,FName,FShortName,FTaxRegisterCode',
-            'supplier': 'FSupplierId,FNumber,FName,FShortName',
-            'bom': 'FID,FMATERIALID.FNumber,FMATERIALIDCHILD.FNumber,FNUMERATOR,FDENOMINATOR',
-            'sales_order': 'FID,FBillNo,FDate,FCustId.FNumber,FSaleOrderEntry_FSeq,FMaterialId.FNumber,FQty,FPrice,FEntryTaxRate,FDeliveryDate',
-            'stock': 'FMaterialId.FNumber,FStockId.FNumber,FBaseQty'}
-    ERPCLS = {'1': 'raw', '2': 'fg', '3': 'semi', '5': 'semi', '6': 'consumable'}      # FErpClsID 物料属性：1 外购 2 自制 3 委外 5 虚拟 6 服务
-
-    def url(self, key):
-        return f"{self.base}/{self.ep(key)}"
-
-    def login(self):
-        if self.sec.get('app_secret'):
-            j = self.http('POST', self.url('login_app'), {'acctid': self.cfg.get('acct_id'), 'username': self.cfg.get('username'), 'appid': self.cfg.get('app_id'),
-                                                         'appsecret': self.sec['app_secret'], 'lcid': 2052})
-        else:
-            j = self.http('POST', self.url('login'), {'acctID': self.cfg.get('acct_id'), 'username': self.cfg.get('username'), 'password': self.sec.get('password'),
-                                                     'lcid': 2052})
-        if (j or {}).get('LoginResultType') != 1:
-            raise ConnError(_tr('金蝶登录失败：{v}', v=(j or {}).get('Message') or j))
-        return j
-
-    def query(self, what, filt='', limit=2000):
-        form = (self.cfg.get('forms') or {}).get(what) or self.FORMS[what]
-        keys = (self.cfg.get('keys') or {}).get(what) or self.KEYS[what]
-        rows, start = [], 0
-        while True:
-            body = {'FormId': form, 'FieldKeys': keys, 'FilterString': filt, 'OrderString': '', 'TopRowCount': 0, 'StartRow': start, 'Limit': limit}
-            j = self.http('POST', self.url('query'), {'data': body} if self.cfg.get('envelope', 'data') == 'data' else {'parameters': [json.dumps(body)]})
-            if isinstance(j, dict):              # 出错时返回 {Result: {ResponseStatus: …}}
-                raise ConnError(_tr('金蝶查询 {form} 失败：{v}', form=form, v=_kd_err(j)))
-            rows += j or []
-            if not j or len(j) < limit:
-                break
-            start += limit
-        names = [k.strip() for k in keys.split(',')]
-        return [dict(zip(names, r)) for r in rows]
-
-    def save(self, what, model):
-        form = (self.cfg.get('forms') or {}).get(what) or self.FORMS[what]
-        j = self.http('POST', self.url('save'), {'formid': form, 'data': {'Model': model, 'IsAutoSubmitAndAudit': self.cfg.get('auto_audit', True),
-                                                                         'IsDeleteEntry': True}})
-        st = ((j or {}).get('Result') or {}).get('ResponseStatus') or {}
-        if not st.get('IsSuccess'):
-            raise ConnError(_tr('金蝶保存 {form} 失败：{v}', form=form, v=_kd_err(j)))
-        ok = (st.get('SuccessEntitys') or [{}])[0]
-        return {'form': form, 'id': ok.get('Id'), 'number': ok.get('Number')}
-
-    def test(self):
-        j = self.login()
-        return {'ok': True, 'user': ((j.get('Context') or {}).get('UserName')), 'acct': self.cfg.get('acct_id')}
-
-    def pull(self, entity, since=None):
-        self.login()
-        filt = (self.cfg.get('filters') or {}).get(entity, '')
-        if since and entity in ('material', 'customer', 'supplier', 'sales_order'):
-            filt = (filt + ' and ' if filt else '') + f"FModifyDate>='{since:%Y-%m-%d %H:%M:%S}'"
-        if entity == 'sales_order':
-            filt = (filt + ' and ' if filt else '') + "FDocumentStatus='C'"
-        rows = self.query(entity, filt)
-        if entity == 'material':
-            return [{'ext_id': str(r['FMATERIALID']), 'code': r['FNumber'], 'name': r['FName'], 'spec': r.get('FSpecification') or '',
-                     'unit': (self.cfg.get('unit_map') or {}).get(r.get('FBaseUnitId.FNumber'), r.get('FBaseUnitId.FNumber')),
-                     'mtype': self.ERPCLS.get(str(r.get('FErpClsID')), 'raw')} for r in rows]
-        if entity == 'customer':
-            return [{'ext_id': str(r['FCUSTID']), 'code': r['FNumber'], 'name': r['FName'], 'short_name': r.get('FShortName') or '', 'tax_no': r.get('FTaxRegisterCode') or ''}
-                    for r in rows]
-        if entity == 'supplier':
-            return [{'ext_id': str(r['FSupplierId']), 'code': r['FNumber'], 'name': r['FName'], 'short_name': r.get('FShortName') or ''} for r in rows]
-        if entity == 'bom':
-            g = defaultdict(list)
-            for r in rows:
-                g[r['FMATERIALID.FNumber']].append({'component': r['FMATERIALIDCHILD.FNumber'], 'qty': float(r['FNUMERATOR'] or 0),
-                                                     'base_qty': float(r.get('FDENOMINATOR') or 1)})
-            return [{'code': p, 'product': p, 'items': items} for p, items in g.items()]
-        if entity == 'sales_order':
-            g = {}
-            for r in rows:
-                so = g.setdefault(r['FBillNo'], {'ext_id': str(r['FID']), 'code': r['FBillNo'], 'order_date': str(r['FDate'])[:10], 'customer': r['FCustId.FNumber'],
-                                                 'lines': []})
-                so['lines'].append({'seq': int(r['FSaleOrderEntry_FSeq']) * 10, 'material': r['FMaterialId.FNumber'], 'qty': float(r['FQty']), 'price': r.get('FPrice'),
-                                    'tax_rate': r.get('FEntryTaxRate'), 'due': str(r.get('FDeliveryDate') or '')[:10] or None})
-            return list(g.values())
-        raise ConnError(_tr('金蝶对接器不支持拉取 {entity}', entity=entity))
-
-    def _org(self):
-        return {'FNumber': self.cfg.get('org') or '100'}
-
-    def push_completion(self, p, ev):
-        self.login()
-        return self.save('completion', {'FDate': p.get('time', '')[:10] or str(datetime.now().date()), 'FStockOrgId': self._org(), 'FPrdOrgId': self._org(),
-                                        'FDescription': _tr('MES 完工 {get}', get=p.get('work_order')),
-                                        'FEntity': [{'FMaterialId': {'FNumber': p['product']}, 'FRealQty': p['qty'], 'FStockId': {'FNumber': self.wh(p.get('warehouse'))},
-                                                     'FMoBillNo': (p.get('ext') or {}).get('code') or p.get('work_order'), 'FMemo': f"MES:{ev['id']}"}]})
-
-    def push_delivery(self, p, ev):
-        self.login()
-        return self.save('delivery', {'FDate': p['date'], 'FSaleOrgId': self._org(), 'FStockOrgId': self._org(), 'FCustomerID': {'FNumber': p['customer']},
-                                      'FNote': _tr('MES 发货 {code}', code=p['code']),
-                                      'FEntity': [{'FMaterialID': {'FNumber': ln['material']}, 'FRealQty': ln['qty'], 'FStockID': {'FNumber': self.wh(ln.get('warehouse'))},
-                                                   'FTaxPrice': round((ln.get('price') or 0) * (1 + (ln.get('tax_rate') or 0) / 100), 6), 'FEntryTaxRate': ln.get('tax_rate'),
-                                                   'FSoorDerno': p.get('sales_order'), 'FLot': {'FNumber': ln.get('lot') or ''}} for ln in p['lines']]})
-
-    def push_receipt(self, p, ev):
-        self.login()
-        return self.save('receipt', {'FDate': p['date'], 'FStockOrgId': self._org(), 'FPurchaseOrgId': self._org(), 'FSupplierId': {'FNumber': p['supplier']},
-                                     'FInStockEntry': [{'FMaterialId': {'FNumber': ln['material']}, 'FRealQty': ln.get('accepted') or 0,
-                                                        'FStockId': {'FNumber': self.wh(ln.get('warehouse'))}, 'FPOOrderNo': p.get('purchase_order'),
-                                                        'FLot': {'FNumber': ln.get('lot') or ''}} for ln in p['lines'] if (ln.get('accepted') or 0) > 0]})
-
-    def push_stock(self, p, ev):
-        """库存：查 ERP 即时库存（STK_Inventory），MES 和 ERP 的差额生成其他入库 / 其他出库单（配置 stock_mode=none 时只比对不过账）。"""
-        if self.cfg.get('stock_mode') == 'none':
-            return {'skipped': 'stock_mode=none'}
-        self.login()
-        have = defaultdict(float)
-        for r in self.query('stock'):
-            have[(r['FMaterialId.FNumber'], r['FStockId.FNumber'])] += float(r.get('FBaseQty') or 0)
-        ins, outs = [], []
-        for it in p.get('items') or []:
-            k = (it['material'], self.wh(it['warehouse']))
-            diff = round(float(it['qty']) - have.get(k, 0.0), 6)
-            if diff > 1e-6:
-                ins.append({'FMATERIALID': {'FNumber': k[0]}, 'FQty': diff, 'FSTOCKID': {'FNumber': k[1]}})
-            elif diff < -1e-6:
-                outs.append({'FMaterialId': {'FNumber': k[0]}, 'FQty': -diff, 'FStockId': {'FNumber': k[1]}})
-        res = {'in': None, 'out': None, 'diffs': len(ins) + len(outs)}
-        if ins:
-            res['in'] = self.save('other_in', {'FDate': str(datetime.now().date()), 'FStockOrgId': self._org(), 'FNote': _tr('MES 库存校准 {doc_code}', doc_code=ev['doc_code']), 'FEntity': ins})
-        if outs:
-            res['out'] = self.save('other_out', {'FDate': str(datetime.now().date()), 'FStockOrgId': self._org(), 'FNote': _tr('MES 库存校准 {doc_code}', doc_code=ev['doc_code']),
-                                                 'FEntity': outs})
-        return res
-
-
-def _kd_err(j):
-    st = ((j or {}).get('Result') or {}).get('ResponseStatus') or {}
-    errs = st.get('Errors') or []
-    return _tr('；').join(f"{e.get('FieldName') or ''} {e.get('Message')}".strip() for e in errs) or str(j)[:300]
 
 
 # ───────────────── 用友 U8 OpenAPI ─────────────────
@@ -482,7 +273,15 @@ def instance(row):
 
 
 def push_events(row) -> set:
-    return set((row.get('config') or {}).get('push') or DEFAULT_PUSH)
+    """这个对接器回传哪些业务事件。生产入库有两种来源：wo.completion（报工完工就入库）和 wo.stocked（MES 里办了生产入库才入库），
+    两个都选会入两遍，以 wo.stocked 为准。"""
+    cfg = row.get('config') or {}
+    evs = set(cfg.get('push') or DEFAULT_PUSH)
+    if 'wo.stocked' in evs:
+        evs.discard('wo.completion')
+    if row.get('kind') == 'kingdee' and cfg.get('stock_mode') != 'adjust':          # 金蝶的库存默认只对账、不过账，不用排队
+        evs.discard('stock.changed')
+    return evs
 
 
 def push(code, ev):
@@ -491,52 +290,124 @@ def push(code, ev):
     return instance(row).push(ev)
 
 
+def alive(code) -> bool:
+    """出错以后判断是整个系统连不上（True = 还活着，只是这一张单据出错）。"""
+    try:
+        with db.engine.connect() as c:
+            conn = instance(_row(c, code))
+        conn.timeout = min(conn.timeout, 30)
+        conn.test()
+        return True
+    except ConnDown:
+        return False
+    except Exception:          # noqa: BLE001  能回应，只是拒绝了
+        return True
+
+
+# ───────────────── 拉取 ─────────────────
+PULL_ORDER = ['material', 'customer', 'supplier', 'bom', 'sales_order', 'purchase_order', 'work_order']
+DONE = {'sales_order': ('closed', 'cancelled'), 'purchase_order': ('closed', 'cancelled'), 'work_order': ('completed', 'closed', 'cancelled')}
+FULL_HOURS = 24          # 增量拉取时，隔这么久做一次全量（BOM 行到生效日、对方直接改库这类改动，修改时间上看不出来）
+
+
+def _mark(c, code, ent, kind='mark'):
+    v = c.execute(sa.select(T['erp_postback'].c.value).where(T['erp_postback'].c.key == f'pull:{code}:{ent}:{kind}')).scalar()
+    return datetime(1970, 1, 1) + timedelta(seconds=float(v)) if v else None
+
+
+def _set_mark(c, code, ent, when, kind='mark'):
+    compat.upsert(c, T['erp_postback'], [{'key': f'pull:{code}:{ent}:{kind}', 'value': (when - datetime(1970, 1, 1)).total_seconds(), 'updated_at': db.clock_wall()}], keys=['key'])
+
+
+def _open_docs(c, conn, ent):
+    """已经从 ERP 拉进来、MES 里还没结束的单据：[(ERP 内码, 单号)]，拿去问 ERP 是不是关了 / 取消了 / 删了。"""
+    lt, t = T['erp_link'], TABLES[ent]
+    return [(r.ext_id, r.ext_code) for r in c.execute(sa.select(lt.c.ext_id, lt.c.ext_code).join(t, t.c.id == lt.c.local_id).where(
+        (lt.c.entity == ent) & (lt.c.system == conn.kind) & t.c.status.notin_(DONE[ent])))]
+
+
 def pull(code, entities=None, force=False, user=None):
-    """从 ERP 拉取（顺序：物料 → 客户 → 供应商 → BOM → 销售订单），逐条按编码写进 MES（幂等；force=True 不看内容摘要）。"""
-    from .integration import upsert
+    """从 ERP 拉取（顺序：物料 → 客户 → 供应商 → BOM → 销售订单 → 采购订单 → 生产订单），逐条按编码写进 MES（幂等；force=True 不看内容摘要）。
+    增量（config.incremental）按 ERP 自己的修改 / 审核时间往后接，不用 MES 的时钟。"""
+    from .integration import item_hash, upsert
     with db.engine.connect() as c:
         row = _row(c, code)
     conn = instance(row)
-    order = ['material', 'customer', 'supplier', 'bom', 'sales_order', 'purchase_order', 'work_order']
-    ents = [e for e in order if e in (entities or (row.get('config') or {}).get('pull') or DEFAULT_PULL)]
-    since = None if force or not row.get('last_sync') or not (row.get('config') or {}).get('incremental') else row['last_sync'] - timedelta(minutes=5)
+    cfg = row.get('config') or {}
+    ents = [e for e in PULL_ORDER if e in (entities or cfg.get('pull') or conn.PULL or DEFAULT_PULL)]
     summary = {}
     started = db.clock_wall()
     status, err = 'ok', None
     for ent in ents:
         res = {'total': 0, 'created': 0, 'updated': 0, 'unchanged': 0, 'error': 0, 'errors': []}
+        summary[ent] = res
+        with db.engine.connect() as c:
+            if conn.MARKS:
+                since, full = _mark(c, code, ent), _mark(c, code, ent, 'full')
+                incr = bool(cfg.get('incremental', True)) and since and full and started - full < timedelta(hours=float(cfg.get('full_hours') or FULL_HOURS))
+                since = since if incr and not force else None
+            else:
+                since = None if force or not row.get('last_sync') or not cfg.get('incremental') else row['last_sync'] - timedelta(minutes=5)
+            lt = T['erp_link']
+            seen = {} if force else {r.ext_id: r.hash for r in c.execute(sa.select(lt.c.ext_id, lt.c.hash).where((lt.c.entity == ent) & (lt.c.system == conn.kind)
+                                                                                                                & lt.c.local_id.is_not(None)))}
+            opened = _open_docs(c, conn, ent) if ent in DONE and hasattr(conn, 'gone') else []
         try:
             items = conn.pull(ent, since)
+            if opened:
+                try:
+                    items = items + conn.gone(ent, opened, {str(it.get('ext_id')) for it in items})
+                except ConnDown:
+                    raise
+                except ConnError as ex:          # 拉到的照常收，只是没做完的单据这次不核对
+                    res['errors'].append(str(ex))
+                    res['error'] += 1
+                    status, err = 'error', str(ex)
         except (ConnError, KeyError, TypeError, ValueError) as ex:
             res['errors'].append(_tr('拉取失败：{ex}', ex=ex))
             res['error'] += 1
             status, err = 'error', str(ex)
-            summary[ent] = res
+            _log_pull(code, ent, res, conn, started, user)
+            if isinstance(ex, ConnDown):          # 连不上：后面的也不用试了
+                break
             continue
         for it in items:
             res['total'] += 1
             key = str(it.get('code') or it.get('product'))
+            it = {**it, '_system': 'kingdee' if conn.kind == 'kingdee' else 'yonyou'}
+            if seen.get(str(it.get('ext_id') or key)) == item_hash(it):          # 和上次一样：不用逐条开事务
+                res['unchanged'] += 1
+                continue
             try:
                 with db.engine.begin() as c:
                     if force:
                         c.execute(T['erp_link'].update().where((T['erp_link'].c.entity == ent) & (T['erp_link'].c.system == conn.kind)
                                                                & (T['erp_link'].c.ext_id == str(it.get('ext_id') or key))).values(hash=None))
-                    act, _ = upsert(c, ent, {**it, '_system': 'kingdee' if conn.kind == 'kingdee' else 'yonyou'}, conn.kind, it.get('ext_id'), user=user)
+                    act, _ = upsert(c, ent, it, conn.kind, it.get('ext_id'), user=user)
                 res[act if act in res else 'updated'] += 1
             except HTTPException as ex:
                 res['error'] += 1
                 res['errors'].append(_tr('{key}：{detail}', key=key, detail=ex.detail))
-        summary[ent] = res
-        with db.engine.begin() as c:
-            c.execute(T['erp_sync_log'].insert().values(channel=f'connector:{code}', direction='in', entity=ent, total=res['total'],
-                                                         ok=res['created'] + res['updated'], failed=res['error'], skipped=res['unchanged'],
-                                                         detail={'errors': res['errors'][:50], 'calls': conn.calls[-20:]}, started_at=started, ended_at=db.clock_wall(),
-                                                         by=(user or {}).get('username') or 'system'))
+        if conn.MARKS:
+            with db.engine.begin() as c:
+                if conn.mark and not res['error']:          # 有写不进去的：下次从同一个时间点再拉一遍，不漏
+                    _set_mark(c, code, ent, conn.mark)
+                if since is None and not res['error']:
+                    _set_mark(c, code, ent, started, 'full')
+        _log_pull(code, ent, res, conn, started, user)
     if status == 'ok' and any(v['error'] for v in summary.values()):
         status = 'partial'
     with db.engine.begin() as c:
         c.execute(T['erp_connector'].update().where(T['erp_connector'].c.code == code).values(last_sync=started, last_status=status, last_error=err))
     return {'summary': summary, 'status': status}
+
+
+def _log_pull(code, ent, res, conn, started, user):
+    with db.engine.begin() as c:
+        c.execute(T['erp_sync_log'].insert().values(channel=f'connector:{code}', direction='in', entity=ent, total=res['total'],
+                                                     ok=res['created'] + res['updated'], failed=res['error'], skipped=res['unchanged'],
+                                                     detail={'errors': res['errors'][:50], 'calls': conn.calls[-20:]}, started_at=started, ended_at=db.clock_wall(),
+                                                     by=(user or {}).get('username') or 'system'))
 
 
 def scheduled_pull():
@@ -563,7 +434,8 @@ def _public(r):
 def list_api(user=Depends(require('erp.connector.manage'))):
     with db.engine.connect() as c:
         rows = [dict(r) for r in c.execute(sa.select(T['erp_connector']).order_by(T['erp_connector'].c.id)).mappings()]
-    return {'items': [_public(r) for r in rows], 'kinds': KINDS, 'push_events': DEFAULT_PUSH, 'pull_entities': DEFAULT_PULL}
+    return {'items': [_public(r) for r in rows], 'kinds': KINDS, 'push_events': DEFAULT_PUSH, 'pull_entities': DEFAULT_PULL,
+            'extra': {k: {'push': v.OPTIONAL_PUSH, 'pull': v.PULL} for k, v in CLASSES.items() if v.PULL}}
 
 
 @router.put('/api/erp/connectors/{code}')
@@ -580,6 +452,11 @@ def save_api(code: str, body: dict = Body(...), user=Depends(require('erp.connec
             vals['secret'] = {**((cur or {}).get('secret') or {}), **{k: v for k, v in body['secret'].items() if v}}
         vals['updated_at'] = db.clock_wall()
         if cur:
+            old = {**(cur['config'] or {}), 'base_url': cur['base_url']}
+            new = {**(vals.get('config', cur['config']) or {}), 'base_url': vals.get('base_url', cur['base_url'])}
+            if any(old.get(k) != new.get(k) for k in ('base_url', 'acct_id', 'org', 'orgs', 'filters', 'start_date', 'mo_status')):          # 换了账套 / 范围：增量的起点作废，下次全量拉
+                pt = T['erp_postback']
+                c.execute(pt.delete().where(pt.c.key.like(f'pull:{code}:%')))
             c.execute(t.update().where(t.c.id == cur['id']).values(**vals))
         else:
             if not vals.get('kind'):
@@ -599,6 +476,32 @@ def test_api(code: str, user=Depends(require('erp.connector.manage'))):
         return {**conn.test(), 'calls': conn.calls}
     except ConnError as ex:
         return {'ok': False, 'error': str(ex), 'calls': conn.calls}
+
+
+@router.get('/api/erp/connectors/{code}/check')
+def check_api(code: str, user=Depends(require('erp.connector.manage'))):
+    """上线体检：登录、组织、仓库对应、单据权限、转换规则、物料单位和批号……逐项列出来，带处理办法。"""
+    with db.engine.connect() as c:
+        row = _row(c, code)
+    conn = instance(row)
+    if not hasattr(conn, 'check'):
+        raise HTTPException(400, _tr('{kind} 对接器没有体检', kind=KINDS.get(row['kind'])))
+    items = conn.check()
+    return {'ok': all(i['ok'] is not False for i in items), 'items': items, 'calls': conn.calls[-30:]}
+
+
+@router.get('/api/erp/connectors/{code}/stock_compare')
+def compare_api(code: str, user=Depends(require('erp.connector.manage'))):
+    """MES 和 ERP 的库存对账（按 物料 × 仓库），只比对、不过账。"""
+    with db.engine.connect() as c:
+        row = _row(c, code)
+    conn = instance(row)
+    if not hasattr(conn, 'compare'):
+        raise HTTPException(400, _tr('{kind} 对接器没有库存对账', kind=KINDS.get(row['kind'])))
+    try:
+        return conn.compare()
+    except ConnError as ex:
+        raise HTTPException(502, str(ex))
 
 
 @router.post('/api/erp/connectors/{code}/pull')

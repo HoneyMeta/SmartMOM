@@ -353,7 +353,16 @@ def receipt_settle(c, r, body, user):
             'supplier_return': ret}
 
 
+def _mfg(c, ln):
+    """收货批次的生产日期（管保质期的物料，ERP 入库单要）。"""
+    if not ln.get('lot'):
+        return None
+    ml = db.get(c, 'mat_lot', lot=ln['lot'], material=ln['material'])
+    return db.jsonable(as_date(ml['mfg_date'])) if ml and ml.get('mfg_date') else None
+
+
 def receipt_payload(c, r):
+    from . import integration
     sup = db.get(c, 'supplier', r['supplier']) or {}
     lines = []
     for ln in core.lines_of(c, 'purchase_receipt', r['id']):
@@ -361,7 +370,8 @@ def receipt_payload(c, r):
         pl = db.get(c, 'po_line', ln['po_line']) if ln.get('po_line') else None
         lines.append({'material': m.get('code'), 'qty': ln['qty'], 'accepted': ln.get('qty_accepted'), 'rejected': ln.get('qty_rejected'), 'lot': ln.get('lot'),
                       'price': ln['price'], 'tax_rate': ln['tax_rate'], 'warehouse': core.code_of(c, 'warehouse', ln.get('warehouse') or r['warehouse']),
-                      'po_line_seq': pl['seq'] if pl else None, 'inspection': core.code_of(c, 'insp_record', ln.get('insp_record'))})
+                      'po_line_seq': pl['seq'] if pl else None, 'ext_line': integration.line_ext(c, 'po_line', ln.get('po_line')),
+                      'produce_date': _mfg(c, ln), 'inspection': core.code_of(c, 'insp_record', ln.get('insp_record'))})
     return {'code': r['code'], 'date': db.jsonable(r['receive_date']), 'supplier': sup.get('code'), 'supplier_name': sup.get('name'),
             'purchase_order': core.code_of(c, 'purchase_order', r.get('purchase_order')), 'amount': r['amount'], 'tax': r['tax'], 'total': r['total'], 'lines': lines}
 
@@ -391,9 +401,16 @@ def sret_ship(c, r, body, user):
                 raise HTTPException(409, _tr('{code_of} 库存不足，不能退', code_of=core.code_of(c, 'material', ln['material'])))
             move(c, 'out', ln['material'], ln['qty'], wh, lot=ln.get('lot'), ref=r['code'], who=who(user), reason=_tr('退供应商'))
     db.update(c, 'supplier_return', r['id'], {'status': 'shipped', 'return_date': d}, raw=True)
-    integration.emit(c, 'supplier_return.shipped', 'supplier_return', r['code'], {'code': r['code'], 'supplier': core.code_of(c, 'supplier', r['supplier']),
-                                                                                   'kind': r['kind'], 'total': r['total']})
+    integration.emit(c, 'supplier_return.shipped', 'supplier_return', r['code'], sret_payload(c, db.get(c, 'supplier_return', r['id'])))
     return {'msg': _tr('已退货出库')}
+
+
+def sret_payload(c, r):
+    wh = r.get('warehouse') or core.wh_of_type(c, 'raw')
+    return {'code': r['code'], 'date': db.jsonable(r['return_date']), 'supplier': core.code_of(c, 'supplier', r['supplier']), 'kind': r['kind'], 'total': r['total'], 'reason': r.get('reason'),
+            'purchase_receipt': core.code_of(c, 'purchase_receipt', r.get('purchase_receipt')), 'purchase_order': core.code_of(c, 'purchase_order', r.get('purchase_order')),
+            'lines': [{'material': core.code_of(c, 'material', ln['material']), 'qty': ln['qty'], 'lot': ln.get('lot'), 'price': ln.get('price'), 'tax_rate': ln.get('tax_rate'),
+                       'warehouse': core.code_of(c, 'warehouse', wh)} for ln in core.lines_of(c, 'supplier_return', r['id'])]}
 
 
 @action('supplier_return', 'cancel')

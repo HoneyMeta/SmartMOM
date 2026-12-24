@@ -162,7 +162,9 @@ def main():
         mats = {m['code']: m for m in db.rows(c, 'material')}
         custs = {x['short_name']: x for x in db.rows(c, 'customer')}
         sups = {x['code']: x for x in db.rows(c, 'supplier')}
-        whs = {w['wtype']: w['id'] for w in db.rows(c, 'warehouse')}
+        whs = {}
+        for w in db.rows(c, 'warehouse', order=TABLES['warehouse'].c.id):          # 同一类型有好几个仓（流程行业套件也带仓库）：用最早的那个，和单据默认取的一致
+            whs.setdefault(w['wtype'], w['id'])
         move(c, 'in', mats['SGH-450']['id'], 500, whs['fg'], who='测试', reason='期初库存')
         plant1 = db.rows(c, 'plant')[0]['id']
     ADMIN, SALES, BUYER, FIN, PLAN, OPER, WH = (login(u) for u in ('admin', 'sales1', 'buyer1', 'fin1', 'planner', 'operator', 'wh'))
@@ -714,7 +716,7 @@ def main():
     check('对接配置接口不返回密码', all('secret' not in x and x['secret_set'] == ['password'] for x in conns['items'] if x['code'] == 'kd'))
     st, r = http('POST', '/api/erp/connectors/kd/pull', {}, ADMIN)
     sm = r.get('summary') or {}
-    check('金蝶拉取：物料 3、客户 2、供应商 1、BOM 2、销售订单只拉已审核的 1 张', sm.get('material', {}).get('created') == 3 and sm.get('customer', {}).get('created') == 2
+    check('金蝶拉取：物料 4、客户 2、供应商 1、BOM 2、销售订单只拉已审核的 1 张', sm.get('material', {}).get('created') == 4 and sm.get('customer', {}).get('created') == 2
           and sm.get('supplier', {}).get('created') == 1 and sm.get('bom', {}).get('created') == 2 and sm.get('sales_order', {}).get('created') == 1, sm)
     kso = get('sales_order', code='XSDD000101')
     check('金蝶拉取：订单 2 行、来源 = 金蝶、物料属性 自制 → 成品；外部编码映射', kso and len(rows('so_line', TABLES['so_line'].c.sales_order == kso['id'])) == 2
@@ -731,6 +733,7 @@ def main():
     integration.dispatch()
     http('POST', '/mock/reset', base=KD)
     http('POST', '/mock/expire', base=KD)
+    http('POST', '/mock/set', {'form': 'STK_Inventory', 'where': {'FMaterialId.FNumber': 'KD-FG-001'}, 'values': {'FBaseQty': 200}}, base=KD)
     kl = rows('so_line', TABLES['so_line'].c.sales_order == kso['id'])
     st, r = http('POST', f"/api/sales/orders/{kso['id']}/delivery", {'lines': {str(kl[0]['id']): 120}}, WH)
     st, r = act('delivery_order', r['id'], 'post', tok=WH)
@@ -738,35 +741,27 @@ def main():
     integration.dispatch()
     ks = http('GET', '/mock/state', base=KD)[1]
     out_ = [s for s in ks['saved'] if s['form'] == 'SAL_OUTSTOCK']
-    check('金蝶回推发货：销售出库单（客户、仓库按映射 CK01、数量、关联订单号）', out_ and out_[0]['model']['FCustomerID']['FNumber'] == 'KD-C001'
+    check('金蝶回推发货：销售出库单（客户、仓库按映射 CK01、数量、关联订单行、已审核）', out_ and out_[0]['model']['FCustomerID']['FNumber'] == 'KD-C001'
           and out_[0]['model']['FEntity'][0]['FStockID']['FNumber'] == 'CK01' and out_[0]['model']['FEntity'][0]['FRealQty'] == 120
-          and out_[0]['model']['FEntity'][0]['FSoorDerno'] == 'XSDD000101' and out_[0]['audit'] is True, ks['calls'][-5:])
+          and out_[0]['model']['FEntity'][0]['FSoorDerno'] == 'XSDD000101' and out_[0]['status'] == 'C', ks['calls'][-5:])
     check('金蝶会话失效后自动重新登录', ks['logins'] >= 1)
-    stk = [s for s in ks['saved'] if s['form'] in ('STK_MISCELLANEOUS', 'STK_MisDelivery')]
-    check('金蝶回推库存：查即时库存，差额过其他出入库', stk and any(e['FMATERIALID']['FNumber'] == 'KD-FG-001' and abs(e['FQty'] - (80 - 10)) < 1e-6
-                                                         for s in stk if s['form'] == 'STK_MISCELLANEOUS' for e in s['model']['FEntity']),
-          [(s['form'], s['model']['FEntity'][:1]) for s in stk][:2])
-    with db.engine.begin() as c:
-        kwo = db.insert(c, 'work_order', {'code': 'WO-KD-1', 'product': get('material', code='KD-FG-001')['id'], 'qty': 30, 'qty_done': 0, 'qty_scrap': 0,
-                                          'status': 'released'}, raw=True)
-    integration.collect()
-    with db.engine.begin() as c:            # 之前失败待重试的（物料在金蝶里没有的库存校准）往后推，免得它先用掉"下一次失败"
-        c.execute(dt.update().where(dt.c.status == 'retry').values(next_try=integration.now() + timedelta(hours=1)))
+    check('金蝶库存默认只对账，不拿差额过账', not [s for s in ks['saved'] if s['form'] in ('STK_MISCELLANEOUS', 'STK_MisDelivery')])
+    kwo = get('work_order', code='SCDD000301-2')
     http('POST', '/mock/fail_next', {'n': 1}, base=KD)
     with db.engine.begin() as c:
-        db.update(c, 'work_order', kwo, {'qty_done': 12, 'status': 'in_progress'}, raw=True)
+        db.update(c, 'work_order', kwo['id'], {'qty_done': 12, 'status': 'in_progress'}, raw=True)
     integration.collect()
     integration.dispatch()
     with db.engine.connect() as c:
-        kev = c.execute(sa.select(ERP_TABLES['erp_event'].c.id).where((ERP_TABLES['erp_event'].c.event == 'wo.completion') & (ERP_TABLES['erp_event'].c.doc_code == 'WO-KD-1'))).scalar()
+        kev = c.execute(sa.select(ERP_TABLES['erp_event'].c.id).where((ERP_TABLES['erp_event'].c.event == 'wo.completion') & (ERP_TABLES['erp_event'].c.doc_code == 'SCDD000301-2'))).scalar()
     d_k = dl(kev, 'connector:kd')
     check('金蝶保存失败（模拟数据库繁忙）→ 投递记录失败原因、待重试', d_k.get('status') == 'retry' and '繁忙' in (d_k.get('last_error') or ''), d_k.get('last_error'))
     due_now()
     integration.dispatch()
     ks = http('GET', '/mock/state', base=KD)[1]
     pi = [s for s in ks['saved'] if s['form'] == 'PRD_INSTOCK']
-    check('金蝶回推完工：重试后生成生产入库单（数量 = 完工增量 12、关联工单号）', dl(kev, 'connector:kd').get('status') == 'sent' and pi
-          and pi[-1]['model']['FEntity'][0]['FRealQty'] == 12 and pi[-1]['model']['FEntity'][0]['FMoBillNo'] == 'WO-KD-1')
+    check('金蝶回推完工：重试后生成生产入库单（数量 = 完工增量 12、关联生产订单）', dl(kev, 'connector:kd').get('status') == 'sent' and pi
+          and pi[-1]['model']['FEntity'][0]['FRealQty'] == 12 and pi[-1]['model']['FEntity'][0]['FMoBillNo'] == 'SCDD000301')
     http('PUT', '/api/erp/connectors/kd', {'enabled': False}, ADMIN)
     # 用友 U8
     http('PUT', '/api/erp/connectors/u8', {'kind': 'yonyou_u8', 'name': '用友 U8', 'base_url': YY + '/u8', 'enabled': True,
@@ -812,7 +807,7 @@ def main():
     check('YonSuite 回推完工：产品入库单', sp and sp[-1]['doc']['storeProRecords'][0]['product_code'] == 'YS-FG-01' and sp[-1]['doc']['storeProRecords'][0]['qty'] == 10)
     http('PUT', '/api/erp/connectors/ys', {'enabled': False}, ADMIN)
     st, r = http('POST', '/api/erp/resync', {'connector': 'kd', 'entities': ['material']}, ADMIN)
-    check('手动重新同步（对接器强制重拉，不看摘要）', st == 200 and r['summary']['material']['total'] == 3)
+    check('手动重新同步（对接器强制重拉，不看摘要）', st == 200 and r['summary']['material']['total'] == 4)
     http('PUT', '/api/erp/mode', {'mode': 'builtin'}, ADMIN)
     core.invalidate_mode()
 

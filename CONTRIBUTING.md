@@ -88,6 +88,7 @@ python tests/login_guard_check.py
 python tests/ai_cost_check.py
 python tests/impl_check.py
 python tests/erp_check.py                 # --db pg with FC_PG
+python tests/kingdee_check.py             # Kingdee Cloud connector against tests/mocks/kingdee_mock.py
 MOM_DEMO=1 python -m smartmom seed && python tests/agents_check.py
 ```
 

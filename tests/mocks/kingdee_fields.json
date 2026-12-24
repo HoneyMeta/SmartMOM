@@ -1,0 +1,95 @@
+{
+ "BD_Customer": {
+  "query": ["FApproveDate", "FCUSTID", "FDocumentStatus", "FForbidDate", "FForbidStatus", "FModifyDate", "FName", "FNumber", "FShortName", "FTAXREGISTERCODE", "FUseOrgId"]
+ },
+ "BD_MATERIAL": {
+  "query": ["FApproveDate", "FBaseUnitId", "FCategoryID", "FCheckIncoming", "FCheckProduct", "FDocumentStatus", "FErpClsID", "FExpPeriod", "FExpUnit", "FForbidDate", "FForbidStatus", "FIsBatchManage", "FIsKFPeriod", "FIsSNManage", "FMATERIALID", "FModifyDate", "FName", "FNumber", "FProduceUnitId", "FSpecification", "FStoreUnitID", "FUseOrgId"]
+ },
+ "BD_STOCK": {
+  "query": ["FDocumentStatus", "FForbidStatus", "FIsOpenLocation", "FName", "FNumber", "FUseOrgId"]
+ },
+ "BD_Supplier": {
+  "query": ["FAuditDate", "FDocumentStatus", "FForbidDate", "FForbidStatus", "FModifyDate", "FName", "FNumber", "FShortName", "FSupplierId", "FUseOrgId"]
+ },
+ "ENG_BOM": {
+  "query": ["FApproveDate", "FBOMCATEGORY", "FBaseDenominator", "FBaseNumerator", "FDocumentStatus", "FEFFECTDATE", "FEXPIREDATE", "FForbidDate", "FForbidStatus", "FID", "FMATERIALID", "FMATERIALIDCHILD", "FMATERIALTYPE", "FModifyDate", "FNumber", "FSCRAPRATE", "FTreeEntity_FSeq", "FUseOrgId"]
+ },
+ "ORG_Organizations": {
+  "query": ["FName", "FNumber"]
+ },
+ "PRD_FeedMtrl": {
+  "entry": ["FActualQty", "FAppQty", "FBaseUnitId", "FEntity_Link", "FEntity_Link_FBaseActualQty", "FEntity_Link_FBaseActualQtyOld", "FEntity_Link_FRuleId", "FEntity_Link_FSBillId", "FEntity_Link_FSId", "FEntity_Link_FSTableName", "FEntrySrcBillNo", "FEntrySrcBillType", "FEntrySrcEnteryId", "FEntrySrcEntrySeq", "FEntrySrcInterId", "FEntryWorkShopId", "FExpiryDate", "FKeeperId", "FKeeperTypeId", "FLot", "FMaterialId", "FMoBillNo", "FMoEntryId", "FMoEntrySeq", "FMoId", "FOperId", "FOwnerId", "FOwnerTypeId", "FPPBomBillNo", "FPPBomEntryId", "FParentMaterialId", "FParentOwnerId", "FParentOwnerTypeId", "FProduceDate", "FReserveType", "FStockId", "FStockStatusId", "FStockUnitId", "FUnitID"],
+  "head": ["FBillNo", "FBillType", "FDate", "FDescription", "FEntity", "FID", "FOwnerTypeId0", "FPrdOrgId", "FStockOrgId"],
+  "query": ["FBaseActualQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMaterialId"]
+ },
+ "PRD_INSTOCK": {
+  "entry": ["FEntity_Link", "FEntity_Link_FBasePrdRealQty", "FEntity_Link_FBasePrdRealQtyOld", "FEntity_Link_FRuleId", "FEntity_Link_FSBillId", "FEntity_Link_FSId", "FEntity_Link_FSTableName", "FISBACKFLUSH", "FInStockType", "FIsNew", "FKeeperId", "FKeeperTypeId", "FMOMAINENTRYID", "FMaterialId", "FMoBillNo", "FMoEntryId", "FMoEntrySeq", "FMoId", "FMustQty", "FOwnerId", "FOwnerTypeId", "FProductType", "FRealQty", "FSrcBillNo", "FSrcBillType", "FSrcEntryId", "FSrcEntrySeq", "FSrcInterId", "FStockId", "FStockStatusId", "FUnitID", "FWorkShopId1"],
+  "head": ["FBillNo", "FBillType", "FDate", "FDescription", "FEntity", "FID", "FOwnerId0", "FOwnerTypeId0", "FPrdOrgId", "FStockOrgId"],
+  "query": ["FBaseRealQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMaterialId", "FMoEntryId"]
+ },
+ "PRD_MO": {
+  "query": ["FApproveDate", "FBaseUnitQty", "FBillNo", "FBomId", "FCancelStatus", "FDescription", "FDocumentStatus", "FID", "FISBACKFLUSH", "FInStockOwnerId", "FInStockOwnerTypeId", "FIsSuspend", "FLot", "FMaterialId", "FModifyDate", "FPlanFinishDate", "FPlanStartDate", "FPrdOrgId", "FProductType", "FSaleOrderNo", "FStatus", "FStockId", "FStockInOrgId", "FStockInQuaSelAuxQty", "FTreeEntity_FEntryId", "FTreeEntity_FSeq", "FWorkShopID"]
+ },
+ "PRD_PPBOM": {
+  "query": ["FBaseGoodReturnQty", "FBaseIncDefectReturnQty", "FBaseMustQty", "FBasePickedQty", "FBaseRepickedQty", "FBaseSelPickedQty", "FBaseSelPrcdReturnQty", "FBaseUnitID1", "FBillNo", "FDocumentStatus", "FEntity_FEntryID", "FEntity_FSeq", "FID", "FIssueType", "FMOBillNO", "FMOEntryID", "FMaterialID2", "FOperID"]
+ },
+ "PRD_PickMtrl": {
+  "entry": ["FActualQty", "FAppQty", "FBaseUnitId", "FEntity_Link", "FEntity_Link_FBaseActualQty", "FEntity_Link_FBaseActualQtyOld", "FEntity_Link_FRuleId", "FEntity_Link_FSBillId", "FEntity_Link_FSId", "FEntity_Link_FSTableName", "FEntrySrcEnteryId", "FEntrySrcEntrySeq", "FEntrySrcInterId", "FEntryWorkShopId", "FExpiryDate", "FKeeperId", "FKeeperTypeId", "FLot", "FMaterialId", "FMoBillNo", "FMoEntryId", "FMoEntrySeq", "FMoId", "FOperId", "FOwnerId", "FOwnerTypeId", "FPPBomBillNo", "FPPBomEntryId", "FParentMaterialId", "FParentOwnerId", "FParentOwnerTypeId", "FProduceDate", "FReserveType", "FSrcBillNo", "FSrcBillType", "FStockId", "FStockStatusId", "FStockUnitId", "FUnitID"],
+  "head": ["FBillNo", "FBillType", "FDate", "FDescription", "FEntity", "FID", "FOwnerTypeId0", "FPrdOrgId", "FStockOrgId"],
+  "query": ["FBaseActualQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FLot", "FMaterialId", "FStockId"]
+ },
+ "PRD_ReturnMtrl": {
+  "entry": ["FAPPQty", "FBaseUnitId", "FEntity_Link", "FEntity_Link_FBaseQty", "FEntity_Link_FBaseQtyOld", "FEntity_Link_FRuleId", "FEntity_Link_FSBillId", "FEntity_Link_FSId", "FEntity_Link_FSTableName", "FEntrySrcEnteryId", "FEntrySrcEntrySeq", "FEntrySrcInterId", "FExpiryDate", "FKeeperId", "FKeeperTypeId", "FLot", "FMaterialId", "FMoBillNo", "FMoEntryId", "FMoEntrySeq", "FMoId", "FOperId", "FOwnerId", "FOwnerTypeId", "FPPBomBillNo", "FPPBomEntryId", "FParentMaterialId", "FParentOwnerId", "FParentOwnerTypeId", "FProduceDate", "FQty", "FReserveType", "FReturnType", "FSrcBillNo", "FSrcBillType", "FStockId", "FStockStatusId", "FStockUnitId", "FUnitID", "FWorkShopId1"],
+  "head": ["FBillNo", "FBillType", "FDate", "FDescription", "FEntity", "FID", "FOwnerTypeId0", "FPrdOrgId", "FStockOrgId"],
+  "query": ["FBaseQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMaterialId"]
+ },
+ "PUR_MRB": {
+  "entry": ["FCarryBaseQty", "FCarryQty", "FCarryUnitId", "FENTRYTAXRATE", "FExpiryDate", "FKEAPAMTQTY", "FKEEPERID", "FKEEPERTYPEID", "FLot", "FMATERIALID", "FORDERNO", "FOWNERID", "FOWNERTYPEID", "FPOORDERENTRYID", "FPRICEUNITID", "FPRICEUNITQTY", "FPURMRBENTRY_Link", "FPURMRBENTRY_Link_FBASEUNITQTY", "FPURMRBENTRY_Link_FBASEUNITQTYOld", "FPURMRBENTRY_Link_FCarryBaseQty", "FPURMRBENTRY_Link_FCarryBaseQtyOld", "FPURMRBENTRY_Link_FRuleId", "FPURMRBENTRY_Link_FSBillId", "FPURMRBENTRY_Link_FSId", "FPURMRBENTRY_Link_FSTableName", "FPriceBaseQty", "FProduceDate", "FPurBaseNum", "FREPLENISHQTY", "FRMMUSTQTY", "FRMREALQTY", "FRowType", "FSRCBillNo", "FSRCBillTypeId", "FSTOCKID", "FSrcBizUnitID", "FStockBaseDen", "FStockStatusId", "FTAXPRICE", "FUnitID"],
+  "head": ["FBillNo", "FBillTypeID", "FBusinessType", "FDESCRIPTION", "FDate", "FEXCHANGERATE", "FEXCHANGETYPEID", "FID", "FLOCALCURRID", "FMRMODE", "FMRTYPE", "FOwnerIdHead", "FOwnerTypeIdHead", "FPRICETIMEPOINT", "FPURCHASEDEPTID", "FPURCHASERID", "FPURMRBENTRY", "FPURMRBFIN", "FPurchaseOrgId", "FREPLENISHMODE", "FRequireOrgId", "FSettleCurrId", "FSettleOrgId", "FStockOrgId", "FSupplierID"],
+  "query": ["FBASEUNITQTY", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMATERIALID"]
+ },
+ "PUR_PurchaseOrder": {
+  "query": ["FApproveDate", "FBASESTOCKINQTY", "FBaseUnitQty", "FBillNo", "FCancelStatus", "FCloseStatus", "FDate", "FDeliveryDate", "FDocumentStatus", "FEntryTaxRate", "FExchangeRate", "FExchangeTypeId", "FGiveAway", "FID", "FLocalCurrId", "FMRPCloseStatus", "FMRPTerminateStatus", "FMaterialId", "FModifyDate", "FPOOrderEntry_FEntryID", "FPOOrderEntry_FSeq", "FPrice", "FPriceTimePoint", "FPriceUnitId", "FPriceUnitQty", "FPurchaseDeptId", "FPurchaseOrgId", "FPurchaserId", "FQty", "FSettleCurrId", "FSupplierId", "FTaxPrice", "FUnitId"]
+ },
+ "SAL_OUTSTOCK": {
+  "entry": ["FBaseMustQty", "FEntity_Link", "FEntity_Link_FBaseUnitQty", "FEntity_Link_FBaseUnitQtyOld", "FEntity_Link_FPRICEBASEQTY", "FEntity_Link_FPRICEBASEQTYOld", "FEntity_Link_FRuleId", "FEntity_Link_FSALBASEQTY", "FEntity_Link_FSALBASEQTYOld", "FEntity_Link_FSBillId", "FEntity_Link_FSId", "FEntity_Link_FSTableName", "FEntryTaxRate", "FIsFree", "FKeeperID", "FKeeperTypeID", "FMaterialID", "FMustQty", "FOUTCONTROL", "FOwnerID", "FOwnerTypeID", "FPRICEBASEQTY", "FPriceUnitId", "FPriceUnitQty", "FRealQty", "FRowType", "FSALBASEQTY", "FSALUNITQTY", "FSOEntryId", "FSRCBIZUNITID", "FSalBaseNum", "FSalUnitID", "FSoorDerno", "FSrcBillNo", "FSrcType", "FStockBaseDen", "FStockID", "FStockStatusID", "FTaxPrice", "FUnitID"],
+  "head": ["FBillNo", "FBillTypeID", "FCustomerID", "FDate", "FEntity", "FExchangeRate", "FExchangeTypeID", "FID", "FLocalCurrID", "FNote", "FOwnerIdHead", "FOwnerTypeIdHead", "FPayerID", "FReceiverID", "FSaleDeptID", "FSaleOrgId", "FSalesManID", "FSettleCurrID", "FSettleID", "FSettleOrgID", "FStockOrgId", "SubHeadEntity"],
+  "query": ["FBaseUnitQty", "FBillNo", "FCancelStatus", "FCustomerID", "FDocumentStatus", "FEntity_FEntryID", "FEntity_FSeq", "FEntryTaxRate", "FExchangeRate", "FExchangeTypeID", "FID", "FLocalCurrID", "FLot", "FMaterialID", "FPayerID", "FPriceUnitId", "FPriceUnitQty", "FRealQty", "FReceiverID", "FSALUNITQTY", "FSOEntryId", "FSalUnitID", "FSaleDeptID", "FSaleOrgId", "FSalesManID", "FSettleCurrID", "FSettleID", "FSoorDerno", "FStockId", "FTaxPrice"]
+ },
+ "SAL_RETURNSTOCK": {
+  "entry": ["FDeliveryDate", "FEntity_Link", "FEntity_Link_FBaseunitQty", "FEntity_Link_FBaseunitQtyOld", "FEntity_Link_FPriceBaseQty", "FEntity_Link_FPriceBaseQtyOld", "FEntity_Link_FRuleId", "FEntity_Link_FSBillId", "FEntity_Link_FSId", "FEntity_Link_FSTableName", "FEntity_Link_FSalBaseQty", "FEntity_Link_FSalBaseQtyOld", "FEntryTaxRate", "FKeeperId", "FKeeperTypeId", "FMaterialId", "FMustqty", "FOrderNo", "FOwnerId", "FOwnerTypeId", "FPriceBaseQty", "FPriceUnitId", "FPriceUnitQty", "FRealQty", "FReturnType", "FRowType", "FSOEntryId", "FSRCBIZUNITID", "FSalBaseNum", "FSalBaseQty", "FSalUnitID", "FSalUnitQty", "FSrcBillNo", "FSrcBillTypeID", "FStockBaseDen", "FStockId", "FStockstatusId", "FTaxPrice", "FUnitID"],
+  "head": ["FBillNo", "FBillTypeID", "FDate", "FEntity", "FExchangeRate", "FExchangeTypeId", "FHeadNote", "FID", "FLocalCurrId", "FOwnerIdHead", "FOwnerTypeIdHead", "FPayCustId", "FReceiveCustId", "FRetcustId", "FSaleOrgId", "FSaledeptid", "FSalesManId", "FSettleCurrId", "FSettleCustId", "FSettleOrgId", "FStockOrgId", "SubHeadEntity"],
+  "query": ["FBaseunitQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMaterialId"]
+ },
+ "SAL_SaleOrder": {
+  "query": ["FApproveDate", "FBaseCanOutQty", "FBaseStockOutQty", "FBaseUnitQty", "FBillNo", "FCancelStatus", "FChargeId", "FCloseStatus", "FCustId", "FDate", "FDeliveryDate", "FDocumentStatus", "FEntryTaxRate", "FExchangeRate", "FExchangeTypeId", "FID", "FIsFree", "FLocalCurrId", "FMaterialId", "FModifyDate", "FMrpCloseStatus", "FMrpTerminateStatus", "FPrice", "FPriceUnitId", "FPriceUnitQty", "FQty", "FReceiveId", "FSaleDeptId", "FSaleOrderEntry_FEntryID", "FSaleOrderEntry_FSeq", "FSaleOrgId", "FSalerId", "FSettleCurrId", "FSettleId", "FTaxPrice", "FUnitID"]
+ },
+ "SP_InStock": {
+  "entry": ["FInStockType", "FKeeperId", "FKeeperTypeId", "FMaterialId", "FMustQty", "FOwnerId", "FOwnerTypeId", "FProductNo", "FRealQty", "FStockId", "FStockStatusId", "FUnitID", "FWorkShopId1"],
+  "head": ["FBillNo", "FBillType", "FDate", "FDescription", "FEntity", "FID", "FOwnerId0", "FOwnerTypeId0", "FPrdOrgId", "FStockOrgId"],
+  "query": ["FBaseRealQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMaterialId"]
+ },
+ "SP_PickMtrl": {
+  "entry": ["FActualQty", "FAppQty", "FKeeperId", "FKeeperTypeId", "FMaterialId", "FOwnerId", "FOwnerTypeId", "FParentOwnerId", "FParentOwnerTypeId", "FProductNo", "FStockId", "FStockStatusId", "FUnitID"],
+  "head": ["FBillNo", "FBillType", "FDate", "FDescription", "FEntity", "FID", "FOwnerId0", "FOwnerTypeId0", "FPrdOrgId", "FStockOrgId", "FWorkShopId"],
+  "query": ["FBaseActualQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMaterialId"]
+ },
+ "STK_InStock": {
+  "entry": ["FEntryTaxRate", "FGiveAway", "FInStockEntry_Link", "FInStockEntry_Link_FBaseUnitQty", "FInStockEntry_Link_FBaseUnitQtyOld", "FInStockEntry_Link_FRemainInStockBaseQty", "FInStockEntry_Link_FRemainInStockBaseQtyOld", "FInStockEntry_Link_FRuleId", "FInStockEntry_Link_FSBillId", "FInStockEntry_Link_FSId", "FInStockEntry_Link_FSTableName", "FKeeperId", "FKeeperTypeId", "FLot", "FMaterialId", "FMustQty", "FOWNERID", "FOWNERTYPEID", "FPOORDERENTRYID", "FPOOrderNo", "FPURBASENUM", "FPriceBaseQty", "FPriceUnitID", "FPriceUnitQty", "FProduceDate", "FRealQty", "FRemainInStockBaseQty", "FRemainInStockQty", "FRemainInStockUnitId", "FRowType", "FSRCBILLTYPEID", "FSRCBIZUNITID", "FSRCBillNo", "FStockBaseDen", "FStockId", "FStockStatusId", "FTaxPrice", "FUnitID"],
+  "head": ["FBillNo", "FBillTypeID", "FBusinessType", "FDate", "FDemandOrgId", "FExchangeRate", "FExchangeTypeId", "FID", "FInStockEntry", "FInStockFin", "FLocalCurrId", "FOwnerIdHead", "FOwnerTypeIdHead", "FPriceTimePoint", "FPurchaseDeptId", "FPurchaseOrgId", "FPurchaserId", "FSettleCurrId", "FSettleOrgId", "FStockOrgId", "FSupplierId"],
+  "query": ["FBaseUnitQty", "FBillNo", "FCancelStatus", "FDemandOrgId", "FDocumentStatus", "FEntryTaxRate", "FExchangeRate", "FExchangeTypeId", "FID", "FInStockEntry_FEntryID", "FInStockEntry_FSeq", "FLocalCurrId", "FLot", "FMaterialId", "FPOORDERENTRYID", "FPOOrderNo", "FPriceTimePoint", "FPriceUnitId", "FPriceUnitQty", "FPurchaseDeptId", "FPurchaseOrgId", "FPurchaserId", "FRealQty", "FRemainInStockQty", "FRemainInStockUnitId", "FSettleCurrId", "FStockId", "FSupplierId", "FTaxPrice"]
+ },
+ "STK_Inventory": {
+  "query": ["FBaseQty", "FExpiryDate", "FID", "FLot", "FMaterialId", "FProduceDate", "FStockId", "FStockOrgId", "FStockStatusId"]
+ },
+ "STK_MISCELLANEOUS": {
+  "entry": ["FKEEPERID", "FKEEPERTYPEID", "FMATERIALID", "FOWNERID", "FOWNERTYPEID", "FQty", "FSTOCKID", "FSTOCKSTATUSID", "FUnitID"],
+  "head": ["FBASECURRID", "FBillNo", "FBillTypeID", "FDEPTID", "FDate", "FEntity", "FID", "FNOTE", "FOwnerIdHead", "FOwnerTypeIdHead", "FStockDirect", "FStockOrgId"],
+  "query": ["FBASEQTY", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMATERIALID"]
+ },
+ "STK_MisDelivery": {
+  "entry": ["FKeeperId", "FKeeperTypeId", "FMaterialId", "FOwnerId", "FOwnerTypeId", "FQty", "FStockId", "FStockStatusId", "FUnitID"],
+  "head": ["FBASECURRID", "FBillNo", "FBillTypeID", "FBizType", "FDate", "FDeptId", "FEntity", "FID", "FNOTE", "FOwnerIdHead", "FOwnerTypeIdHead", "FPickOrgId", "FStockDirect", "FStockOrgId"],
+  "query": ["FBaseQty", "FBillNo", "FCancelStatus", "FDocumentStatus", "FID", "FMaterialId"]
+ }
+}

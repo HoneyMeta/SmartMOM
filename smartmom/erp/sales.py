@@ -325,7 +325,8 @@ def change_order(c, so, body, user):
     new_in = body.get('lines') or []
     seen = set()
     mats = {m['id']: m['code'] for m in db.rows(c, 'material')}
-    for i, ln in enumerate(new_in):
+    taken = {x['seq'] or 0 for x in lines.values()}
+    for ln in new_in:
         lid = int(ln['id']) if ln.get('id') else None
         if lid and lid in lines:
             seen.add(lid)
@@ -352,7 +353,10 @@ def change_order(c, so, body, user):
             if q <= 0:
                 raise HTTPException(400, _tr('新加的行数量要大于 0'))
             p = float(ln['price']) if ln.get('price') not in (None, '') else core.sales_price(c, so['customer'], mid, q)[0]
-            seq = (max([x['seq'] or 0 for x in lines.values()] or [0]) + 10) + i
+            seq = int(ln.get('seq') or 0)
+            if seq <= 0 or seq in taken:
+                seq = max(taken or [0]) + 10
+            taken.add(seq)
             nid = db.insert(c, 'so_line', {'sales_order': so['id'], 'seq': seq, 'material': mid, 'qty': q, 'price': p,
                                            'tax_rate': float(ln['tax_rate']) if ln.get('tax_rate') not in (None, '') else core.default_tax(c, 'sales_order', so),
                                            'due': as_date(ln.get('due')) or as_date(so['due']), 'qty_shipped': 0, 'qty_returned': 0, 'status': 'open'}, raw=True)
@@ -564,6 +568,7 @@ def _ship_on(c, sid, d):
 
 
 def delivery_payload(c, d):
+    from . import integration
     cust = db.get(c, 'customer', d['customer']) or {}
     lines = []
     for ln in core.lines_of(c, 'delivery_order', d['id']):
@@ -571,7 +576,7 @@ def delivery_payload(c, d):
         sl = db.get(c, 'so_line', ln['so_line']) if ln.get('so_line') else None
         lines.append({'material': m.get('code'), 'qty': ln['qty'], 'unit': m.get('unit'), 'lot': ln.get('lot'), 'price': ln['price'], 'tax_rate': ln['tax_rate'],
                       'amount': ln['amount'], 'warehouse': core.code_of(c, 'warehouse', ln.get('warehouse') or d['warehouse']),
-                      'so_line_seq': sl['seq'] if sl else None, 'work_order': core.code_of(c, 'work_order', ln.get('work_order'))})
+                      'so_line_seq': sl['seq'] if sl else None, 'ext_line': integration.line_ext(c, 'so_line', ln.get('so_line')), 'work_order': core.code_of(c, 'work_order', ln.get('work_order'))})
     return {'code': d['code'], 'date': db.jsonable(d['ship_date']), 'customer': cust.get('code'), 'customer_name': cust.get('name'),
             'sales_order': core.code_of(c, 'sales_order', d.get('sales_order')), 'amount': d['amount'], 'tax': d['tax'], 'total': d['total'], 'lines': lines}
 
@@ -629,10 +634,18 @@ def return_receive(c, r, body, user):
             db.update(c, 'sales_order', so['id'], {'status': 'partial'}, raw=True)
         refresh_status(c, so['id'])
     rr = db.get(c, 'sales_return', r['id'])
-    integration.emit(c, 'return.received', 'sales_return', r['code'], {'code': r['code'], 'customer': core.code_of(c, 'customer', r['customer']),
-                                                                       'disposition': r['disposition'], 'total': rr['total'],
-                                                                       'delivery_order': core.code_of(c, 'delivery_order', r.get('delivery_order'))})
+    integration.emit(c, 'return.received', 'sales_return', r['code'], return_payload(c, rr))
     return {'msg': _tr('退货已收货（{v}）', v={'restock': _tr('退回入库'), 'rework': _tr('返修'), 'scrap': _tr('报废')}[r['disposition']])}
+
+
+def return_payload(c, r):
+    lines = []
+    for ln in core.lines_of(c, 'sales_return', r['id']):
+        dl = db.get(c, 'delivery_line', ln['delivery_line']) if ln.get('delivery_line') else None
+        lines.append({'material': core.code_of(c, 'material', ln['material']), 'qty': ln['qty'], 'lot': ln.get('lot') or (dl or {}).get('lot'), 'price': ln.get('price'),
+                      'tax_rate': ln.get('tax_rate'), 'warehouse': core.code_of(c, 'warehouse', r.get('warehouse'))})
+    return {'code': r['code'], 'date': db.jsonable(r['return_date']), 'customer': core.code_of(c, 'customer', r['customer']), 'disposition': r['disposition'], 'reason': r.get('reason'),
+            'delivery_order': core.code_of(c, 'delivery_order', r.get('delivery_order')), 'sales_order': core.code_of(c, 'sales_order', r.get('sales_order')), 'total': r['total'], 'lines': lines}
 
 
 @action('sales_return', 'cancel')

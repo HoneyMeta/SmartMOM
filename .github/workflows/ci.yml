@@ -112,6 +112,9 @@ jobs:
       - name: Built-in ERP and ERP integration
         run: python tests/erp_check.py
 
+      - name: Kingdee Cloud connector (against a mock that follows a real 9.2 account set)
+        run: python tests/kingdee_check.py
+
   checks-modules:
     name: Python checks, modules (SQLite)
     runs-on: ubuntu-latest

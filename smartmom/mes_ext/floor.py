@@ -1135,6 +1135,11 @@ def _wms_submit(c, r, body, user):
     return {'msg': _tr('已提交 WMS，等待回执') if eid else _tr('已提交；没有配置外部 WMS 的接收方，可以用"内置仓库执行"')}
 
 
+def _stocked(c, r, wo):
+    from ..erp import integration
+    integration.emit_stocked(c, 'wms_request', r['code'], wo, [{'material': r['material'] or wo['product'], 'qty': r['qty'], 'lot': r['lot'], 'warehouse': r['warehouse']}])
+
+
 @action('wms_request', 'execute')
 def _wms_exec(c, r, body, user):
     from ..services.warehouse import move
@@ -1146,6 +1151,7 @@ def _wms_exec(c, r, body, user):
         wo_, good, asked, _ = _gr_room(c, r)
         need(r['qty'] <= (good - asked) * (1 + fnum(db.setting(c, 'mes_gr_over_pct', '0')) / 100) + 1e-9, _tr('超收：最多 {m}', m=good - asked))
         move(c, 'in', mat, r['qty'], r['warehouse'], lot=r['lot'], ref=wo['code'], who=who(user), reason=_tr('生产入库'))
+        _stocked(c, r, wo)
     else:
         move(c, 'in', mat, r['qty'], r['warehouse'], lot=r['lot'], ref=wo['code'], who=who(user), reason=_tr('生产退料'))
         db.insert(c, 'material_issue', {'kind': 'return', 'work_order': wo['id'], 'material': mat, 'qty': r['qty'], 'warehouse': r['warehouse'], 'lot': r['lot'],
@@ -1172,4 +1178,6 @@ def wms_callback(body: dict = Body(...), user=Depends(perms.require('erp.api.wri
         if st == 'done':
             vals['done_at'] = now()
         db.update(c, 'wms_request', r['id'], vals, raw=True)
+        if st == 'done' and r['kind'] == 'gr' and r['wms_status'] != 'done':
+            _stocked(c, r, db.get(c, 'work_order', r['work_order']))
     return {'ok': True}

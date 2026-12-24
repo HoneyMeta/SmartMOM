@@ -503,6 +503,10 @@ def _post_prod_in(c, h, ls, body, user):
             upd['insp_record'] = iid
             qc_lines += 1
         db.update(c, 'wm_prod_in_line', ln['id'], upd, raw=True)
+    if h.get('doc_type') not in ('byproduct', 'rework'):
+        from ..erp import integration
+        integration.emit_stocked(c, 'wm_prod_in', h['code'], wo, [{**x, 'warehouse': x.get('warehouse') or h['warehouse'], 'produce_date': x.get('mfg_date')}
+                                                                     for x in dlines(c, 'wm_prod_in', h['id'])])
     vals = {'to_qc': qc_lines > 0}
     if qc_lines:
         vals['insp_record'] = dlines(c, 'wm_prod_in', h['id'])[0].get('insp_record')

@@ -2528,6 +2528,36 @@
    "reason": "eam: keyword / regex matched against Chinese input or stored values"
   },
   {
+   "file": "erp/kingdee.py",
+   "text": "会话信息已丢失",
+   "kind": "hard-coded",
+   "reason": "matches the Chinese text Kingdee sends back"
+  },
+  {
+   "file": "erp/kingdee.py",
+   "text": "请重新登录",
+   "kind": "hard-coded",
+   "reason": "matches the Chinese text Kingdee sends back"
+  },
+  {
+   "file": "erp/kingdee.py",
+   "text": "更新库存",
+   "kind": "hard-coded",
+   "reason": "matches the Chinese text Kingdee sends back"
+  },
+  {
+   "file": "erp/kingdee.py",
+   "text": "权限",
+   "kind": "hard-coded",
+   "reason": "matches the Chinese text Kingdee sends back"
+  },
+  {
+   "file": "erp/kingdee.py",
+   "text": "许可",
+   "kind": "hard-coded",
+   "reason": "matches the Chinese text Kingdee sends back"
+  },
+  {
    "file": "schema_out.py",
    "text": "AI 分析",
    "kind": "hard-coded",
