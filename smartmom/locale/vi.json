@@ -1598,6 +1598,7 @@
 "合格入库": "Nhập kho hàng đạt",
 "合格数": "SL đạt",
 "合计": "Tổng",
+"总计": "Tổng cộng",
 "同一工艺路线 {code} 的名称 / 产品前后不一致": "Tên / sản phẩm của cùng tuyến công nghệ {code} không nhất quán",
 "同一数据块 / 从站的点按值特征归到同一台设备": "Dựa trên đặc tính giá trị, nhóm các điểm thuộc cùng khối dữ liệu / trạm phụ vào cùng một thiết bị",
 "同一模板第一行填就行": "Chỉ cần điền dòng đầu tiên của cùng một mẫu",
@@ -18584,5 +18585,6 @@
 "上线切换": "Chuyển đổi khi vận hành",
 "回写选项": "Tùy chọn ghi về",
 "{a}（{b}）": "{a} ({b})",
-"{a}：{b}": "{a}: {b}"
+"{a}：{b}": "{a}: {b}",
+"有 {n} 张凭证借贷不平，不能导出：{l}。请核对来源单据，作废后重新生成": "{n} chứng từ chưa cân đối Nợ - Có nên không thể xuất: {l}. Hãy kiểm tra chứng từ gốc, hủy rồi tạo lại"
 }

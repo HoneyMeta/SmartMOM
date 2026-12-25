@@ -56,6 +56,36 @@ def _line(acc, summary, debit=0.0, credit=0.0, aux=None, qty=None, material=None
     return a
 
 
+def _settle_tail(lines) -> tuple:
+    """各行分别四舍五入后借贷会差几分钱：尾差挂到最后一行贷方（没有贷方就挂借方）。差得比尾差大说明单据本身对不上，不动它（财务稽核会列出来，导出也会拦）。返回 (借方合计, 贷方合计)。"""
+    dr, cr = money(sum(x['debit'] or 0 for x in lines)), money(sum(x['credit'] or 0 for x in lines))
+    diff = money(dr - cr)
+    if 0.005 < abs(diff) <= 0.01 * len(lines) + 0.005:
+        tgt = next((x for x in reversed(lines) if x['credit']), None)
+        if tgt:
+            tgt['credit'] = money(tgt['credit'] + diff)
+        else:
+            tgt = lines[-1]
+            tgt['debit'] = money(tgt['debit'] - diff)
+        dr, cr = money(sum(x['debit'] or 0 for x in lines)), money(sum(x['credit'] or 0 for x in lines))
+    return dr, cr
+
+
+def _fix_tails(c, period):
+    """以前生成、还没导出的凭证里差 1 分钱的，重新平一次。"""
+    vt, lt = TABLES['voucher'], TABLES['voucher_line']
+    bad = [r[0] for r in c.execute(sa.select(vt.c.id).select_from(lt.join(vt, lt.c.voucher == vt.c.id)).where((vt.c.period == period) & (vt.c.status == 'draft')).group_by(vt.c.id).having(
+        sa.func.abs(sa.func.coalesce(sa.func.sum(lt.c.debit), 0) - sa.func.coalesce(sa.func.sum(lt.c.credit), 0)) > 0.005))]
+    for vid in bad:
+        ls = db.rows(c, 'voucher_line', lt.c.voucher == vid, order=lt.c.seq)
+        old = {x['id']: (x['debit'], x['credit']) for x in ls}
+        dr, cr = _settle_tail(ls)
+        for x in ls:
+            if (x['debit'], x['credit']) != old[x['id']]:
+                db.update(c, 'voucher_line', x['id'], {'debit': x['debit'], 'credit': x['credit']}, raw=True)
+        db.update(c, 'voucher', vid, {'debit': dr, 'credit': cr}, raw=True)
+
+
 def _save(c, key, vdate, stype, scode, summary, lines):
     vt = TABLES['voucher']
     if c.execute(sa.select(vt.c.id).where(vt.c.src_key == key)).first():
@@ -63,14 +93,7 @@ def _save(c, key, vdate, stype, scode, summary, lines):
     lines = [x for x in lines if abs(x['debit']) > 0.0049 or abs(x['credit']) > 0.0049]
     if not lines:
         return None
-    dr, cr = money(sum(x['debit'] for x in lines)), money(sum(x['credit'] for x in lines))
-    if abs(dr - cr) > 0.01:                      # 四舍五入差：挂到最后一行贷方 / 借方
-        diff = money(dr - cr)
-        tgt = next((x for x in reversed(lines) if x['credit']), lines[-1])
-        tgt['credit'] = money(tgt['credit'] + diff) if tgt['credit'] else tgt['credit']
-        if not tgt['credit']:
-            tgt['debit'] = money(tgt['debit'] - diff)
-        dr, cr = money(sum(x['debit'] for x in lines)), money(sum(x['credit'] for x in lines))
+    dr, cr = _settle_tail(lines)
     vid = db.insert(c, 'voucher', {'period': core.period_of(vdate), 'vdate': as_date(vdate), 'word': _tr('记'), 'source_type': stype, 'source_code': scode,
                                    'summary': summary[:190], 'debit': dr, 'credit': cr, 'status': 'draft', 'src_key': key}, raw=True)
     for i, x in enumerate(lines):
@@ -88,6 +111,7 @@ def generate(c, period, kinds=None, user=None):
     """生成一个期间的凭证（已经生成过的单据跳过）。返回 {业务: 张数}。"""
     from . import cost
     cost.valuate(c)
+    _fix_tails(c, period)
     s, e = core.period_bounds(period)
     A = Accounts(c)
     kinds = set(kinds or ['delivery', 'sales_return', 'ar_receipt', 'receipt', 'supplier_return', 'ap_payment', 'issue', 'wo_cost', 'adjust'])
@@ -397,6 +421,9 @@ def export(c, fmt, period=None, ids=None, mark=True, user=None):
     elif period:
         conds.append(vt.c.period == period)
     vs = db.rows(c, 'voucher', *conds, order=(vt.c.vdate, vt.c.id))
+    bad = [v['code'] for v in vs if abs((v['debit'] or 0) - (v['credit'] or 0)) > 0.005]
+    if bad:
+        raise HTTPException(409, _tr('有 {n} 张凭证借贷不平，不能导出：{l}。请核对来源单据，作废后重新生成', n=len(bad), l=_tr('、').join(bad[:10])))
     head, rows = export_rows(c, fmt, vs)
     f = fs[fmt]
     if f['ext'] == 'csv':

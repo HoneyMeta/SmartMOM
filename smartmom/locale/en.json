@@ -1603,6 +1603,7 @@
 "合格入库": "Put Away as Good",
 "合格数": "Good count",
 "合计": "Total",
+"总计": "Grand total",
 "同一工艺路线 {code} 的名称 / 产品前后不一致": "Routing {code} has inconsistent names / products",
 "同一数据块 / 从站的点按值特征归到同一台设备": "Group points from the same data block / slave to the same equipment based on value characteristics",
 "同一模板第一行填就行": "Fill in only the first row for the same template",
@@ -18583,5 +18584,6 @@
 "仓库对应": "Warehouse mapping",
 "上线切换": "Go-live switch",
 "回写选项": "Write-back options",
-"{a}（{b}）": "{a} ({b})"
+"{a}（{b}）": "{a} ({b})",
+"有 {n} 张凭证借贷不平，不能导出：{l}。请核对来源单据，作废后重新生成": "{n} vouchers are not balanced and cannot be exported: {l}. Check the source documents, void the vouchers and generate them again"
 }
