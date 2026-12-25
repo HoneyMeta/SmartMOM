@@ -105,6 +105,14 @@ jobs:
         run: python tests/fb409_check.py
       - name: One kind of drop-down per field meaning (people, departments, partners, periods, reasons, units)
         run: python tests/fb410_check.py
+      - name: Linked drop-downs, batches of the material, source documents
+        run: |
+          python tests/fb411_check.py
+          python tests/fix212_check.py
+      - name: Balanced vouchers, numbers in AI answers
+        run: |
+          python tests/fix214_check.py
+          python tests/fix206_check.py
 
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py

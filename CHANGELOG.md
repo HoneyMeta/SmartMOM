@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.0.6 (2026-12-26)
+
+Linked fields: when a form has a parent and a child field, the child's drop-down lists only what belongs to the chosen
+parent. Batches follow the material, vouchers always balance, and the check of numbers in AI answers reads them the way
+people write them. No migration and no new packages; the API, imports and stored data are unchanged.
+
+### Linked drop-downs
+
+- Plant > workshop > line / work centre > equipment / workstation / team; inventory organisation > warehouse >
+  storage area > bin; product > route > operation; operation > workstation. This works on every form that has both
+  fields: storage, picking, putaway, moves, counts, freezes, receipts and issues, scrap, equipment, teams, calendars,
+  work orders, operation parameters and others.
+- The nearest chosen parent filters the list (a bin follows its storage area, otherwise its warehouse). Where a form
+  has two of a kind, the pairs follow the names (from / to, suggested / actual). A target warehouse is not limited to
+  the document's own inventory organisation.
+- Nothing linked to the chosen parent yet: the drop-down offers all records, so the field can still be filled.
+- Changing a parent empties the fields under it that no longer fit; the others stay.
+- Document pages (sales, purchasing, warehouse) use the same lists; a line without its own warehouse follows the
+  header.
+
+### Batches
+
+- Batch fields of issues, moves, transfers, counts, adjustments, freezes, picks, returns, scrap, quality records and
+  reservations offer the batches of the chosen material in stock, with the quantity, and only those in the chosen
+  warehouse or bin when there is one. A batch can still be typed. Receipts keep typing new batches.
+
+### Pick tasks, SLA and alert rules
+
+- New pick task: choose the source document type, then the source document; its number and customer are filled in and
+  can be changed.
+- SLA rules: the object is a drop-down, and the timed statuses offer the status values of that object.
+- Alert rules: dataset, measure and grouping field are drop-downs of the report datasets and their fields.
+
+### Fixed
+
+- Vouchers always balance. A cent lost to rounding when an amount was split over several lines goes to the last credit
+  line; vouchers made earlier and not exported yet are corrected when that period is generated again. A voucher that
+  does not balance cannot be exported: the message names it.
+- AI answers: "143,433.50" was read as two numbers, 143 and 433.50, so correct answers were marked as having no source.
+  Amounts in 万 and 亿, and sums, differences and percentages worked out from the figures in the answer, are recognised
+  as well. A number without a source is still marked.
+
+Tests: `fb411_check`, `fix206_check`, `fix212_check` and `fix214_check` (new, in CI).
+
 ## 2.0.5 (2026-12-24)
 
 Kingdee Cloud (金蝶云星空): the connector was checked against a real 9.2 on-premises account set and rewritten where the

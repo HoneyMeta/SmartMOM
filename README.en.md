@@ -308,21 +308,20 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.5 (2026-12-24)</b></summary>
+<summary><b>Latest release v2.0.6 (2026-12-26)</b></summary>
 
-- The Kingdee Cloud (金蝶云星空) connector was checked item by item against a real 9.2 on-premises account set and
-  rewritten. Earlier versions were only tested against a mock and cannot write to the real system: please upgrade if
-  you use Kingdee.
-- It pulls materials, customers, suppliers, BOMs, sales orders, purchase orders and released production orders, and
-  writes back production receipts, material issues and returns, purchase receipts, deliveries and returns, each linked
-  to its order in the ERP.
-- A lost connection, a timeout or a retry never makes a second document; one refused document does not block the ones
-  behind it. Stock differences are only listed by default, not posted.
-- The settings page has a go-live check (warehouses, materials, units, batches, rights for each document) and a stock
-  comparison; a document entered in the ERP by hand can be marked as handled.
-- After an upgrade the browser loads the new start page instead of keeping the old one.
-- No migration and no new packages: a 2.0.4 database starts as it is. Go-live steps and what has not been checked:
-  [docs/对接金蝶云星空.md](docs/对接金蝶云星空.md) (in Chinese). Full history in [CHANGELOG.md](CHANGELOG.md).
+- Linked drop-downs: choose a parent and the child lists only what belongs to it. Workshop > line / work centre >
+  equipment / workstation / team, inventory organisation > warehouse > storage area > bin, product > route >
+  operation, on every form and document that has both fields.
+- Batches follow the material: issues, moves, counts, freezes, picks, returns and quality records offer the batches of
+  the material in stock, with the quantity. A batch can still be typed.
+- A pick task picks its source document by type and fills in its number and customer; objects, statuses, datasets and
+  fields of SLA and alert rules are drop-downs.
+- Vouchers always balance: a cent lost to rounding goes to the last credit line, and a voucher that does not balance
+  cannot be exported.
+- The check of numbers in AI answers reads 143,433.50 as one number and recognises totals and percentages worked out
+  from the figures, so correct answers are no longer marked.
+- No migration and no new packages: a 2.0.5 database starts as it is. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
