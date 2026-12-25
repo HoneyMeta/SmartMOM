@@ -1028,6 +1028,12 @@
    "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
   },
   {
+   "file": "services/ai_blocks.py",
+   "text": "万",
+   "kind": "hard-coded",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
    "file": "services/ai_cross.py",
    "text": "统计天数",
    "kind": "hard-coded",
@@ -1420,6 +1426,24 @@
   {
    "file": "services/assistant.py",
    "text": "已生成动作草稿，等待用户审批（通过 / 修改后通过 / 驳回）；在用户通过之前不要说已经完成。",
+   "kind": "hard-coded",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "services/assistant.py",
+   "text": "亿",
+   "kind": "hard-coded",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "services/assistant.py",
+   "text": "％",
+   "kind": "hard-coded",
+   "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
+  },
+  {
+   "file": "services/assistant.py",
+   "text": "万",
    "kind": "hard-coded",
    "reason": "matches Chinese input/stored values (keywords, regex, comparisons, dict keys)"
   },

@@ -180,7 +180,7 @@ def ai_narrative(rep):
     """大模型写头条 / 亮点 / 风险 / 建议（JSON），数字核对：对不上的条目丢掉。返回 dict 或 None。"""
     from .ai import llm_available, llm_chat
     from .ai_blocks import grounded_strict
-    from .assistant import _nums
+    from .assistant import _nums, known_nums
 
     def live():
         if not llm_available():
@@ -198,7 +198,7 @@ def ai_narrative(rep):
     if not isinstance(r, dict) or not r.get('headline'):
         return None
     corpus = json.dumps({k: rep[k] for k in ('kpis', 'facts', 'charts')}, ensure_ascii=False, default=str)
-    have = _nums(corpus)
+    have = known_nums(corpus)
     demo = bool(r.get('_demo'))
 
     def grounded(t):

@@ -423,8 +423,8 @@ def grounded_strict(n, have):
 
 def check_numbers(blocks, corpus: str):
     """块里的数字能不能在数据里找到。找不到的写进块的 unverified；返回全部找不到的数字。"""
-    from .assistant import _nums
-    have = _nums(corpus)
+    from .assistant import known_nums
+    have = known_nums(corpus)
     bad_all = []
     for b in blocks:
         vals = []
@@ -434,7 +434,8 @@ def check_numbers(blocks, corpus: str):
             vals = [it['value'] for it in b['items'] if isinstance(it.get('value'), (int, float))]
         elif b['type'] == 'table':
             vals = [v for r in b['rows'] for v in r.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
-        bad = sorted({f'{v:g}' for v in vals if not _grounded(float(v), have, corpus)})
+        k = 1e4 if '万' in str(b.get('unit') or '') + str(b.get('title') or '') else 0
+        bad = sorted({f'{v:g}' for v in vals if not _grounded(float(v), have, corpus) and not (k and _grounded(float(v) * k, have, corpus))})
         if bad:
             b['unverified'] = bad[:8]
             bad_all += bad

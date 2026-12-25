@@ -312,9 +312,9 @@ def narrate(f):
     if isinstance(r, dict) and r.get('demo'):
         # 回放的解读来自录制那一刻：数字和现在这条发现对不上时标 demo_old（界面注明"录制时的数字"）
         from .ai_blocks import grounded_strict
-        from .assistant import _nums
+        from .assistant import _nums, known_nums
         facts = json.dumps({k: f.get(k) for k in ('title', 'summary', 'evidence', 'data')}, ensure_ascii=False, default=str)
-        have = _nums(facts)
+        have = known_nums(facts)
         return r['text'], ('demo' if all(grounded_strict(n, have) for n in _nums(r['text'])) else 'demo_old')
     if isinstance(r, str) and r.strip():
         return r.strip(), 'ai'

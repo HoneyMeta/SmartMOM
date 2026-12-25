@@ -364,33 +364,81 @@ def ai_role(r):
 
 
 # ---------------- 数字核对 ----------------
-NUM = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)')
+NUM = re.compile(r'(?<![\w.])(\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?)')          # 143,433.50 是一个数
+UNIT = {'万': 1e4, '亿': 1e8}
 
 
 def _nums(text):
     out_ = []
     for m in NUM.finditer(text or ''):
         try:
-            out_.append(float(m.group(1)))
+            out_.append(float(m.group(1).replace(',', '')))
         except ValueError:
             pass
     return out_
 
 
+def known_nums(corpus):
+    """查询结果里的数。结果是紧凑的 JSON，[101,102] 和 143,433.50 分不清，两种读法都算。"""
+    t = corpus or ''
+    return _nums(t) + (_nums(t.replace(',', ' ')) if ',' in t else [])
+
+
+def _derived(n, tol, pct, good, near=(), tot=()):
+    """由查到过的数算出来的：同一行和前面几行（near）里两个数的和、差；写明百分号的还认同一行里两个数的占比 / 涨跌幅，以及占某列合计的比例。"""
+    xs = [*near, *good]
+    if any(abs(a + b - n) <= tol or abs(abs(a - b) - n) <= tol for i, a in enumerate(xs) for b in xs[i + 1:]):
+        return True
+    return pct and any(b and a is not b and (abs(a / b * 100 - n) <= tol + 0.01 or abs(abs(a - b) / b * 100 - n) <= tol + 0.01) for a in good for b in [*good, *(abs(t) for t, _ in tot)])
+
+
+def _totals(text):
+    """回答里每个表格每一列的合计（Markdown 表格的列、界面块里同名的键）→ [(合计, 行数)]。"""
+    cols, res = {}, []
+
+    def flush():
+        res.extend((sum(v), len(v)) for v in cols.values() if len(v) > 1)
+        cols.clear()
+    for ln in (text or '').split('\n'):
+        if ln.strip().startswith('|'):
+            for i, cell in enumerate(ln.strip().strip('|').split('|')):
+                m = re.search(r'(-?)' + NUM.pattern[len(r'(?<![\w.])'):], cell)
+                if m and not re.search(_tr('合计') + '|' + _tr('总计'), ln):
+                    cols.setdefault(i, []).append(float(m.group(2).replace(',', '')) * (-1 if m.group(1) else 1))
+        elif cols:
+            flush()
+    flush()
+    for k, v in re.findall(r'"(\w+)"\s*:\s*(-?\d+(?:\.\d+)?)', text or ''):
+        cols.setdefault(k, []).append(float(v))
+    flush()
+    return res
+
+
 def ungrounded(answer, corpus):
-    have = _nums(corpus)
-    hs = set(have)
-    bad = []
-    for m in NUM.finditer(re.sub(r'\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?|\d{1,2}:\d{2}', ' ', answer or '')):
-        s = m.group(1)
-        n = float(s)
-        if n <= 10 and '.' not in s:
-            continue
-        if n in hs or s in corpus:
-            continue
-        if any(abs(c - n) <= max(0.011 * abs(n), 0.051) or abs(c * 100 - n) <= 0.6 or abs(c / 60 - n) <= 0.6 or abs(c / 3600 - n) <= 0.06 for c in have):
-            continue
-        bad.append(s)
+    """回答里找不到依据的数字（最多 6 个）。算有依据：查询结果里有（含单位换算、取整），或者能由同一行、同一列里查到的数直接算出来。"""
+    have = known_nums(corpus)
+    hs, bad, tot, near = set(have), [], None, []
+    text = re.sub(r'\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?|\d{1,2}:\d{2}', ' ', answer or '')
+
+    def ok(n, s):
+        return n in hs or s in corpus or any(abs(c - n) <= max(0.011 * abs(n), 0.051) or abs(c * 100 - n) <= 0.6 or abs(c / 60 - n) <= 0.6 or abs(c / 3600 - n) <= 0.06 for c in have)
+    for ln in text.split('\n'):
+        good, left = [], []
+        for m in NUM.finditer(ln):
+            s, tail = m.group(1), ln[m.end():].lstrip()[:1]
+            n, dec, k = float(s.replace(',', '')), len(s.partition('.')[2]), UNIT.get(tail, 1)
+            if (ok(n * k, f'{n * k:.0f}') or n in hs and dec) if k > 1 else ok(n, s) or ',' in s and all(ok(float(x), x) for x in s.split(',')):
+                good.append(n * k)
+            elif n * k > 10 or dec:
+                left.append((s + (tail if k > 1 else ''), n * k, k * (1 if k > 1 else 0.5) * 10 ** -dec + 0.006, tail in ('%', '％')))
+        for s, n, tol, pct in left:
+            tot = _totals(answer) if tot is None else tot
+            if _derived(n, tol, pct, good[:40], near[-10:], tot):
+                continue
+            if any(abs(abs(t) - n) <= tol + 0.006 * c for t, c in tot):
+                continue
+            bad.append(s)
+        near += good
     return bad[:6]
 
 
