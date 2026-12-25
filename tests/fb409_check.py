@@ -76,9 +76,8 @@ ok('A4 stocktake plan ABC range picks the material ABC classes', (fld('wm_count_
 f = fld('pu_change.item')
 ok('A5 purchase change item is an option list of the field keys it writes back', f.t == 'enum' and set(f.enum) == {'qty', 'price', 'due', 'end', 'valid_to'}, f.enum)
 ok('A6 its column stays 200 wide (old text kept)', getattr(TABLES['pu_change'].c.item.type, 'length', None) == 200)
-SKIP = ['equipment.source', 'plant.vf_source', 'plm_cbom_line.cond', 'shift_pattern.handover', 'shift_pattern.sequence', 'eval_cond.point', 'sla_rule.status_values',
-        'alert_rule.group_by']
-ok('A7 the skipped / later fields are unchanged text boxes', all(fld(p).t == 'str' and not fld(p).pick for p in SKIP), [p for p in SKIP if fld(p).pick])
+SKIP = ['equipment.source', 'plant.vf_source', 'plm_cbom_line.cond', 'shift_pattern.handover', 'shift_pattern.sequence', 'eval_cond.point']
+ok('A7 the skipped fields are unchanged text boxes', all(fld(p).t == 'str' and not fld(p).pick for p in SKIP), [p for p in SKIP if fld(p).pick])
 meta_f = {x['name']: x for x in next(e for e in S.spec_json() if e['name'] == 'fault_report')['fields']}
 ok('A8 /api/meta carries pick and fill', meta_f['reporter'].get('pick') == 'person' and meta_f['reporter'].get('fill') == 'me' and meta_f['reported_at'].get('fill') == 'now')
 

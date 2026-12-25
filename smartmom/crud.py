@@ -128,10 +128,11 @@ CURRENCY_CODES = [*CURRENCY_NAMES, *(x for x in (
 
 
 @router.get('/api/pick/{kind}')
-def pick_options(kind: str, f: str = '', user=Depends(principal)):
+def pick_options(kind: str, f: str = '', material: int = 0, warehouse: int = 0, location: int = 0, user=Depends(principal)):
     """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种、post 岗位档案的名称、process 工序的名称（员工的岗位、技能）、
     person 人名（员工和账号的姓名）、insp_type 检验类型；customer / supplier / dept 客户、供应商、组织的名称（编码放在旁边）；
-    channel 站内消息和消息通道的编码、empcode 员工工号；values 开放词表字段的常用值（f=实体.字段，schema.VALUES）。
+    channel 站内消息和消息通道的编码、empcode 员工工号；lot 物料有库存的批次（material=，可加 warehouse= / location=；没有库存记录时列物料批次档案）；
+    values 开放词表字段的常用值（f=实体.字段，schema.VALUES）。
     登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称；客户、供应商、组织要有那张表的读权限，没有就返回空。角色的选项前端直接用 /api/meta 的 roles。"""
     if kind == 'values':
         with db.engine.connect() as c:
@@ -165,6 +166,20 @@ def pick_options(kind: str, f: str = '', user=Depends(principal)):
                 if (b or '').strip():
                     named.setdefault(b.strip(), a or '')
         return [{'value': n, 'label': n, 'sub': a} for n, a in named.items()]
+    if kind == 'lot':             # 批次跟着物料走：有库存的（数量要能读库存才显示）
+        if not material:
+            return []
+        st = TABLES['stock']
+        q = sa.select(st.c.lot, sa.func.sum(st.c.qty)).where((st.c.material == material) & st.c.lot.isnot(None) & (st.c.lot != '') & (st.c.qty > 0))
+        q = q.where(st.c.warehouse == warehouse) if warehouse else q
+        q = q.where(st.c.location == location) if location else q
+        show = perms.can(user, perms.entity_perm('stock', 'read'))
+        with db.engine.connect() as c:
+            res = [{'value': n, 'label': n, 'sub': f'{float(k or 0):g}' if show else ''} for n, k in c.execute(q.group_by(st.c.lot).order_by(st.c.lot).limit(500))]
+            if not res and 'mat_lot' in TABLES:
+                mt = TABLES['mat_lot']
+                res = [{'value': n, 'label': n} for (n,) in c.execute(sa.select(mt.c.lot).where(mt.c.material == material).distinct().order_by(mt.c.lot.desc()).limit(200)) if n]
+        return res
     if kind == 'channel':         # 站内消息 + 消息通道（存编码；发送时按编码或类型找通道）
         t = TABLES['msg_channel']
         with db.engine.connect() as c:
@@ -324,6 +339,18 @@ def build_query(entity, params: dict, user=None):
     if kw:
         cols = [t.c[f.name] for f in e.fields if f.search] or [t.c[f.name] for f in e.fields if f.t == 'str' and f.name not in secret][:3]
         conds.append(sa.or_(*[c.ilike(f'%{kw}%') for c in cols], *(EXT_SEARCH(entity, t, kw) if EXT_SEARCH else [])))
+    via = (params.get('via') or '').strip()
+    if via:       # 经过中间表筛（联动下拉，schema.HIER）：via=<中间实体>.<指向上级的列>.<指向本实体的列>:<上级 id>，如 route_step.route.process:5
+        try:
+            spec, val = via.rsplit(':', 1)
+            le, lc, tc = spec.split('.')
+            lt, val = TABLES[le], int(val)
+            if lc not in lt.c or tc not in lt.c:
+                raise KeyError(lc)
+        except (ValueError, KeyError):
+            raise HTTPException(400, _tr('筛选值不对：{v}', v=via))
+        if user is None or perms.can(user, perms.entity_perm(le, 'read')):
+            conds.append(t.c.id.in_(sa.select(lt.c[tc]).where(lt.c[lc] == val)))
     for k, v in params.items():
         if k.startswith('f_') and v not in ('', None):
             name = k[2:]

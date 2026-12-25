@@ -27,6 +27,9 @@ class F:
     pick: str | None = None      # 文本字段改成下拉选择：uom 计量单位 / currency 币种 / role 角色 / post 岗位 / process 工序 / customer 客户…（值仍存文本，见 PICKS）
     many: bool = False           # 可多选：存成英文逗号分隔
     dec: int | None = None       # 小数字段的显示：0 = 有几位显示几位（BOM 用量：0.02563 不显示成 0.0256）；None = 列表按大小取 1 到 4 位
+    by: Any = None               # 联动：[[上级字段, 下级里的列 / 取值参数], ...]，由近到远，界面用第一个有值的（见 HIER）
+    ref_from: str | None = None  # 引用的实体由另一个字段决定（来源单据类型 → 来源单据），存的仍是 id
+    fills: dict | None = None    # 选了 ref_from 的记录后带出：{本表字段: [对方字段, ...]}（取第一个有值的）
     fill: str | None = None      # 新建时表单里预填（可改）：me 当前用户的姓名 / now 现在 / today 今天（见 FILLS）
 
 
@@ -447,6 +450,17 @@ PICKS = {
     ('period', False): ['customer_score.period', 'pu_eval.period', 'pu_grade_change.period', 'satisfaction_survey.period', 'supplier_perf.period'],
     ('insp_type', True): ['insp_group.scope'],              # 检验类型编码（IQC、IPQC…），检验分派按它认
     ('enum:material.abc', True): ['wm_count_plan.abc'],     # 选项就是物料的 ABC 分类
+    # 批次：先选物料，下拉列这个物料有库存的批次（选了仓库 / 库位就只列那里的），也能直接输入（见 LOT_BY）。收货、入库、生产入库这类新批次的不在这里
+    ('lot', False): ['material_issue.lot', 'ncr.lot', 'lot_hold.lot', 'package_item.lot', 'delivery_line.lot', 'return_line.lot', 'supplier_return_line.lot',
+                     'wms_request.lot', 'feed_check.lot', 'retained_sample.lot', 'lab_test.lot', 'os_issue_line.lot', 'os_dispose.lot', 'os_rework.lot',
+                     'wm_misc_out_line.lot', 'wm_scrap_line.lot', 'wm_transfer_line.lot', 'wm_transfer_req_line.lot', 'wm_move_line.lot', 'wm_adjust_line.lot',
+                     'wm_status_conv_line.lot', 'wm_assembly_line.lot', 'wm_freeze.lot', 'wm_freeze_line.lot', 'wm_count_line.lot', 'wm_recount_line.lot',
+                     'wm_count_adj_line.lot', 'wm_putaway.lot', 'wm_pick.lot', 'wm_replen.lot', 'sd_reserve.lot', 'bp_lpn.lot', 'bp_stock_qc.lot'],
+    ('entity', False): ['sla_rule.entity'],                 # 实体名（下拉列各业务对象）
+    ('status', True): ['sla_rule.status_values'],           # 所选实体状态字段的取值
+    ('dataset', False): ['alert_rule.dataset'],             # 报表数据集
+    ('dsfield', False): ['alert_rule.group_by'],            # 所选数据集的字段
+    ('dsnum', False): ['alert_rule.measure'],               # 所选数据集的数值字段
 }
 for (_kind, _many), _names in PICKS.items():
     for _n in _names:
@@ -586,6 +600,56 @@ for _v, _names in FILLS.items():
         _f = next((f for f in BY_NAME[_en].fields if f.name == _fn), None) if _en in BY_NAME else None
         if _f is not None and not _f.ro and _f.default is None:
             _f.fill = _v
+# 联动：选了上级，下级的下拉只列它下面的（只在界面上；导入、接口和以前的数据不管）。F.by = [[上级字段, 下级实体里的列], ...]，由近到远，界面用第一个有值的。
+# 按 HIER 自动推：表单里有上级实体的引用字段、下级实体里有指向它的列就联动。同类上级有几个时按前缀配对（from_ / to_ / sug_ / act_ …），
+# 没有同前缀的用不带前缀的；to_ 开头的仓库不按本单的库存组织筛（调往别的组织）。列名带点的经过中间表：route_step.route.process = 这条工艺路线用到的工序。
+HIER = [  # (上级实体, 下级实体, 下级里的列, 只认这个名字的上级字段)
+    ('storage_area', 'location', 'area', None), ('warehouse', 'location', 'warehouse', None), ('warehouse', 'storage_area', 'warehouse', None),
+    ('plant', 'warehouse', 'inv_org', None),
+    ('equipment', 'workstation', 'equipment', None), ('line', 'workstation', 'line', None), ('work_center', 'workstation', 'work_center', None),
+    ('process', 'workstation', 'process', None), ('workshop', 'workstation', 'workshop', None),
+    ('line', 'equipment', 'line', None), ('work_center', 'equipment', 'work_center', None), ('workshop', 'equipment', 'workshop', None),
+    ('workshop', 'line', 'workshop', None), ('workshop', 'work_center', 'workshop', None), ('plant', 'work_center', 'plant', None), ('plant', 'workshop', 'plant', None),
+    ('line', 'team', 'line', None), ('workshop', 'team', 'workshop', None), ('plant', 'team', 'plant', None),
+    ('material', 'route', 'product', 'product'), ('route', 'process', 'route_step.route.process', None),
+]
+_PREF = ('wm_to_', 'from_', 'to_', 'sug_', 'act_', 'tmp_', 'pick_', 'store_', 'default_', 'product_')
+
+
+def _pref(n):
+    return next((p.replace('wm_', '') for p in _PREF if n.startswith(p)), '')
+
+
+for _e in ENTITIES:
+    _refs = [f for f in _e.fields if f.t == 'ref']
+    for _c in _refs:
+        _by = []
+        for _pe, _ce, _col, _only in HIER:
+            if _c.ref != _ce or _ce not in BY_NAME or ('.' not in _col and not any(x.name == _col for x in BY_NAME[_ce].fields)):
+                continue
+            if '.' in _col and _col.split('.')[0] == _e.name:   # 经过的中间表就是本表：工艺步骤的“工序”若只列这条路线已有的工序，就加不了新工序，本表不联动
+                continue
+            _ps = [p for p in _refs if p is not _c and p.ref == _pe and (not _only or p.name == _only)]
+            _same = [p for p in _ps if _pref(p.name) == _pref(_c.name)]
+            _ps = _same or ([] if _pref(_c.name) == 'to_' and _pe == 'plant' else [p for p in _ps if not _pref(p.name)])
+            _by += [[_ps[0].name, _col]] if _ps else []
+        if _by and _c.by is None:
+            _c.by = _by
+# 批次跟着物料（和选了的仓库 / 库位）走：/api/pick/lot 的参数
+for _e in ENTITIES:
+    for _f in _e.fields:
+        if _f.pick == 'lot':
+            _rf = {x.name: x.ref for x in _e.fields if x.t == 'ref'}
+            _f.by = [[n, n] for n in ('material', 'location', 'warehouse') if _rf.get(n) == n]
+for _n, _by in {'sla_rule.status_values': [['entity', 'entity'], ['status_field', 'field']], 'alert_rule.group_by': [['dataset', 'dataset']],
+                'alert_rule.measure': [['dataset', 'dataset']]}.items():
+    _f = next((f for f in BY_NAME[_n.split('.')[0]].fields if f.name == _n.split('.')[1]), None) if _n.split('.')[0] in BY_NAME else None
+    if _f is not None and _f.pick:
+        _f.by = _by
+# 拣货任务的来源单据：先选单据类型，再从那类单据里选，带出单号和客户（存的仍是类型 + id，和波次生成的一样）
+if 'wm_pick' in BY_NAME:
+    _f = next(f for f in BY_NAME['wm_pick'].fields if f.name == 'src_id')
+    _f.ref_from, _f.fills = 'src_entity', {'src_code': ['code'], 'customer': ['customer__label', 'supplier__label', 'supplier', 'receiver', 'purpose']}
 COLTYPE = {'str': sa.String(200), 'text': sa.Text, 'int': sa.Integer, 'float': sa.Float, 'bool': sa.Boolean, 'date': sa.Date, 'datetime': sa.DateTime,
            'enum': sa.String(40), 'ref': sa.Integer, 'json': sa.JSON}
 # 非 int 外键：按字段名特判
@@ -604,6 +668,7 @@ for e in ENTITIES:
 # 存的是键、以前却是文本框的字段改成下拉（在建表之后改：列仍是 200 宽的文本，以前存的文字不受影响；「字典」里可以加选项）
 TEXT_ENUMS = {
     'pu_change.item': {'qty': '数量', 'price': '单价', 'due': '交期 / 到货日期', 'end': '到期日', 'valid_to': '失效日期'},     # 反写时按它认要改的字段
+    'wm_pick.src_entity': {'delivery_order': '销售发货单', 'wm_misc_out': '其他出库单', 'os_issue': '委外发料单', 'supplier_return': '退供应商'},   # 波次能组的出库单据
 }
 for _n, _opts in TEXT_ENUMS.items():
     _en, _fn = _n.split('.')

@@ -4,7 +4,9 @@
        A value that is no longer in the list still shows as it is, so editing a record never drops it.
        kind "values" (schema.py VALUES): an open list - common values to pick from, and a new value can be typed.
        Customers, suppliers, departments (names; the code beside them) and periods (recent months / quarters / halves / years) are open lists too:
-       a party or a period without a master record can still be typed. -->
+       a party or a period without a master record can still be typed.
+       Kinds that follow another field of the form (ctx, cascade.ts): lot = batches of the chosen material in stock (in the chosen warehouse / bin),
+       status = the status values of the chosen object, dsfield / dsnum = the fields / number fields of the chosen report dataset. -->
   <el-select :model-value="many ? list : (modelValue ?? '')" :multiple="many" filterable :filter-method="(v: string) => (q = v)" clearable :loading="loading"
     :allow-create="free" :default-first-option="free" :placeholder="free ? $t('pickSelect.pickOrType') : undefined"
     style="width:100%" @update:model-value="set" @visible-change="(v: boolean) => v && open()">
@@ -25,19 +27,32 @@ import { computed, onMounted, ref } from 'vue';
 import { ent, get, session } from '../api';
 
 // path = entity.field, for kind "values" (the suggestions belong to the field)
-const props = defineProps<{ modelValue: any; kind: string; many?: boolean; path?: string }>();
+const props = defineProps<{ modelValue: any; kind: string; many?: boolean; path?: string; ctx?: Record<string, any> }>();
 const emit = defineEmits(['update:modelValue']);
-const loading = ref(false), q = ref(''), remote = ref<Opt[]>([]);
-const FREE = ['values', 'customer', 'supplier', 'dept'];
+const loading = ref(false), q = ref(''), remote = ref<Record<string, Opt[]>>({});
+const FREE = ['values', 'customer', 'supplier', 'dept', 'lot', 'status'];
 const free = computed(() => FREE.includes(props.kind) || props.kind.startsWith('period'));
+
+const src = computed(() => (props.kind === 'values' ? `values?f=${encodeURIComponent(props.path || '')}`
+  : props.kind === 'lot' ? (props.ctx?.material ? 'lot?' + ['material', 'warehouse', 'location'].filter((k) => props.ctx?.[k]).map((k) => `${k}=${props.ctx?.[k]}`).join('&') : '')
+  : props.kind));
+// Report datasets (alert rules): one request for the page
+let dsCache: Promise<any[]> | null = null;
+const datasets = ref<any[]>([]);
+async function loadDatasets() {
+  dsCache = dsCache || get('/api/impl/reports/datasets', true).then((r: any) => r.datasets || []).catch(() => { dsCache = null; return []; });
+  datasets.value = await dsCache;
+}
 
 async function open() {
   q.value = '';
-  if (props.kind === 'role' || props.kind.startsWith('enum:') || props.kind.startsWith('period')) return;          // roles and the options of an option field are in /api/meta; periods are made here
-  const k = props.kind === 'values' ? `values?f=${encodeURIComponent(props.path || '')}` : props.kind;
+  if (['dataset', 'dsfield', 'dsnum'].includes(props.kind)) return loadDatasets();
+  // roles, objects, statuses and the options of an option field are in /api/meta; periods are made here
+  if (['role', 'entity', 'status'].includes(props.kind) || props.kind.startsWith('enum:') || props.kind.startsWith('period') || !src.value) return;
+  const k = src.value;
   if (!cache[k] || Date.now() - cache[k].at > 60_000) cache[k] = { at: Date.now(), p: get(`/api/pick/${k}`, true).catch(() => { delete cache[k]; return []; }) };
   loading.value = true;
-  try { remote.value = await cache[k].p; } finally { loading.value = false; }
+  try { remote.value = { ...remote.value, [k]: await cache[k].p }; } finally { loading.value = false; }
 }
 onMounted(open);
 
@@ -57,8 +72,23 @@ const periodOpts = computed<Opt[]>(() => {
   }
   return out.map((x) => ({ value: x, label: x }));
 });
+// Objects (entity names), the status values of the chosen object, the fields of the chosen dataset
+const entityOpts = computed<Opt[]>(() => (session.meta?.entities || []).filter((e: any) => !e.internal).map((e: any) => ({ value: e.name, label: e.label, sub: e.name })));
+const statusOpts = computed<Opt[]>(() => {
+  const fd = ent(props.ctx?.entity || '')?.fields?.find((x: any) => x.name === (props.ctx?.field || 'status'));
+  return Object.entries(fd?.enum || {}).map(([k, v]) => ({ value: k, label: String(v), sub: k }));
+});
+const dsOpts = computed<Opt[]>(() => {
+  if (props.kind === 'dataset') return datasets.value.map((d: any) => ({ value: d.key, label: d.label, sub: d.key }));
+  const d = datasets.value.find((x: any) => x.key === props.ctx?.dataset);
+  return (d?.fields || []).filter((x: any) => props.kind !== 'dsnum' || x.t === 'num')
+    .map((x: any) => ({ value: String(x.key).replace(/__label$/, ''), label: x.label, sub: String(x.key).replace(/__label$/, '') }));
+});
+
 const opts = computed<Opt[]>(() => (props.kind === 'role' ? Object.entries(session.meta?.roles || {}).map(([k, v]) => ({ value: k, label: String(v || k), sub: k }))
-  : props.kind.startsWith('enum:') ? enumOpts() : props.kind.startsWith('period') ? periodOpts.value : remote.value));
+  : props.kind.startsWith('enum:') ? enumOpts() : props.kind.startsWith('period') ? periodOpts.value
+  : props.kind === 'entity' ? entityOpts.value : props.kind === 'status' ? statusOpts.value : ['dataset', 'dsfield', 'dsnum'].includes(props.kind) ? dsOpts.value
+  : remote.value[src.value] || []));
 // Search by the shown name, by the code or by the text beside it
 const shown = computed(() => {
   const k = q.value.trim().toLowerCase();

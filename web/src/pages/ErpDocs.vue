@@ -47,7 +47,7 @@
         </div>
         <el-form :key="'h' + (doc.id || 'new')" label-position="top" class="head" :disabled="!editable">
           <el-form-item v-for="k in cfg.head" :key="k" :label="lab(kind, k)" :class="{ wide: ['remark', 'ship_to', 'reason'].includes(k) }">
-            <ErpField v-model="doc[k]" :entity="kind" :name="k" :label="doc[k + '__label']" />
+            <ErpField v-model="doc[k]" :entity="kind" :name="k" :label="doc[k + '__label']" :form="doc" />
           </el-form-item>
         </el-form>
 
@@ -60,7 +60,7 @@
           <el-table-column label="#" width="48"><template #default="{ $index }"><span class="hm-num muted">{{ $index + 1 }}</span></template></el-table-column>
           <el-table-column v-for="c in cfg.lines" :key="c.key" :label="c.label || lab(lineEnt, c.key)" :min-width="c.w || 110" :align="c.num ? 'right' : 'left'">
             <template #default="{ row }">
-              <ErpField v-if="editable && c.edit" v-model="row[c.key]" :entity="lineEnt" :name="c.key" :label="row[c.key + '__label']" />
+              <ErpField v-if="editable && c.edit" v-model="row[c.key]" :entity="lineEnt" :name="c.key" :label="row[c.key + '__label']" :form="row" :head="doc" />
               <span v-else-if="c.key === 'insp_record' && row.insp_record" class="link" @click.stop="router.push('/e/insp_record?id=' + row.insp_record)">{{ row.insp_record__label }}</span>
               <HmTag v-else-if="c.key === 'status'" :tone="statusTone(row.status)">{{ enumLabel(lineEnt, 'status', row.status) }}</HmTag>
               <span v-else :class="{ 'hm-num': c.num }">{{ c.num ? fmtNum(row[c.key], c.digits) : show(lineEnt, c.key, row) }}</span>

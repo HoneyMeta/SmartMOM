@@ -177,7 +177,7 @@ srcs = {p: open(os.path.join(W, p), encoding='utf-8').read() for p in ('componen
 ok('H1 no Chinese characters in the changed web sources', not any(CJK.search(t) for t in srcs.values()), [p for p, t in srcs.items() if CJK.search(t)])
 ps = srcs['components/PickSelect.vue']
 ok('H2 customers / suppliers / departments / periods take a typed value; people, channels, employee numbers do not',
-   "FREE = ['values', 'customer', 'supplier', 'dept']" in ps and "startsWith('period')" in ps and 'periodOpts' in ps)
+   "FREE = ['values', 'customer', 'supplier', 'dept'" in ps and "startsWith('period')" in ps and 'periodOpts' in ps)
 ok('H3 the search also matches the code beside a name', "(o.sub || '').toLowerCase().includes(k)" in ps)
 ok('H5 customers / suppliers / departments load their own lists, not the used values of the field', "props.kind === 'values' ? `values?f=" in ps)
 ok('H4 complaint customer, gauge place / keeper and calibration provider are drop-downs', 'kind="customer" data-test="cmp-f-customer"' in srcs['pages/Complaints.vue']

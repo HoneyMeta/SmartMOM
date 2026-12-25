@@ -1,6 +1,6 @@
 <template>
-  <RefSelect v-if="f?.t === 'ref'" :model-value="modelValue" :entity="f.ref" :label="label" @update:model-value="out" />
-  <PickSelect v-else-if="f?.pick" :model-value="modelValue" :kind="f.pick" :many="f.many" :path="entity + '.' + name" @update:model-value="out" />
+  <RefSelect v-if="f?.t === 'ref'" :model-value="modelValue" :entity="f.ref" :label="label" :filter="refFilter(f, form, head)" @update:model-value="out" />
+  <PickSelect v-else-if="f?.pick" :model-value="modelValue" :kind="f.pick" :many="f.many" :path="entity + '.' + name" :ctx="byCtx(f, form, head)" @update:model-value="out" />
   <el-select v-else-if="f?.t === 'enum'" :model-value="modelValue" clearable style="width: 100%" @update:model-value="out">
     <el-option v-for="(lab, k) in f.enum" :key="k" :label="lab" :value="k" />
   </el-select>
@@ -18,9 +18,11 @@
 import { computed } from 'vue';
 import RefSelect from '../components/RefSelect.vue';
 import PickSelect from '../components/PickSelect.vue';
+import { byCtx, refFilter } from '../components/cascade';
 import { field } from './docs';
 
-const props = defineProps<{ modelValue: any; entity: string; name: string; label?: string }>();
+// form: the document (header) or the line this field belongs to; head: the header, for a line whose parent field is left empty
+const props = defineProps<{ modelValue: any; entity: string; name: string; label?: string; form?: any; head?: any }>();
 const emit = defineEmits(['update:modelValue']);
 const f = computed(() => field(props.entity, props.name));
 // A cleared dropdown / date gives undefined, which JSON drops: pass null so the emptied field is saved
