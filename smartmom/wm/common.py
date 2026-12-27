@@ -185,13 +185,15 @@ def seq_code(c, table, col, prefix, width=4, suffix=''):
 
 
 def rule_code(c, rule, entity, rec, table, col):
-    """按“编码规则”（cfgcenter code_rule，按编码找）出号：流水号在 table.col 里续；规则不可用返回 None。"""
+    """按“编码规则”（cfgcenter code_rule，按适用单据或规则名称找，只认启用的）出号：流水号在 table.col 里续；规则不可用返回 None。"""
     try:
         from ..cfgcenter import core
-        r = db.get(c, 'code_rule', code=rule)
-        if not r:
+        t = TABLES['code_rule']          # 编码规则没有编码列：按适用单据或规则名称找（db.get 的 entity 参数是表名，不能当条件用）
+        r = (c.execute(sa.select(t).where(t.c.entity == rule).limit(1)).mappings().first()
+             or c.execute(sa.select(t).where(t.c.name == rule).limit(1)).mappings().first())
+        if not r or (r.get('status') or 'active') != 'active':
             return None
-        pre, w, post = core.parts(c, entity, rec, core._segs(r), clock.now())
+        pre, w, post = core.parts(c, entity, rec, core._segs(dict(r)), clock.now())
         return seq_code(c, table, col, pre, w, post)
     except Exception:   # noqa: BLE001 —— 编码规则不可用时退回默认
         return None

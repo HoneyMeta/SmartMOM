@@ -254,19 +254,8 @@ def run(c, user=None, horizon=90, forecast=True, safety=True):
 
 # ───────────────── 粗能力 ─────────────────
 def _shift_hours(c) -> float:
-    h = 0.0
-    for s in db.rows(c, 'shift'):
-        if s.get('active') is False:
-            continue
-        try:
-            a = datetime.combine(today(), time(*map(int, str(s['start']).split(':')[:2])))
-            b = datetime.combine(today(), time(*map(int, str(s['end']).split(':')[:2])))
-        except (ValueError, TypeError):
-            continue
-        if b <= a:
-            b += timedelta(days=1)
-        h += (b - a).total_seconds() / 3600 - (s.get('break_min') or 0) / 60
-    return h or 8.0
+    from ..mdm.calendar import shift_capacity_hours
+    return shift_capacity_hours(db.rows(c, 'shift'))
 
 
 def _week_hours(c, wk, day_h) -> float:

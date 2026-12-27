@@ -83,7 +83,7 @@ PARAMS = {
     # 库存控制策略
     'wm_lot_strict': ('off', 'control', 'lot', '批次管控', 'enum', {'off': '不强制', 'material': '启用批次管理的物料出入库必须有批次'}, '', (W, MT)),
     'wm_lot_auto': ('1', 'control', 'lot', '入库没填批次时自动生成', 'bool', YN, '启用批次管理的物料', (W, MT)),
-    'wm_lot_rule': ('', 'control', 'lot', '批号规则（编码规则编码）', 'text', None, '空 = 单号-行号；编码规则在 系统 › 编码与标准 › 编码规则', (MT,)),
+    'wm_lot_rule': ('', 'control', 'lot', '批号规则（编码规则名称）', 'text', None, '空 = 单号-行号；编码规则在 系统 › 编码与标准 › 编码规则', (MT,)),
     'wm_neg': ('follow', 'control', 'qty', '负库存', 'enum', {'follow': '按库存组织 / 仓库 / 物料策略', 'deny': '一律禁止', 'allow': '一律允许'}, '', (W, MT)),
     'wm_over_pct': ('0', 'control', 'qty', '出库超发容差 %', 'num', None, '物料仓储策略里的超发容差优先', (W, MT)),
     'wm_rcv_tol': ('0', 'control', 'qty', '收货扫码差异容差 %', 'num', None, '超过容差的收货待办不能直接完成（挂起处理）', (W, MT)),
@@ -141,7 +141,7 @@ PARAMS = {
     'wm_sn_scope': ('material', 'sn_rule', 'uniq', '唯一性范围', 'enum', {'global': '全局唯一', 'org': '库存组织内唯一', 'material': '物料内唯一', 'org_material': '组织内物料唯一'},
                     '有序列号在库时不允许改窄（全局 → 组织 / 物料）', ()),
     'wm_sn_check_at': ('post', 'sn_rule', 'uniq', '校验时点', 'enum', {'save': '保存明细时', 'post': '过账时'}, '', ()),
-    'wm_sn_rule': ('', 'sn_rule', 'gen', '生成规则（编码规则编码）', 'text', None, '空 = 物料编码-年月日-4 位流水', ()),
+    'wm_sn_rule': ('', 'sn_rule', 'gen', '生成规则（编码规则名称）', 'text', None, '空 = 物料编码-年月日-4 位流水', ()),
     'wm_sn_reuse': ('0', 'sn_rule', 'gen', '注销后允许重用', 'bool', YN, '', ()),
     'wm_sn_states': ('in>out,in>delivered,out>delivered,out>in,delivered>in,delivered>service,service>in,service>scrapped,in>scrapped', 'sn_rule', 'state', '允许的状态流转', 'text', None,
                      'in 在库 / out 已出库 / delivered 已交付 / service 售后 / scrapped 已注销；逗号分隔的 原状态>新状态', ()),

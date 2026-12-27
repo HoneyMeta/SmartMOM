@@ -77,6 +77,42 @@ def shift_minutes(s) -> tuple:
     return a, b, round(max(0, b - a - rest) / 60, 2)
 
 
+def shift_capacity_hours(shifts):
+    """未指定日历时的单机日工时。每天重复的班次按时间并集计，同一时段最多计一次。"""
+    from ..services.scheduling import subtract
+    windows = []
+    valid = False
+    for s in shifts:
+        if s.get('active') is False:
+            continue
+        a, b = _hm(s.get('start')), _hm(s.get('end'))
+        if a is None or b is None or not 0 <= a < 1440 or not 0 <= b <= 1440:
+            continue
+        valid = True
+        if b <= a:
+            b += 1440
+        # 切掉明确的休息时段。跨午夜的休息既可能从前一天延续下来，也可能在次日凌晨。
+        cuts = [(x + d, y + d) for x, y in _spans(s.get('breaks')) for d in (-1440, 0, 1440)]
+        parts = subtract([(a, b)], cuts)
+        available = sum(y - x for x, y in parts)
+        if not available:
+            continue
+        # 只有休息分钟、没有具体时点的部分按比例扣除。与明确的休息时段取较大值。
+        net = max(0, b - a - (s.get('break_min') or 0))
+        rate = min(1.0, net / available)
+        for x, y in parts:
+            if x < 1440:
+                windows.append((x, min(y, 1440), rate))
+            if y > 1440:
+                windows.append((max(0, x - 1440), y - 1440, rate))
+    if not valid:
+        return 8.0
+    bounds = sorted({t for x, y, _ in windows for t in (x, y)})
+    minutes = sum((end - start) * max((r for x, y, r in windows if x <= start < y), default=0)
+                  for start, end in zip(bounds, bounds[1:]))
+    return minutes / 60
+
+
 def _ints(text, lo=1, hi=7):
     out = set()
     for x in re.split(r'[,\uff0c\s]+', str(text or '')):

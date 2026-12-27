@@ -171,7 +171,7 @@ ENTITIES_WM = [
                                            R('insp_record', '检验单', 'insp_record', ro=True, list=False)), menu=False, order='seq'),
     E('wm_misc_in', '其他入库单', M, _h('入库单号', 'QR{d}{n:03}', wh='入库仓库', dtype=MI_TYPE, extra=(
         S('reason', '入库原因'), S('src_code', '来源单号'), R('default_area', '默认库区', 'storage_area', list=False), R('default_loc', '默认库位', 'location', list=False),
-        S('lot_rule', '批号规则编码', list=False, hint='编码规则的编码；空 = 单号-行号'),
+        S('lot_rule', '批号规则编码', list=False, hint='启用的编码规则的名称；空 = 单号-行号'),
         EN('lot_gen', '批次生成规则', {'manual': '手工录入', 'auto': '按规则自动生成', 'source': '沿用来源批次'}, default='manual', list=False),
         S('biz', '适用业务', list=False), S('from_unit', '转出单位', list=False), S('to_unit', '转入单位', list=False), S('handover', '交接人', list=False),
         EN('owner_type', '货主类型', OWNER, default='own'), S('owner', '货主编码', list=False), B('urgent', '急料', default=False),
