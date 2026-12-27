@@ -465,3 +465,6 @@ def field_policy_hook(c, entity, rows):
                 continue
             if (allow and base not in allow) or base in deny:
                 r.pop(k, None)
+
+
+field_policy_hook.masks = True          # 修改记录也过一遍（crud._mask_rows）

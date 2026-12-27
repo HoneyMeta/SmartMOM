@@ -14,7 +14,7 @@ from fastapi.responses import PlainTextResponse
 
 from . import audit, context, db, idem, perms, secretfields
 from .auth import principal
-from .schema import BY_NAME, TABLES
+from .schema import BY_NAME, STAMP_BY, TABLES
 from .secretfields import HASH_FIELDS, MASK, WRITE_ONLY          # noqa: F401  （别的模块从 crud 取）
 
 router = APIRouter()
@@ -27,12 +27,13 @@ EXT_SORT = None             # fn(实体, 表, 字段) -> 排序表达式 | None
 EXT_SEARCH = None           # fn(实体, 表, 关键词) -> [条件]
 EXT_COLS = None             # fn(实体) -> [(键, 中文名, 取值函数(行))]
 HIDDEN = None               # fn(实体, 用户) -> {字段名}：表单配置里对这个用户的角色隐藏的字段，导出 CSV 时不出这些列（impl/forms.py 挂上）
-LABEL_HOOKS: list = []      # fn(conn, 实体, 行列表)：补 <字段>__label
+LABEL_HOOKS: list = []      # fn(conn, 实体, 行列表)：补 <字段>__label；会遮盖 / 去掉字段的钩子标 fn.masks = True（修改记录的旧值、新值也过一遍，见 _mask_rows）
 GUARDS: list = []           # fn(实体, 操作, 请求体, 用户, 当前行|None) -> None 继续 | dict 直接作为响应返回（如"已提交审批"）；可抛 HTTPException
 SAVE_HOOKS: list = []       # fn(conn, 实体, id, 用户, 'create'|'update')：通用接口新增 / 修改之后（在 HOOKS 的 after_save 之后，同一事务）
 BEFORE_UPDATE: list = []    # fn(conn, 实体, 改前的行, 要写的字段, 用户)：通用接口修改写库之前（同一事务；可抛 HTTPException 拦下，也可往字段里补值一起写），
 #                             如不合格品改成关闭时回写数量
 DELETE_HOOKS: list = []     # fn(conn, 实体, 当前行)：通用接口删除之前（同一事务；可抛 HTTPException 拦下）
+AFTER_DELETE: list = []     # fn(conn, 实体, 删掉的行)：通用接口删除之后（同一事务），如删了工序后重排剩下的工序
 ACTION_HOOKS: list = []     # fn(conn, 实体, 行, 动作, 请求体, 用户, 动作结果)：实体动作执行之后（同一事务；如单据转换的反写、自动生单）
 # 命名视图：(实体, 视图名) -> (中文名, fn(table) -> SQL 条件)。列表接口 ?view=<名> 使用；首页计数等也调同一个函数，口径一致
 VIEWS: dict = {}
@@ -77,9 +78,27 @@ def attach_labels(conn, entity: str, items: list[dict]):
     picks = [f for f in e.fields if f.pick in ('role', 'channel', 'empcode')]
     if picks and items:
         _pick_labels(conn, items, picks)
+    _stamp_labels(conn, e, items)
     for h in LABEL_HOOKS:
         h(conn, entity, items)
     return secretfields.mask_rows(entity, items, context.actor())          # 哈希不出通用接口，密钥遮住（smartmom/secretfields.py）
+
+
+def _stamp_labels(conn, e, items):
+    """创建人 / 修改人（created_by / updated_by，存的是账号）补 __label：账号的姓名，后台任务写的 system 显示“系统”。
+    同名的是业务字段的（停机计划的“登记人”…）按那个字段自己的显示，不管。"""
+    own = {f.name for f in e.fields}
+    ks = [k for k in STAMP_BY if k not in own]
+    vals = {r.get(k) for r in items for k in ks if r.get(k)}
+    if not vals:
+        return
+    t = TABLES['sys_user']
+    names = {a: b for a, b in conn.execute(sa.select(t.c.username, t.c.name).where(t.c.username.in_(vals - {'system'}))) if b} if vals - {'system'} else {}
+    for r in items:
+        for k in ks:
+            v = r.get(k)
+            if v:
+                r[k + '__label'] = _tr('系统') if v == 'system' else names.get(v, v)
 
 
 def _split(v) -> list:
@@ -244,15 +263,21 @@ def _value_options(c, path: str, user) -> list:
                 out_.setdefault(lab.strip(), None)
     for src in ([] if path in VALUES_NOUSED else [path]) + VALUE_SRC.get(path, []):
         en, fn = src.split('.')
-        if en not in TABLES or fn not in TABLES[en].c or not perms.can(user, perms.entity_perm(en, 'read')):
+        rule = en == 'code_rule'          # 编码规则的名称：填单的人多半读不了编码规则，名称不敏感，登录就给；停用的规则选了不起作用，不列
+        if en not in TABLES or fn not in TABLES[en].c or not (rule or perms.can(user, perms.entity_perm(en, 'read'))):
             continue
         col = TABLES[en].c[fn]
         n = sa.func.count()
-        for v, _k in c.execute(sa.select(col, n).where(col.isnot(None) & (col != '')).group_by(col).order_by(n.desc()).limit(200)):
+        cond = col.isnot(None) & (col != '')
+        if rule:
+            cond &= sa.func.coalesce(TABLES[en].c.status, 'active') == 'active'
+        for v, _k in c.execute(sa.select(col, n).where(cond).group_by(col).order_by(n.desc()).limit(200)):
             for x in (_split(str(v).replace(chr(0x3001), ',')) if path in VALUES_MANY else [str(v).strip()]):
                 if x:
                     out_.setdefault(x, None)
-    return [{'value': x, 'label': x} for x in out_]
+    from .cfgcenter import core as _cc
+    off = _cc.dict_hidden(c, path)          # 「字典」里设成不显示的（内置值、加过的值）：下拉里不列，表单里照样能直接输入
+    return [{'value': x, 'label': x} for x in out_ if x not in off]
 
 
 def out(items):
@@ -310,6 +335,10 @@ def guard(entity, op, body, user, row=None):
         if r is not None:
             return r
     return None
+
+
+# 有这个动作的权限，或者有右边这个动作的权限就能做：能派工的人就能撤回派工（任务派工页的撤回也只要派工权限；以前建的角色不用逐个补勾）
+ACT_PERM = {('wo_op', 'recall'): 'dispatch'}
 
 
 def _need(user, entity, op):
@@ -445,6 +474,110 @@ def get_(entity: str, rid: int, user=Depends(principal)):
                 [ct.c.seq] if 'seq' in ct.c else [ct.c.id.desc()])).limit(500)).mappings()]
             kids[child] = out(attach_labels(c, child, items))
     return {'item': out([r])[0], 'children': kids}
+
+
+def _row_label(r: dict) -> str:
+    """修改记录里一行的名字：有编码 / 名称用编码名称，明细行（只有顺序 / 行号）用"第 N 行"。"""
+    lb = label_of(r)
+    if lb.startswith('#') and r.get('seq') is not None:
+        return _tr('第 {n} 行', n=r['seq'])
+    return lb
+
+
+def _mask_rows(c, entity: str, rows: list, user):
+    """不经 attach_labels 出去的行（修改记录里的旧值、新值）按同样的规矩遮：角色隐藏的字段去掉，脱敏规则、开放应用的字段策略、演示环境、密钥照旧。原地改。"""
+    hide = HIDDEN(entity, user) if HIDDEN else ()
+    for r in rows:
+        for k in hide:
+            r.pop(k, None)
+    for h in LABEL_HOOKS:
+        if getattr(h, 'masks', False):
+            h(c, entity, rows)
+    return secretfields.mask_rows(entity, rows, user)
+
+
+def _mask_diffs(c, items, user):
+    """修改记录的 diff 逐个字段过 _mask_rows：看这条记录时遮住或看不到的字段，在它的修改记录里也一样。"""
+    by: dict = {}
+    for x in items:
+        if isinstance(x['diff'], dict):
+            d = {k: v for k, v in x['diff'].items() if isinstance(v, (list, tuple)) and len(v) == 2}
+            by.setdefault(x['entity'], []).append((x, [{**{k: v[i] for k, v in d.items()}, 'id': x['entity_id']} for i in (0, 1)]))
+    for entity, xs in by.items():
+        _mask_rows(c, entity, [r for _x, two in xs for r in two], user)
+        for x, (a, b) in xs:
+            x['diff'] = {k: [a[k], b[k]] for k in x['diff'] if k != 'id' and k in a and k in b}
+
+
+@router.get('/api/e/{entity}/{rid}/history')
+def history_(entity: str, rid: int, size: int = 300, user=Depends(principal)):
+    """修改记录：这条记录和它的明细行（含已删掉的行）的新建、修改、删除和动作（下达、派工…），从操作日志里取，最新的在前。
+    能看这条记录的人就能看它的修改记录；这个人看记录时遮住 / 看不到的字段，这里也一样；密码、密钥类的改动只显示改过。
+    最多给 size 条，more = 还有更早的没列出来。"""
+    _ent(entity)
+    _need(user, entity, 'read')
+    t = audit.audit_t
+    size = max(1, min(int(size or 300), 1000))
+    with db.engine.connect() as c:
+        r = db.get(c, entity, rid)
+        if not r:
+            raise HTTPException(404, _tr('记录不存在'))
+        _scoped(user, entity, r)
+        conds, names = [sa.and_(t.c.entity == entity, t.c.entity_id == rid)], {(entity, rid): label_of(_mask_rows(c, entity, [dict(r)], user)[0])}
+        for ch in BY_NAME[entity].children:
+            child, fk = ch[0], ch[1]
+            if len(ch) > 2 or child not in TABLES:
+                continue
+            ct = TABLES[child]
+            rows = [dict(x) for x in c.execute(sa.select(ct).where(ct.c[fk] == rid).limit(2000)).mappings()]
+            ids = {x['id'] for x in rows}
+            names.update({(child, x['id']): _row_label(x) for x in _mask_rows(c, child, rows, user)})
+            # 已删掉的行：删除那条记下了删前的值（含所属单据），按 "所属单据": [id, 找——不能只翻最近的若干条删除，明细删得多的厂会漏
+            for eid, diff in c.execute(sa.select(t.c.entity_id, t.c.diff).where(t.c.entity == child, t.c.action == 'delete', sa.cast(t.c.diff, sa.Text).like(f'%"{fk}": [{rid},%'))
+                                       .order_by(t.c.id.desc()).limit(2000)).all():
+                before = {k: v[0] for k, v in diff.items() if isinstance(v, (list, tuple)) and v} if isinstance(diff, dict) else {}
+                if eid and before.get(fk) == rid:
+                    ids.add(eid)
+                    names.setdefault((child, eid), _row_label(_mask_rows(c, child, [{**before, 'id': eid}], user)[0]))
+            if ids:
+                conds.append(sa.and_(t.c.entity == child, t.c.entity_id.in_(sorted(ids))))
+        items = [dict(x) for x in c.execute(sa.select(t).where(sa.or_(*conds)).order_by(t.c.id.desc()).limit(size + 1)).mappings()]
+        more, out_items = len(items) > size, []
+        for x in items[:size]:
+            diff = audit._scrub_diff(c, x['entity'], x['entity_id'], x['diff']) if isinstance(x['diff'], dict) else x['diff']
+            out_items.append({'id': x['id'], 'time': db.jsonable(x['time']), 'user': x['user'], 'action': x['action'] or x['kind'], 'source': x['source'],
+                              'entity': x['entity'], 'entity_id': x['entity_id'], 'name': names.get((x['entity'], x['entity_id'])) or f"#{x['entity_id']}",
+                              'diff': diff, 'detail': {k: v for k, v in audit.scrub(x['detail']).items() if k != 'body'} if isinstance(x['detail'], dict) else None})          # 动作的原始参数不给：里面的字段没有脱敏
+        _mask_diffs(c, out_items, user)
+        _diff_refs(c, out_items)
+    return {'items': out_items, 'more': more, 'sources': context.SOURCES}
+
+
+def _diff_refs(c, items):
+    """改动里的引用字段（派给谁、哪道工序…）带上名字：refs = {字段: [旧的名字, 新的名字]}。"""
+    want = {}
+    for x in items:
+        e = BY_NAME.get(x['entity'])
+        if not e or not isinstance(x['diff'], dict):
+            continue
+        for f in e.fields:
+            v = x['diff'].get(f.name)
+            if f.t == 'ref' and f.ref in TABLES and isinstance(v, (list, tuple)):
+                for y in v:
+                    if isinstance(y, int):
+                        want.setdefault(f.ref, set()).add(y)
+    names = {}
+    for ref, ids in want.items():
+        t = TABLES[ref]
+        for r in c.execute(sa.select(t).where(t.c.id.in_(sorted(ids)))).mappings():
+            names[(ref, r['id'])] = label_of(dict(r))
+    for x in items:
+        e = BY_NAME.get(x['entity'])
+        if not e or not isinstance(x['diff'], dict):
+            continue
+        refs = {f.name: [names.get((f.ref, y)) for y in x['diff'][f.name]] for f in e.fields
+                if f.t == 'ref' and isinstance(x['diff'].get(f.name), (list, tuple))}
+        x['refs'] = {k: v for k, v in refs.items() if any(v)}
 
 
 def _drop_masked(entity, body, cur=None) -> dict:
@@ -635,6 +768,8 @@ def delete_(entity: str, rid: int, user=Depends(principal)):
         for h in DELETE_HOOKS:
             h(c, entity, cur)
         db.delete(c, entity, rid)
+        for h in AFTER_DELETE:
+            h(c, entity, cur)
     return {'ok': True}
 
 
@@ -643,7 +778,8 @@ def do_action(entity: str, rid: int, act: str, body: dict = Body(default={}), us
     fn = ACTIONS.get((entity, act))
     if not fn:
         raise HTTPException(404, _tr('没有这个操作'))
-    _need(user, entity, act)
+    if not ((entity, act) in ACT_PERM and perms.can(user, perms.entity_perm(entity, ACT_PERM[(entity, act)]))):
+        _need(user, entity, act)
     key = idem.key_of(request) if (entity, act) in idem.ACTIONS else None      # 带数量的仓储写操作：同一个幂等键只执行一次（smartmom/idem.py）
     with db.engine.begin() as c:
         ik = idem.claim(c, key, user, 'POST', f'/api/e/{entity}/{rid}/do/{act}', body or {})

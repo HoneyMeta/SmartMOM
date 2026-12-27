@@ -92,6 +92,7 @@ class Op:
         t = self._schema_table(name)
         md = sa.MetaData()
         cols = [c._copy() for c in t.columns if columns is None or c.name in columns]
+        cols += _stamp_cols(name, {c.name for c in cols})
         nt = sa.Table(name, md, *cols, **t.dialect_kwargs)
         self._do(f'建表 {name}（{len(cols)} 列）', lambda: nt.create(self.conn))
         self._tables.add(name)
@@ -164,6 +165,17 @@ class Op:
     def run(self, fn, desc: str):
         """数据迁移：fn(conn)。dry_run 时只记录。"""
         self._do('数据：' + desc, lambda: fn(self.conn))
+
+
+def _stamp_cols(name, have):
+    """业务表建表时就带上创建人 / 修改人列（schema.STAMP_BY）：新库不用再跑 v5000 的上千条 ALTER（SQLite 每条都要重读整个库结构）。
+    这两列此时还不在 schema 的表定义里（见 schema.attach_stamps），老迁移按定义读写、不碰它们。"""
+    from .. import schema
+    e = schema.BY_NAME.get(name)
+    if e is None or name not in schema.TABLES:
+        return []
+    own = {f.name for f in e.fields}
+    return [sa.Column(k, sa.String(80)) for k in schema.STAMP_BY if k not in own and k not in have]
 
 
 def _raw(conn, sql):

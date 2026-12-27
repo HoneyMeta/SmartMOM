@@ -16,7 +16,7 @@ from datetime import datetime
 import sqlalchemy as sa
 
 from . import context, db, secretfields
-from .schema import TABLES, audit_t
+from .schema import BY_NAME, STAMP_BY, TABLES, audit_t
 from .secretfields import HASH_FIELDS
 
 SENSITIVE = {'password', 'token', 'api_key', 'secret'} | HASH_FIELDS
@@ -71,13 +71,13 @@ def audit(conn, action: str, entity: str | None = None, entity_id: int | None = 
         source=(source or context.current_source())[:20], ip=context.ip()))
 
 
-def diff_of(before: dict | None, after: dict | None, keys=None) -> dict:
-    """{字段: [旧, 新]}，只含变化的字段；忽略 updated_at / created_at / *__label。"""
+def diff_of(before: dict | None, after: dict | None, keys=None, skip=()) -> dict:
+    """{字段: [旧, 新]}，只含变化的字段；忽略 updated_at / created_at / *__label 和 skip 里的列。"""
     before, after = before or {}, after or {}
     ks = keys if keys is not None else set(before) | set(after)
     out = {}
     for k in ks:
-        if k in ('updated_at', 'created_at', 'id') or k.endswith('__label'):
+        if k in ('updated_at', 'created_at', 'id') or k.endswith('__label') or k in skip:
             continue
         a, b = before.get(k), after.get(k)
         if db.jsonable(a) != db.jsonable(b) and not (a in (None, '') and b in (None, '')):
@@ -97,12 +97,14 @@ def record(conn, op: str, entity: str, rid, before: dict | None, after: dict | N
         return
     if op == 'update' and context.get().get('audit_skip') == (entity, rid):
         return
+    e = BY_NAME.get(entity)
+    skip = {k for k in STAMP_BY if not e or not any(f.name == k for f in e.fields)}     # 创建人 / 修改人列：审计行自己记了谁（是业务字段的照常记）
     if op == 'update':
-        d = diff_of(before, {**(before or {}), **(after or {})}, keys=set(after or {}))
+        d = diff_of(before, {**(before or {}), **(after or {})}, keys=set(after or {}), skip=skip)
         if not d:
             return
     else:
-        d = diff_of(None, after) if op == 'create' else diff_of(before, None)
+        d = diff_of(None, after, skip=skip) if op == 'create' else diff_of(before, None, skip=skip)
     audit(conn, op, entity, rid, diff=d)
 
 

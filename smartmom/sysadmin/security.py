@@ -279,6 +279,9 @@ def mask_hook(c, entity, rows):
                 row[r['field']] = mask_value(row[r['field']], r['method'], r.get('keep_head'), r.get('keep_tail'))
 
 
+mask_hook.masks = True          # 修改记录也过一遍（crud._mask_rows）
+
+
 # ───────────────────────── 个人信息同意 ─────────────────────────
 def consent_on_save(c, entity, rid, user, op):
     if entity != 'consent_record' or op != 'create':

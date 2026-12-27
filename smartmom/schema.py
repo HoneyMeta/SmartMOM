@@ -31,6 +31,7 @@ class F:
     ref_from: str | None = None  # 引用的实体由另一个字段决定（来源单据类型 → 来源单据），存的仍是 id
     fills: dict | None = None    # 选了 ref_from 的记录后带出：{本表字段: [对方字段, ...]}（取第一个有值的）
     fill: str | None = None      # 新建时表单里预填（可改）：me 当前用户的姓名 / now 现在 / today 今天（见 FILLS）
+    hide: Any = None             # list of keys; 选项字段在「字典」里设成不显示的键：下拉里不列（已存的值照常显示名称），由 cfgcenter.core.apply_dict 维护
 
 
 @dataclass
@@ -475,7 +476,8 @@ VALUES = {
     'severity_rule.rule': ['安全特性不合格', '法规特性不合格', '影响装配', '影响功能', '外观缺陷'],
     'device_template.category': ['机加', '铸造', '压铸', '装配', '物流', '检测', '公用', '物联网'],
     'device_template.station_group': [],
-    'route_step.station_group': [],
+    'route_step.station_group': [], 'wo_op.station_group': [],
+    'wm_misc_in.lot_rule': [],          # 批号规则：列出编码规则的名称
     'workstation.group': [],
     'job_post.grade': [],
     'wm_rd_type.category': ['采购', '生产', '销售', '委外', '调拨', '盘点', '期初', '库内', '其他'],
@@ -556,6 +558,8 @@ VALUES_MANY = {'ppe_requirement.ppe', 'handover_item.workstation'}          # �
 VALUES_NOUSED = {'lot_hold.reason', 'training_request.reason', 'wm_status_conv.reason'}     # 系统会写进带单号的说明：只列常用值，不列这个字段填过的
 VALUE_SRC = {                                   # 相关字段填过的值也列出来（工位组：工位档案的工位组和工位编码，派工按它们认）
     'route_step.station_group': ['workstation.group', 'workstation.code', 'device_template.station_group'],
+    'wo_op.station_group': ['workstation.group', 'route_step.station_group', 'workstation.code', 'device_template.station_group'],
+    'wm_misc_in.lot_rule': ['code_rule.name'],
     'device_template.station_group': ['workstation.group', 'route_step.station_group'],
     'workstation.group': ['route_step.station_group', 'device_template.station_group'],
     **{n: ['workshop.name', 'line.name'] for n in ('equipment.location', 'gauge.location', 'hazard.location', 'marker.location', 'printer.location',
@@ -657,6 +661,7 @@ STR_REF = set()
 
 metadata = sa.MetaData()
 TABLES: dict[str, sa.Table] = {}
+STAMP_BY = ('created_by', 'updated_by')     # 每张业务表都有：谁建的、谁最后改的（存账号；后台任务记 system）。启动时补列并挂上（attach_stamps）
 for e in ENTITIES:
     cols = [sa.Column('id', sa.Integer, primary_key=True, autoincrement=True)]
     for f in e.fields:
@@ -664,6 +669,20 @@ for e in ENTITIES:
     names = {f.name for f in e.fields}
     cols += [sa.Column(n, sa.DateTime) for n in ('created_at', 'updated_at') if n not in names]
     TABLES[e.name] = sa.Table(e.name, metadata, *cols)
+
+
+def attach_stamps(have=None):
+    """创建人 / 修改人列（STAMP_BY）挂到业务表的定义上：db.init 在迁移跑完、库里补齐这两列之后调（db.ensure_stamps）。
+    不在上面建表时就加：老迁移里有 select(表) 读整行，那时库里还没有这两列（和自定义字段的 ext 列同一个道理）。
+    have：库里已有的 (表, 列)；None = 不查。业务字段里本来就有同名字段的（停机计划的“登记人”）不动。"""
+    for e in ENTITIES:
+        t = TABLES.get(e.name)
+        if t is None or t.metadata is not metadata:
+            continue
+        names = {f.name for f in e.fields}
+        for k in STAMP_BY:
+            if k not in names and k not in t.c and (have is None or (e.name, k) in have):
+                t.append_column(sa.Column(k, sa.String(80)))
 
 # 存的是键、以前却是文本框的字段改成下拉（在建表之后改：列仍是 200 宽的文本，以前存的文字不受影响；「字典」里可以加选项）
 TEXT_ENUMS = {

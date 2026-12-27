@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 from . import i18n as _i18n
 
-from .schema import BY_NAME, TABLES, metadata
+from .schema import BY_NAME, STAMP_BY, TABLES, metadata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 可写数据目录：默认 <ROOT>/data；环境变量 MOM_DATA（旧名 HM_DATA）挪到别处（测试副本、多套部署）
@@ -51,7 +51,31 @@ def init(url: str | None = None, migrate_db: bool = True):
                                + '\n  '.join(problems))
         if engine.dialect.name == 'postgresql':
             align_sequences(engine)
+        ensure_stamps(engine)
     return engine
+
+
+def ensure_stamps(eng):
+    """每张业务表都有创建人 / 修改人列（created_by / updated_by）：库里缺的补上，再挂到 schema 的表定义上（schema.attach_stamps）。
+    每次启动都核对一遍（迁移 v5000 之后才新建的表也照样有）；PostgreSQL 一条查询、SQLite 每表一次 PRAGMA，补列用 IF NOT EXISTS（多进程同时启动不冲突）。"""
+    from . import schema
+    with eng.begin() as c:
+        tables = set(sa.inspect(c).get_table_names())
+        if eng.dialect.name == 'postgresql':
+            have = {(t, k) for t, k in c.execute(sa.text("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema()"
+                                                          " AND column_name IN ('created_by', 'updated_by')"))}
+        else:
+            have = {(t, r[1]) for t in tables for r in c.exec_driver_sql(f'PRAGMA table_info("{t}")') if r[1] in STAMP_BY}
+        for e in schema.ENTITIES:
+            t = TABLES.get(e.name)
+            if t is None or t.metadata is not schema.metadata or e.name not in tables:
+                continue
+            names = {f.name for f in e.fields}
+            for k in STAMP_BY:
+                if k not in names and (e.name, k) not in have:
+                    c.execute(sa.text(f'ALTER TABLE "{e.name}" ADD COLUMN {"IF NOT EXISTS " if eng.dialect.name == "postgresql" else ""}"{k}" VARCHAR(80)'))
+                    have.add((e.name, k))
+    schema.attach_stamps(have)
 
 
 def is_pg(conn_or_engine=None) -> bool:
@@ -264,6 +288,34 @@ def _next_code(conn, entity, pattern, when):
 CODE_HOOK = None          # fn(conn, 实体, 行) -> 单号 | None：配置了编码规则的单据按规则出号（smartmom/cfgcenter）
 
 
+def who() -> str:
+    """当前操作人的账号：请求里登录的用户 / API 密钥、智能体和导入所代表的用户；没有人（采集、定时任务、启动初始化）记 system。
+    写进每张业务表的 created_by / updated_by，和审计日志的“操作人”是同一个值。"""
+    from . import context
+    u = context.actor()
+    return str((u or {}).get('username') or 'system')[:80]
+
+
+def stamp(entity: str, data: dict, create: bool):
+    """写创建人 / 修改人（STAMP_BY）。不是这个实体业务字段的列由系统维护：新增时两列都是当前账号，修改时只改 updated_by、created_by 不动——
+    调用方传进来的值（复制单据时整行带过来的、外部系统同步来的）一律不用。是业务字段的（如停机计划的“登记人”）照用户填的，空着才补当前账号。"""
+    t = TABLES.get(entity)
+    if t is None or not any(k in t.c for k in STAMP_BY):
+        return
+    names = {f.name for f in BY_NAME[entity].fields}
+    w = who()
+    for k in STAMP_BY:
+        if k not in t.c:
+            continue
+        if k in names:
+            if create and not data.get(k):
+                data[k] = w
+        elif create or k == 'updated_by':
+            data[k] = w
+        else:
+            data.pop(k, None)
+
+
 def insert(conn, entity: str, row: dict, raw=False) -> int:
     e, t = BY_NAME[entity], TABLES[entity]
     row = _i18n.seed_row(row)
@@ -277,6 +329,7 @@ def insert(conn, entity: str, row: dict, raw=False) -> int:
     now = clock.now()
     data.setdefault('created_at', now)
     data['updated_at'] = now
+    stamp(entity, data, create=True)
     xt = data.pop('ext', None)  # M3 insert：自定义字段不在表定义里，单独写 ext 列
     rid = conn.execute(t.insert().values(**data)).inserted_primary_key[0]
     if xt and EXT_WRITE is not None:
@@ -307,6 +360,7 @@ def update(conn, entity: str, rid: int, row: dict, raw=False):
     data = row if raw else coerce(entity, row)
     before = get(conn, entity, rid) if _audit_on() else None
     data['updated_at'] = clock.now()
+    stamp(entity, data, create=False)
     xt = data.pop('ext', None)  # M3 update：自定义字段只改传进来的键
     conn.execute(t.update().where(t.c.id == rid).values(**data))
     if xt and EXT_WRITE is not None:
