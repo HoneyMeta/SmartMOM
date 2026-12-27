@@ -31,7 +31,7 @@
         <el-table-column :label="$t('stock.level')" min-width="160"><template #default="{ row }">
           <div v-if="row.safety" class="lvl"><i :style="{ width: Math.min(100, (row.qty || 0) / (row.safety * 2) * 100) + '%' }" :class="{ low: row.low }" /><em :style="{ left: '50%' }" /></div>
           <span v-else class="muted small">—</span></template></el-table-column>
-        <el-table-column label="" width="120"><template #default="{ row }"><HmTag v-if="row.low" tone="bad">{{ $t('stock.belowSafetyStock') }}</HmTag></template></el-table-column>
+        <el-table-column label="" width="140"><template #default="{ row }"><HmTag v-if="row.low" tone="bad">{{ $t('stock.belowSafetyStock') }}</HmTag></template></el-table-column>
       </el-table>
     </div>
 

@@ -268,11 +268,24 @@ def render_print(c, entity, rid, tpl=None, user=None) -> str:
 
 
 # ───────────────────────── 字典（选项扩展） ─────────────────────────
-_added: dict = {}            # path → 字典加进去的键（停用时拿掉）
+_added: dict = {}            # path → 字典加进去的键（重新应用前先拿掉）
+_hidden: set = set()         # 设过 hide 的字段路径（重新应用时没有停用项了就清掉）
+
+
+def _dict_state(items) -> dict:
+    """path → {键: (名称, 是否显示)}：同一个键有几条字典项时，有一条启用就算显示（名称取启用的那条）。"""
+    by: dict = {}
+    for it in sorted(items, key=lambda x: (x.get('sort') or 0, x.get('id') or 0)):
+        cur = by.setdefault(it['path'], {}).get(it['key'])
+        on = it.get('active') is not False
+        if cur is None or (on and not cur[1]):
+            by[it['path']][it['key']] = (it['label'], on)
+    return by
 
 
 def apply_dict(c=None):
-    """字典项并进字段的选项（在行业模板刷新选项之后）。"""
+    """字典项并进字段的选项（在行业模板刷新选项之后）。启用的加进选项（和已有的同键 = 改名称）；停用的名称照样留着（以前存了这个值的记录
+    还显示名称），只是不在下拉里列：记进字段的 hide（前端按它过滤）。内置 / 行业模板的选项“不显示”就是一条同键、停用的字典项（set_shown）。"""
     from ..schema import BY_NAME
     own = c is None
     if own:
@@ -285,57 +298,104 @@ def apply_dict(c=None):
         if own:
             c.close()
     n = 0
-    by: dict = {}
-    for it in items:
-        by.setdefault(it['path'], []).append(it)
-    for path in set(by) | set(_added):
+    by = _dict_state(items)
+    for path in set(by) | set(_added) | _hidden:
         ent, _, fn = path.partition('.')
         e = BY_NAME.get(ent)
         f = next((x for x in (e.fields if e else []) if x.name == fn), None)
-        if f is None or f.enum is None:
+        if f is None or f.enum is None:          # 开放词表（pick values）的“不显示”在 crud._value_options 里过滤
             continue
         for k in _added.get(path, set()):
             f.enum.pop(k, None)
         _added[path] = set()
-        for it in sorted(by.get(path, []), key=lambda x: x.get('sort') or 0):
-            if it.get('active'):
-                if it['key'] not in f.enum:
-                    _added[path].add(it['key'])
-                f.enum[it['key']] = it['label']
+        hide = []
+        for k, (label, on) in (by.get(path) or {}).items():
+            if k not in f.enum:
+                _added[path].add(k)
+                f.enum[k] = label
+            elif on:
+                f.enum[k] = label
+            if on:
                 n += 1
+            else:
+                hide.append(k)
+        f.hide = hide or None
+        (_hidden.add if hide else _hidden.discard)(path)
     return n
 
 
-def dictionaries(c) -> list:
-    """全部选项字段：内置 / 行业模板 / 字典加的选项。"""
-    from ..impl import packs
+def dict_hidden(c, path: str) -> set:
+    """开放词表字段在「字典」里设成不显示的值（原文和译文都算）。"""
+    if not sa.inspect(c).has_table('dict_item'):
+        return set()
+    st = _dict_state(db.rows(c, 'dict_item', path=path)).get(path) or {}
+    off = {k for k, (_l, on) in st.items() if not on}
+    return off | {_tr(k) for k in off}
+
+
+def _list_field(path):
     from ..schema import BY_NAME
-    dict_keys = {}
-    for it in db.rows(c, 'dict_item'):
-        dict_keys.setdefault(it['path'], {})[it['key']] = it
+    ent, _, fn = (path or '').partition('.')
+    e = BY_NAME.get(ent)
+    f = next((x for x in (e.fields if e else []) if x.name == fn), None)
+    if f is None or e.internal or not ((f.t == 'enum' and f.enum) or f.pick == 'values'):
+        return None
+    return f
+
+
+def set_shown(c, path: str, key: str, show: bool):
+    """「字典」里每个选项的“显示”开关。不显示 = 表单、筛选、批量修改的下拉里不列它；以前存了这个值的记录照常显示名称，导入和接口照收。
+    字典加的选项就是改它的启用；内置 / 行业模板的选项记成一条同键、停用的字典项，再打开就启用这条（名称和原来一样）。
+    系统维护的字段（只读的状态…）不能设；选项字段至少留一个能选的。"""
+    from fastapi import HTTPException
     from ..schema import VALUES
+    f = _list_field(path)
+    if f is None:
+        raise HTTPException(404, _tr('没有这个选项清单'))
+    if f.ro:
+        raise HTTPException(400, _tr('{label}由系统维护，选项不能隐藏', label=_tr(f.label)))
+    key = str(key or '')
+    rows = [r for r in db.rows(c, 'dict_item', path=path) if r['key'] == key]
+    if f.pick == 'values':
+        known, label = bool(rows) or key in VALUES.get(path, []), key
+    else:
+        known, label = key in f.enum, f.enum.get(key)
+        if known and not show and not [k for k in f.enum if k != key and k not in set(f.hide or ())]:
+            raise HTTPException(400, _tr('至少留一个能选的选项'))
+    if not known:
+        raise HTTPException(404, _tr('没有这个选项'))
+    if rows:
+        for r in rows:
+            if bool(r.get('active')) != bool(show):
+                db.update(c, 'dict_item', r['id'], {'active': bool(show)}, raw=True)
+    elif not show:
+        db.insert(c, 'dict_item', {'path': path, 'key': key, 'label': label, 'sort': 0, 'active': False}, raw=True)
+    apply_dict(c)
+
+
+def dictionaries(c) -> list:
+    """全部选项字段：内置 / 行业模板 / 字典加的选项，每项带 shown（是否在下拉里列）；ro = 系统维护的字段（不能设显示）。"""
+    from ..impl import packs
+    from ..schema import BY_NAME, VALUES
+    st = _dict_state(db.rows(c, 'dict_item'))
     out = []
     for e in BY_NAME.values():
         if e.internal:
             continue
         for f in e.fields:
+            path = f'{e.name}.{f.name}'
+            dk = st.get(path) or {}
             if f.pick == 'values':          # 开放词表（schema.VALUES）：内置的常用值 + 字典里加的；存进去的是名称（表单里也能直接输入）
-                path = f'{e.name}.{f.name}'
-                opts = [{'key': _tr(x), 'label': _tr(x), 'source': 'builtin', 'id': None, 'active': True} for x in VALUES.get(path, [])]
-                opts += [{'key': k, 'label': it['label'], 'source': 'dict', 'id': it['id'], 'active': bool(it.get('active'))} for k, it in (dict_keys.get(path) or {}).items()]
-                out.append({'path': path, 'entity': e.name, 'entity_label': _tr(e.label), 'field_label': _tr(f.label), 'options': opts, 'free': True})
+                base = VALUES.get(path, [])
+                opts = [{'key': _tr(x), 'raw': x, 'label': _tr(x), 'source': 'builtin', 'shown': dk.get(x, ('', True))[1]} for x in base]
+                opts += [{'key': k, 'raw': k, 'label': lab, 'source': 'dict', 'shown': on} for k, (lab, on) in dk.items() if k not in base]
+                out.append({'path': path, 'entity': e.name, 'entity_label': _tr(e.label), 'field_label': _tr(f.label), 'options': opts, 'free': True, 'ro': bool(f.ro)})
                 continue
             if f.t != 'enum' or not f.enum:
                 continue
-            path = f'{e.name}.{f.name}'
             orig = packs._orig.get(path) or {}
-            opts = []
-            for k, v in f.enum.items():
-                src = 'dict' if k in (dict_keys.get(path) or {}) else ('builtin' if (not orig or k in orig) else 'pack')
-                it = (dict_keys.get(path) or {}).get(k)
-                opts.append({'key': k, 'label': _tr(v), 'source': src, 'id': it['id'] if it else None, 'active': True})
-            for k, it in (dict_keys.get(path) or {}).items():
-                if not it.get('active'):
-                    opts.append({'key': k, 'label': it['label'], 'source': 'dict', 'id': it['id'], 'active': False})
-            out.append({'path': path, 'entity': e.name, 'entity_label': _tr(e.label), 'field_label': _tr(f.label), 'options': opts})
+            added, hide = _added.get(path, set()), set(f.hide or ())
+            opts = [{'key': k, 'raw': k, 'label': _tr(v), 'source': 'dict' if k in added else ('builtin' if (not orig or k in orig) else 'pack'), 'shown': k not in hide}
+                    for k, v in f.enum.items()]
+            out.append({'path': path, 'entity': e.name, 'entity_label': _tr(e.label), 'field_label': _tr(f.label), 'options': opts, 'ro': bool(f.ro)})
     return out

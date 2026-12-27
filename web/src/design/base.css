@@ -95,7 +95,19 @@ a { color: var(--hm-primary); text-decoration: none; } a:hover { text-decoration
 .el-table { --el-table-bg-color: var(--hm-surface); --el-table-tr-bg-color: var(--hm-surface); --el-table-header-bg-color: var(--hm-surface-2); --el-table-row-hover-bg-color: var(--hm-row-hover); --el-table-current-row-bg-color: var(--hm-primary-soft);
   --el-table-border-color: var(--hm-border); --el-table-header-text-color: var(--hm-text-2); --el-table-text-color: var(--hm-text); font-size: var(--hm-fs-sm); }
 .el-table .cell { white-space: nowrap; }
+/* A cell with nothing but a status pill never shows "…" next to it (it looks like a button) */
+.el-table .cell:has(> .tag-st:only-child) { text-overflow: clip; }
 .el-table th.el-table__cell { font-weight: var(--hm-fw-semibold); font-size: var(--hm-fs-xs); letter-spacing: .02em; }
+/* Sort arrows: Element Plus puts the up / down carets 4px apart in a 14px box, hard to hit with a mouse and worse on a touch screen.
+   Bigger carets 8px apart, each with a 22 x 16px hit area; clicking the header label itself still cycles ascending, descending, off. */
+.el-table th .caret-wrapper { width: 22px; height: 28px; margin-left: 2px; }
+.el-table th .sort-caret { border-width: 6px; left: 5px; }
+.el-table th .sort-caret.ascending { top: -2px; }
+.el-table th .sort-caret.descending { bottom: -2px; }
+.el-table th .sort-caret::after { content: ''; position: absolute; left: -11px; width: 22px; height: 16px; }
+.el-table th .sort-caret.ascending::after { top: -6px; }
+.el-table th .sort-caret.descending::after { top: -10px; }
+.el-table th.el-table__cell.is-sortable:hover { background: var(--hm-surface-3); }
 /* Vietnamese labels run long: table headers wrap onto two lines instead of being cut off */
 html[lang='vi'] .el-table th.el-table__cell > .cell, html[lang='vi'] .hm-table thead th { white-space: normal; overflow-wrap: break-word; line-height: 1.3; }
 .el-table .el-table__cell { padding: 6px 0; }

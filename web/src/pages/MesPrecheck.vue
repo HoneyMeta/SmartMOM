@@ -19,7 +19,7 @@
           <el-table-column prop="n_items" :label="$t('mesPrecheck.items')" width="70" align="right" />
           <el-table-column :label="$t('mesPrecheck.kitting')" width="70" align="right"><template #default="{ row }">{{ row.kitting_pct == null ? '—' : row.kitting_pct + '%' }}</template></el-table-column>
           <el-table-column prop="n_pass" :label="$t('mesPrecheck.passed')" width="60" align="right" />
-          <el-table-column :label="$t('common.result')" width="110"><template #default="{ row }"><HmTag :tone="TONE[row.result]">{{ RES[row.result] }}</HmTag></template></el-table-column>
+          <el-table-column :label="$t('common.result')" width="134"><template #default="{ row }"><HmTag :tone="TONE[row.result]">{{ RES[row.result] }}</HmTag></template></el-table-column>
           <el-table-column :label="$t('common.time')" width="110"><template #default="{ row }">{{ (row.time || '').slice(5, 16) }}</template></el-table-column>
         </el-table>
       </HmCard>
@@ -36,7 +36,7 @@
           <el-table-column :label="$t('mesPrecheck.lastRecord')" width="120"><template #default="{ row }">{{ row.check?.code || '—' }}</template></el-table-column>
           <el-table-column prop="operator" :label="$t('common.operator')" width="110" />
           <el-table-column :label="$t('common.time')" width="110"><template #default="{ row }">{{ (row.time || '').slice(5, 16) }}</template></el-table-column>
-          <el-table-column :label="$t('common.result')" width="110"><template #default="{ row }"><HmTag v-if="row.result" :tone="TONE[row.result]">{{ RES[row.result] }}</HmTag></template></el-table-column>
+          <el-table-column :label="$t('common.result')" width="134"><template #default="{ row }"><HmTag v-if="row.result" :tone="TONE[row.result]">{{ RES[row.result] }}</HmTag></template></el-table-column>
           <el-table-column :label="$t('mesPrecheck.notify')" width="100"><template #default="{ row }">{{ row.notify && row.notify !== 'none' ? E('notify', row.notify) : '' }}</template></el-table-column>
           <el-table-column label="" width="230"><template #default="{ row }">
             <el-button v-if="row.check && ['fail', 'warn'].includes(row.result)" link size="small" @click="act(row.check, 'notify')">{{ $t('mesPrecheck.notifyFix') }}</el-button>

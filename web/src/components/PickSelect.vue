@@ -25,6 +25,7 @@ const cache: Record<string, { at: number; p: Promise<Opt[]> }> = {};
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { ent, get, session } from '../api';
+import { enumOpts } from '../enumOpts';
 
 // path = entity.field, for kind "values" (the suggestions belong to the field)
 const props = defineProps<{ modelValue: any; kind: string; many?: boolean; path?: string; ctx?: Record<string, any> }>();
@@ -57,10 +58,10 @@ async function open() {
 onMounted(open);
 
 // kind "enum:<entity>.<field>": the options of another option field (/api/meta), e.g. the material ABC classes
-function enumOpts(): Opt[] {
+function fieldOpts(): Opt[] {
   const [e, f] = props.kind.slice(5).split('.');
   const fd = ent(e)?.fields?.find((x: any) => x.name === f);
-  return Object.entries(fd?.enum || {}).map(([k, v]) => ({ value: k, label: String(v) }));
+  return enumOpts(fd, props.many ? list.value : props.modelValue).map(([k, v]) => ({ value: k, label: v }));
 }
 // kind "period" / "period:month": this year's and last year's periods, newest first (2026-10, 2026Q3, 2026H1, 2026); typing another one is fine
 const periodOpts = computed<Opt[]>(() => {
@@ -86,7 +87,7 @@ const dsOpts = computed<Opt[]>(() => {
 });
 
 const opts = computed<Opt[]>(() => (props.kind === 'role' ? Object.entries(session.meta?.roles || {}).map(([k, v]) => ({ value: k, label: String(v || k), sub: k }))
-  : props.kind.startsWith('enum:') ? enumOpts() : props.kind.startsWith('period') ? periodOpts.value
+  : props.kind.startsWith('enum:') ? fieldOpts() : props.kind.startsWith('period') ? periodOpts.value
   : props.kind === 'entity' ? entityOpts.value : props.kind === 'status' ? statusOpts.value : ['dataset', 'dsfield', 'dsnum'].includes(props.kind) ? dsOpts.value
   : remote.value[src.value] || []));
 // Search by the shown name, by the code or by the text beside it

@@ -39,7 +39,7 @@
         <el-table-column :label="kind === 'patrol' ? $t('eamWork.routeProgress') : $t('eamWork.progress')" width="90" align="center"><template #default="{ row }"><span class="hm-num">{{ row.progress || '—' }}</span></template></el-table-column>
         <el-table-column v-if="kind === 'patrol'" :label="$t('eamWork.covered')" width="80" align="right"><template #default="{ row }"><span class="hm-num">{{ row.equip_count ?? '—' }}</span></template></el-table-column>
         <el-table-column :label="$t('eamWork.abnormal')" width="70" align="right"><template #default="{ row }"><span class="hm-num" :class="{ bad: row.abnormal }">{{ row.abnormal ?? 0 }}</span></template></el-table-column>
-        <el-table-column :label="records ? $t('eamWork.recordStatus') : $t('eamWork.status')" width="110">
+        <el-table-column :label="records ? $t('eamWork.recordStatus') : $t('eamWork.status')" width="130">
           <template #default="{ row }"><span class="tag-st" :class="'st-' + stCls(records ? row.record_status : row.status)">{{ records ? enumLab('record_status', row.record_status) : stLabel(row.status) }}</span></template></el-table-column>
         <el-table-column label="" width="120" fixed="right"><template #default="{ row }">
           <el-button v-if="['pending', 'doing', 'overdue'].includes(row.status)" link type="primary" size="small" data-test="ew-exec" @click.stop="open(row)">{{ $t('eamWork.execute') }}</el-button>

@@ -9,10 +9,12 @@
         </div>
       </HmCard>
       <HmCard v-if="cur" :title="cur.entity_label + ' · ' + cur.field_label">
-        <table class="hm-table dense"><thead><tr><th>{{ $t('dicts.key') }}</th><th>{{ $t('dicts.label') }}</th><th>{{ $t('dicts.source') }}</th><th /></tr></thead>
-          <tbody><tr v-for="o in cur.options" :key="o.key" :class="{ off: !o.active }"><td class="hm-mono">{{ o.key }}</td><td>{{ o.label }}</td>
+        <table class="hm-table dense"><thead><tr><th>{{ $t('dicts.key') }}</th><th>{{ $t('dicts.label') }}</th><th>{{ $t('dicts.source') }}</th><th>{{ $t('dicts.shown') }}</th></tr></thead>
+          <tbody><tr v-for="o in cur.options" :key="o.key" :class="{ off: !o.shown }"><td class="hm-mono">{{ o.key }}</td><td>{{ o.label }}</td>
             <td><HmTag :tone="o.source === 'dict' ? 'primary' : o.source === 'pack' ? 'amber' : 'neutral'">{{ SRC[o.source] }}</HmTag></td>
-            <td><el-button v-if="o.source === 'dict'" link size="small" type="primary" @click="toggle(o)">{{ o.active ? $t('dicts.disable') : $t('dicts.enable') }}</el-button></td></tr></tbody></table>
+            <td><el-tooltip :content="$t('dicts.roTip')" :disabled="!cur.ro" placement="left"><el-switch :model-value="o.shown" size="small" :disabled="cur.ro || busy === o.key"
+              :data-test="'dict-show-' + o.raw" @update:model-value="(v: any) => setShown(o, !!v)" /></el-tooltip></td></tr></tbody></table>
+        <p class="small muted">{{ cur.ro ? $t('dicts.roTip') : $t('dicts.shownTip') }}</p>
         <p v-if="cur.free" class="small muted">{{ $t('dicts.free') }}</p>
         <div class="add"><el-input v-if="!cur.free" v-model="nk" size="small" :placeholder="$t('dicts.key')" style="width:140px" /><el-input v-model="nl" size="small" :placeholder="$t('dicts.label')" style="width:200px" />
           <el-button size="small" type="primary" :disabled="!(nk || cur.free) || !nl" data-test="dict-add" @click="add">{{ $t('dicts.add') }}</el-button></div>
@@ -24,10 +26,10 @@
 
 <script setup lang="ts">
 import { $t } from '../i18n';
-// Dictionaries: every option list of the system (built-in, from industry templates, added here); options added here can be switched off again.
+// Dictionaries: every option list of the system (built-in, from industry templates, added here); any option can be hidden from drop-downs ("shown" switch).
 import { ElMessage } from 'element-plus';
 import { computed, onMounted, ref } from 'vue';
-import { get, loadSession, post, put } from '../api';
+import { get, loadSession, post } from '../api';
 
 const items = ref<any[]>([]), q = ref(''), cur = ref<any>(null), nk = ref(''), nl = ref('');
 const SRC: Record<string, string> = { builtin: $t('dicts.builtin'), pack: $t('dicts.pack'), dict: $t('dicts.added') };
@@ -41,7 +43,14 @@ async function add() {
   await post('/api/e/dict_item', { path: cur.value.path, key: (cur.value.free ? nl.value : nk.value).trim(), label: nl.value.trim(), active: true });
   nk.value = ''; nl.value = ''; ElMessage.success($t('common.saved')); await load(); loadSession();
 }
-async function toggle(o: any) { await put('/api/e/dict_item/' + o.id, { active: !o.active }); await load(); loadSession(); }
+// "Shown" switch: a hidden option is not offered in drop-downs (forms, filters, batch edit); records that already have it keep showing it
+const busy = ref('');
+async function setShown(o: any, show: boolean) {
+  busy.value = o.key;
+  try { await post('/api/cfg/dicts/show', { path: cur.value.path, key: o.raw ?? o.key, show }); } catch { /* message shown by the api layer */ }
+  finally { busy.value = ''; }
+  await load(); loadSession();
+}
 onMounted(load);
 </script>
 

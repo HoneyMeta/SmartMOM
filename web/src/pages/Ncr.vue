@@ -28,7 +28,7 @@
         <el-table-column :label="$t('common.quantity')" width="60" align="right"><template #default="{ row }"><span class="hm-num">{{ row.qty }}</span></template></el-table-column>
         <el-table-column :label="$t('ncr.found')" width="130"><template #default="{ row }"><span class="hm-num">{{ fmtTime(row.found_at) }}</span></template></el-table-column>
         <el-table-column :label="$t('common.disposition')" width="90"><template #default="{ row }"><HmTag :tone="row.disposition === 'pending' ? 'warn' : 'neutral'">{{ DISP[row.disposition] || '—' }}</HmTag></template></el-table-column>
-        <el-table-column :label="$t('common.status')" width="90"><template #default="{ row }"><HmTag :tone="row.status === 'closed' ? 'ok' : row.status === 'open' ? 'bad' : 'warn'">{{ ST[row.status] || '—' }}</HmTag></template></el-table-column>
+        <el-table-column :label="$t('common.status')" width="130"><template #default="{ row }"><HmTag :tone="row.status === 'closed' ? 'ok' : row.status === 'open' ? 'bad' : 'warn'">{{ ST[row.status] || '—' }}</HmTag></template></el-table-column>
         <el-table-column prop="source" :label="$t('common.source')" width="80"><template #default="{ row }">{{ row.source === 'auto' ? $t('common.machineAuto') : $t('common.manual2') }}</template></el-table-column>
       </el-table>
       <div class="pg"><el-pagination v-model:current-page="page" :page-size="50" :total="total" layout="total, prev, pager, next" @current-change="load()" /></div>

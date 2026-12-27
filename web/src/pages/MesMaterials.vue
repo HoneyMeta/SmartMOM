@@ -28,7 +28,7 @@
         <el-table-column prop="to_issue" :label="$t('mesMaterials.toIssueQty')" width="70" align="right" />
         <el-table-column prop="warehouse__label" :label="$t('mesMaterials.wh')" width="100" />
         <el-table-column prop="lots" :label="$t('mesMaterials.lots')" width="100" show-overflow-tooltip />
-        <el-table-column :label="$t('common.status')" width="80"><template #default="{ row }"><HmTag :tone="row.status === 'done' ? 'ok' : row.status === 'partial' ? 'warn' : 'neutral'">{{ E('status', row.status) }}</HmTag></template></el-table-column>
+        <el-table-column :label="$t('common.status')" width="104"><template #default="{ row }"><HmTag :tone="row.status === 'done' ? 'ok' : row.status === 'partial' ? 'warn' : 'neutral'">{{ E('status', row.status) }}</HmTag></template></el-table-column>
         <el-table-column label="" width="150" fixed="right"><template #default="{ row }">
           <el-button v-if="['to_issue', 'partial', 'issuing'].includes(row.status)" link type="primary" size="small" @click="act(row, 'issue')">{{ $t('mesMaterials.issue') }}</el-button>
           <el-button link size="small" @click="act(row, 'change')">{{ $t('mesMaterials.change') }}</el-button>

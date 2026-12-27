@@ -140,7 +140,8 @@ ok('C2 行业模板刷新选项后仍在', mt.enum.get('tool') == '工装')
 d = next(x for x in CA.dicts(user=ADMIN)['items'] if x['path'] == 'material.mtype')
 ok('C3 字典页：选项来源（内置 / 字典）', any(o['key'] == 'tool' and o['source'] == 'dict' for o in d['options']) and any(o['key'] == 'raw' and o['source'] == 'builtin' for o in d['options']))
 crud.update_('dict_item', di, {'active': False}, user=ADMIN)
-ok('C4 停用后选项拿掉（内置的不受影响）', 'tool' not in mt.enum and 'raw' in mt.enum)
+ok('C4 停用后不在下拉里列（名称留着给已有记录显示；内置的不受影响）', 'tool' in (mt.hide or []) and mt.enum.get('tool') == '工装'
+   and 'raw' in mt.enum and 'raw' not in (mt.hide or []))
 
 # ── D 批量修改 ──
 with db.engine.begin() as c:

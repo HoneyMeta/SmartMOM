@@ -14,7 +14,7 @@
             <el-table-column prop="workstation__label" :label="$t('common.workstation')" width="130" />
             <el-table-column :label="$t('common.type')" width="110"><template #default="{ row }">{{ E('ep_device', 'etype', row.etype) }}</template></el-table-column>
             <el-table-column prop="char" :label="$t('mesErrorproof.char')" width="110" />
-            <el-table-column :label="$t('mesErrorproof.lastVerify')" width="150"><template #default="{ row }">
+            <el-table-column :label="$t('mesErrorproof.lastVerify')" width="176"><template #default="{ row }">
               <span :class="{ due: d.verify_due.includes(row.id) }">{{ (row.last_verify || '—').slice(5, 16) }}</span> <HmTag v-if="row.last_result" :tone="row.last_result === 'ok' ? 'ok' : 'bad'">{{ E('ep_device', 'last_result', row.last_result) }}</HmTag></template></el-table-column>
             <el-table-column prop="trig_today" :label="$t('mesErrorproof.trigToday')" width="80" align="right" />
             <el-table-column :label="$t('common.status')" width="100"><template #default="{ row }"><HmTag :tone="TONE[row.status]">{{ E('ep_device', 'status', row.status) }}</HmTag></template></el-table-column>

@@ -64,7 +64,7 @@
             <el-table-column prop="function" :label="$t('pfmea.function')" min-width="120" />
             <el-table-column prop="product_char" :label="$t('pfmea.productCharacteristic')" width="110" />
             <el-table-column :label="$t('pfmea.characteristicCode')" width="92"><template #default="{ row }"><span class="hm-mono">{{ row.char || '—' }}</span></template></el-table-column>
-            <el-table-column :label="$t('pfmea.special')" width="66"><template #default="{ row }"><HmTag v-if="row.special === 'CC'" tone="bad">◆ CC</HmTag><HmTag v-else-if="row.special === 'SC'" tone="amber">▲ SC</HmTag></template></el-table-column>
+            <el-table-column :label="$t('pfmea.special')" width="76"><template #default="{ row }"><HmTag v-if="row.special === 'CC'" tone="bad">◆ CC</HmTag><HmTag v-else-if="row.special === 'SC'" tone="amber">▲ SC</HmTag></template></el-table-column>
             <el-table-column prop="failure_mode" :label="$t('pfmea.failureMode')" min-width="120" />
             <el-table-column prop="effect" :label="$t('pfmea.effect')" min-width="140" />
             <el-table-column label="S" width="58" align="center"><template #default="{ row }"><el-input-number v-model="row.severity" class="sod" :min="1" :max="10" :controls="false" size="small" data-test="fmea-s" @change="saveSod(row)" /></template></el-table-column>
@@ -119,7 +119,7 @@
             <el-table-column :label="$t('common.no2')" width="52"><template #default="{ row }"><span class="hm-mono">{{ row.char_no || '—' }}</span></template></el-table-column>
             <el-table-column prop="product_char" :label="$t('pfmea.productCharacteristic')" width="110" />
             <el-table-column prop="process_char" :label="$t('pfmea.processCharacteristic')" width="96" />
-            <el-table-column :label="$t('pfmea.specialCharacteristics')" width="74" align="center"><template #default="{ row }"><HmTag v-if="row.special === 'CC'" tone="bad">◆ CC</HmTag><HmTag v-else-if="row.special === 'SC'" tone="amber">▲ SC</HmTag></template></el-table-column>
+            <el-table-column :label="$t('pfmea.specialCharacteristics')" width="78" align="center"><template #default="{ row }"><HmTag v-if="row.special === 'CC'" tone="bad">◆ CC</HmTag><HmTag v-else-if="row.special === 'SC'" tone="amber">▲ SC</HmTag></template></el-table-column>
             <el-table-column :label="$t('pfmea.specTolerance')" width="110"><template #default="{ row }"><span class="hm-num">{{ row.spec || '—' }}</span></template></el-table-column>
             <el-table-column prop="method" :label="$t('pfmea.evaluationMeasurementTechnique')" min-width="120" />
             <el-table-column :label="$t('pfmea.gaugeType')" width="106"><template #default="{ row }">

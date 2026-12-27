@@ -60,6 +60,15 @@ def dicts(user=Depends(principal)):
         return {'items': core.dictionaries(c)}
 
 
+@router.post('/api/cfg/dicts/show')
+def dict_show(body: dict = Body(...), user=Depends(principal)):
+    """字典里一个选项显示 / 不显示：{path, key, show}（key 用选项的 raw）。权限同修改字典项。"""
+    perms.check(user, perms.entity_perm('dict_item', 'update'))
+    with db.engine.begin() as c:
+        core.set_shown(c, str(body.get('path') or ''), str(body.get('key') or ''), bool(body.get('show')))
+    return {'ok': True}
+
+
 @router.post('/api/cfg/batch/{entity}')
 def batch_update(entity: str, body: dict = Body(...), user=Depends(principal)):
     """批量修改：对选中的记录逐条走通用修改（权限、数据范围、校验规则、审批流程、审计都照常）。上限：系统参数 batch_max（默认 500）。"""

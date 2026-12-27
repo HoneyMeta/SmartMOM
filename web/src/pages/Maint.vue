@@ -30,7 +30,7 @@
         <el-table-column prop="equipment__label" :label="$t('common.equipment')" min-width="140" />
         <el-table-column :label="$t('common.type')" width="96"><template #default="{ row }"><HmTag :tone="row.mtype === 'spot' ? 'primary' : row.mtype === 'lube' ? 'amber' : 'neutral'">{{ MT[row.mtype] || row.mtype }}</HmTag></template></el-table-column>
         <el-table-column prop="items" :label="$t('common.content')" min-width="220" show-overflow-tooltip />
-        <el-table-column :label="$t('common.expires')" width="150"><template #default="{ row }">
+        <el-table-column :label="$t('common.expires')" width="214"><template #default="{ row }">
           <span class="hm-num">{{ row.next_due || $t('maint.unscheduled') }}</span><HmTag v-if="row.overdue_days > 0" tone="bad" class="od-t">{{ $t('common.n0DaysOverdue', [row.overdue_days]) }}</HmTag></template></el-table-column>
         <el-table-column :label="$t('maint.execute')" width="156" fixed="right"><template #default="{ row }">
           <el-button size="small" type="primary" plain @click="exec(row, 'ok')">{{ $t('common.normal') }}</el-button><el-button size="small" type="danger" plain @click="exec(row, 'abnormal')">{{ $t('common.abnormal') }}</el-button></template></el-table-column>

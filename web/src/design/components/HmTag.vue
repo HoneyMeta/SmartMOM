@@ -7,8 +7,8 @@
 </template>
 
 <script setup lang="ts">
-// Tag / filter chip / AI context tag. tone: neutral primary amber ok warn bad ai.
-withDefaults(defineProps<{ tone?: 'neutral' | 'primary' | 'amber' | 'ok' | 'warn' | 'bad' | 'ai'; icon?: string; closable?: boolean; closeLabel?: string; mono?: boolean }>(), { tone: 'neutral' });
+// Tag / filter chip / AI context tag. tone: neutral primary (= info) amber ok warn bad ai.
+withDefaults(defineProps<{ tone?: 'neutral' | 'primary' | 'info' | 'amber' | 'ok' | 'warn' | 'bad' | 'ai'; icon?: string; closable?: boolean; closeLabel?: string; mono?: boolean }>(), { tone: 'neutral' });
 defineEmits<{ close: [] }>();
 </script>
 
@@ -18,7 +18,7 @@ defineEmits<{ close: [] }>();
 .t { overflow: hidden; text-overflow: ellipsis; } .mono .t { font-family: var(--hm-font-mono); }
 .i { font-size: 12px; flex: none; }
 .neutral { background: var(--hm-surface-3); color: var(--hm-text-2); }
-.primary { background: var(--hm-primary-soft); color: var(--hm-primary); }
+.primary, .info { background: var(--hm-primary-soft); color: var(--hm-primary); }
 .amber { background: var(--hm-amber-soft); color: var(--hm-amber-ink); }
 .ok { background: var(--hm-run-soft); color: var(--hm-run-ink); } .warn { background: var(--hm-idle-soft); color: var(--hm-idle-ink); } .bad { background: var(--hm-fault-soft); color: var(--hm-fault-ink); }
 .ai { background: linear-gradient(var(--hm-surface), var(--hm-surface)) padding-box, var(--hm-ai-grad) border-box; border: 1px solid transparent; color: var(--hm-primary-press); }
