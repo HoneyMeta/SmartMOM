@@ -351,6 +351,22 @@ def _scoped(user, entity, row, write=False):
         raise HTTPException(403 if write else 404, _tr('不在你的数据范围内') if write else _tr('记录不存在'))
 
 
+def _plain_value(col, v):
+    """Filter value of a column that is not a form field (id, created_at ...), by the type of the column: PostgreSQL does not compare a number
+    or a time with text."""
+    try:
+        if isinstance(col.type, sa.Integer):
+            return int(v)
+        if isinstance(col.type, sa.DateTime):
+            d = db.parse_dt(v)
+            if d is None:
+                raise ValueError(v)
+            return d
+    except (TypeError, ValueError):
+        raise HTTPException(400, _tr('筛选值不对：{v}', v=v))
+    return v
+
+
 def build_query(entity, params: dict, user=None):
     e, t = _ent(entity)
     q = sa.select(t)
@@ -399,7 +415,7 @@ def build_query(entity, params: dict, user=None):
             if name not in t.c or name in secret:
                 continue
             f = next((x for x in e.fields if x.name == name), None)
-            val = db.coerce(entity, {name: v})[name] if f else v
+            val = db.coerce(entity, {name: v})[name] if f else _plain_value(t.c[name], v)
             conds.append(t.c[name] == val if op == 'eq' else t.c[name] >= val if op == 'ge' else t.c[name] < val)
     for c in conds:
         q = q.where(c)

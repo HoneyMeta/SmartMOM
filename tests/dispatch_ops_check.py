@@ -382,6 +382,12 @@ act('work_order', hw, 'release')
 ho = ops(hw)
 get_wo = lambda: next(x for x in crud.list_('work_order', Q({'f_id': str(hw)}), user=UA)['items'] if x['id'] == hw)      # noqa: E731
 ok('H1 nothing reported yet: 0 done', get_wo()['qty_done'] == 0 and not get_wo()['production_complete'], get_wo()['qty_done'])
+LST = lambda **k: [x['id'] for x in crud.list_('work_order', Q({'size': '200', **k}), user=UA)['items']]      # noqa: E731
+ok('H1b filters on columns that are not form fields: id, created_at (PostgreSQL does not compare them with text)',
+   LST(f_id=str(hw), f_product=str(PROD)) == [hw] and LST(f_id=str(hw), f_product=str(PROD + 100000)) == []
+   and hw in LST(f_created_at__from='2000-01-01') and LST(f_created_at__to='2000-01-01 00:00:00') == [])
+ok('H1c ... a value that is not a number / a time is refused', *raises(lambda: LST(f_id='abc'), 400))
+ok('H1d', *raises(lambda: LST(f_created_at__from='soon'), 400))
 raw('wo_op', ho[0]['id'], {'qty_good': 8})
 ok('H2 only the first operation reported: still 0 done (operations are not added up)', get_wo()['qty_done'] == 0)
 raw('wo_op', ho[-1]['id'], {'qty_good': 5})
