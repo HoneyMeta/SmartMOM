@@ -6,7 +6,7 @@
     <HmToolbar data-tour="ent-toolbar">
       <el-input v-model="q" :placeholder="$t('entityPage.searchNoName')" clearable class="ent-q" data-tour="ent-search" @change="load(1)"><template #prefix><el-icon><Search /></el-icon></template></el-input>
       <el-select v-for="f in enumFilters" :key="f.name" v-model="filters[f.name]" :placeholder="f.label" clearable class="ent-f" data-tour="ent-filters" @change="load(1)">
-        <el-option v-for="(v, k) in f.enum" :key="k" :label="v" :value="k" />
+        <el-option v-for="[k, v] in enumOpts(f, filters[f.name])" :key="k" :label="v" :value="k" />
       </el-select>
       <el-button v-if="hasFilter" link type="primary" @click="clearFilters">{{ $t('entityPage.clearFilters') }}</el-button>
       <template #right>
@@ -50,7 +50,7 @@
         <el-table-column v-if="!E.internal && (canDo('update') || sysScheme)" type="selection" width="38" fixed="left" />
         <template #empty><HmEmpty compact :icon="hasFilter ? 'search' : 'data'" :title="hasFilter ? $t('adminAudit.noMatchingRecords') : $t('entityPage.no0Yet', [E.label])" :desc="hasFilter ? $t('entityPage.tryAnotherKeywordOrClear') : (!E.internal && canDo('create') ? $t('entityPage.clickNewAtTheTop') : '')" /></template>
         <el-table-column v-for="f in cols" :key="f.name" :prop="f.name" :label="f.label" :sortable="'custom'" :min-width="colWidth(f)" :align="f.t === 'int' || f.t === 'float' ? 'right' : undefined"
-          :class-name="f.t === 'int' || f.t === 'float' ? 'is-num' : ''" :show-overflow-tooltip="f.t === 'str' || f.t === 'ref' || f.t === undefined">
+          :class-name="f.t === 'int' || f.t === 'float' ? 'is-num' : ''" :show-overflow-tooltip="f.t === 'str' || f.t === 'ref' || f.t === undefined || (f.t === 'enum' && !isPill(f))">
           <template #default="{ row }"><Cell :f="f" :row="row" /></template>
         </el-table-column>
       </el-table>
@@ -64,7 +64,7 @@
     <el-drawer v-model="drawer" :size="drawerSize" :title="detailTitle" destroy-on-close>
       <template v-if="detail">
         <div class="acts" data-tour="ent-actions">
-          <el-button v-for="(lab, a) in acts(E.name, detail.item)" :key="a" type="primary" plain size="small" @click="doAction(E.name, detail.item, a as string, lab)" :disabled="!can(entPerm(E.name, a as string))">{{ lab }}</el-button>
+          <el-button v-for="(lab, a) in acts(E.name, detail.item)" :key="a" type="primary" plain size="small" @click="doAction(E.name, detail.item, a as string, lab)" :disabled="!can(actPerm(E.name, a as string))">{{ lab }}</el-button>
           <el-button v-if="E.name === 'insp_record' && canDo('update')" size="small" type="primary" plain data-tour="ent-insp-values" @click="openValues">{{ $t('entityPage.enterInspectionValues') }}</el-button>
           <el-button v-if="E.name === 'part' || (detail.item?.sn && E.name !== 'part')" size="small" @click="router.push('/trace?sn=' + detail.item?.sn)">{{ $t('common.traceability') }}</el-button>
           <el-button v-if="E.name === 'work_order'" size="small" @click="router.push('/production/gantt')">{{ $t('entityPage.schedulingGantt') }}</el-button>
@@ -78,6 +78,7 @@
               <el-dropdown-item :divided="!!printTpls.length" :command="null">{{ $t('entityPage.printPlain') }}</el-dropdown-item>
             </el-dropdown-menu></template>
           </el-dropdown>
+          <RecordHistory v-if="!E.internal" :entity="E.name" :id="detail.item.id" :title="labelOf(detail.item)" />
           <span class="grow" />
           <el-button v-if="!E.internal && canDo('create')" size="small" data-test="ent-copy" @click="copyRow(detail.item)"><el-icon><CopyDocument /></el-icon>{{ $t('common.copy') }}</el-button>
           <el-button v-if="!E.internal && canDo('update')" size="small" @click="openForm(detail.item)"><el-icon><Edit /></el-icon>{{ $t('entityPage.edit') }}</el-button>
@@ -90,6 +91,10 @@
             <Cell :f="f" :row="detail.item" full />
           </el-descriptions-item>
         </el-descriptions>
+        <p v-if="detail.item.created_at || detail.item.created_by" class="ent-stamp small muted" data-test="ent-stamp">
+          {{ $t('entityPage.createdBy', [stampWho(detail.item, 'created_by'), detail.item.created_at || '']) }}
+          <template v-if="detail.item.updated_at || detail.item.updated_by"> · {{ $t('entityPage.updatedBy', [stampWho(detail.item, 'updated_by'), detail.item.updated_at || '']) }}</template>
+        </p>
         <div data-tour="ent-children"><template v-for="(items, child) in detail.children" :key="child">
           <h4 class="child-h">{{ ent(child as string)?.label }} <small>{{ $t('common.n03', [items.length]) }}</small>
             <el-button v-if="!ent(child as string)?.internal && can(entPerm(child as string, 'create'))" size="small" link type="primary" @click="addChild(child as string)">{{ $t('entityPage.new2') }}</el-button></h4>
@@ -97,10 +102,17 @@
             <el-table-column v-for="f in childCols(child as string)" :key="f.name" :label="f.label" :min-width="colWidth(f)">
               <template #default="{ row }"><Cell :f="f" :row="row" /></template>
             </el-table-column>
-            <el-table-column v-if="Object.keys(ent(child as string)?.actions || {}).length || !ent(child as string)?.internal" label="" width="150" fixed="right">
+            <el-table-column v-if="Object.keys(ent(child as string)?.actions || {}).length || !ent(child as string)?.internal" label="" :width="kidActW(child as string)" fixed="right">
               <template #default="{ row }">
-                <el-button v-for="(lab, a) in acts(child as string, row)" v-show="can(entPerm(child as string, a as string))" :key="a" link type="primary" size="small" @click="doAction(child as string, row, a as string, lab)">{{ lab }}</el-button>
-                <el-button v-if="!ent(child as string)?.internal && can(entPerm(child as string, 'update'))" link size="small" @click="openForm(row, child as string)">{{ $t('common.edit') }}</el-button>
+                <!-- At most two action buttons in the row; the rest go into "More", so Edit / Delete never get pushed out of the cell -->
+                <el-button v-for="[a, lab] in kidActs(child as string, row).main" :key="a" link type="primary" size="small" :data-test="'kid-act-' + a" @click="doAction(child as string, row, a, lab)">{{ lab }}</el-button>
+                <el-dropdown v-if="kidActs(child as string, row).more.length" trigger="click" :data-test="'kid-more-' + child" @command="(a: string) => doAction(child as string, row, a, kidActs(child as string, row).labels[a])">
+                  <el-button link type="primary" size="small" class="kid-more">{{ $t('entityPage.moreActs') }}<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+                  <template #dropdown><el-dropdown-menu>
+                    <el-dropdown-item v-for="[a, lab] in kidActs(child as string, row).more" :key="a" :command="a" :data-test="'kid-act-' + a">{{ lab }}</el-dropdown-item>
+                  </el-dropdown-menu></template>
+                </el-dropdown>
+                <el-button v-if="!ent(child as string)?.internal && can(entPerm(child as string, 'update'))" link size="small" :data-test="'child-edit-' + child" @click="openForm(row, child as string)">{{ $t('common.edit') }}</el-button>
                 <el-popconfirm v-if="!ent(child as string)?.internal && can(entPerm(child as string, 'delete'))" :title="$t('entityPage.deleteThisRecord')" @confirm="removeChild(child as string, row)">
                   <template #reference><el-button link type="danger" size="small" :data-test="'child-del-' + child">{{ $t('common.delete') }}</el-button></template>
                 </el-popconfirm>
@@ -118,8 +130,8 @@
           <el-form-item v-for="f in g.fields" :key="f.name" :label="f.label" :required="f.req" :class="{ wide: f.t === 'text' || f.t === 'json' }" :data-field="f.name" :title="f.t === 'int' || f.t === 'float' ? f.hint || undefined : undefined">
             <el-input v-if="f.auto && !form.id" disabled :placeholder="$t('entityPage.autoGenerated')" />
             <span v-else-if="f.roRole" class="muted">{{ form[f.name + '__label'] || form[f.name] || '—' }}</span>
-            <el-select v-else-if="f.t === 'enum'" :model-value="form[f.name]" clearable style="width:100%" @update:model-value="(v: any) => setField(f, v)"><el-option v-for="(v, k) in f.enum" :key="k" :label="v" :value="k" /></el-select>
-            <RefSelect v-else-if="f.t === 'ref'" :model-value="form[f.name]" :entity="f.ref" :label="form[f.name + '__label']" :filter="refFilter(f, form)" :data-test="'ref-' + f.name"
+            <el-select v-else-if="f.t === 'enum'" :model-value="form[f.name]" clearable style="width:100%" @update:model-value="(v: any) => setField(f, v)"><el-option v-for="[k, v] in enumOpts(f, form[f.name])" :key="k" :label="v" :value="k" /></el-select>
+            <RefSelect v-else-if="f.t === 'ref'" :model-value="form[f.name]" :entity="f.ref" :label="form[f.name + '__label']" :filter="refFilter(f, form)" :view="productView(formEntity, f)" :data-test="'ref-' + f.name"
               @update:model-value="(v: any) => setField(f, v)" />
             <PickSelect v-else-if="f.pick" :model-value="form[f.name]" :kind="f.pick" :many="f.many" :path="formEntity + '.' + f.name" :ctx="byCtx(f, form)" :data-test="'pick-' + f.name"
               @update:model-value="(v: any) => setField(f, v)" />
@@ -143,8 +155,8 @@
       <el-form label-width="96px">
         <el-form-item :label="$t('entityPage.field')"><el-select v-model="batch.field" filterable style="width:100%"><el-option v-for="f in batchFields" :key="f.name" :label="f.label" :value="f.name" /></el-select></el-form-item>
         <el-form-item v-if="batchF" :label="$t('entityPage.newValue')">
-          <el-select v-if="batchF.t === 'enum'" v-model="batch.value" clearable style="width:100%"><el-option v-for="(v, k) in batchF.enum" :key="k" :label="v" :value="k" /></el-select>
-          <RefSelect v-else-if="batchF.t === 'ref'" v-model="batch.value" :entity="batchF.ref" />
+          <el-select v-if="batchF.t === 'enum'" v-model="batch.value" clearable style="width:100%"><el-option v-for="[k, v] in enumOpts(batchF)" :key="k" :label="v" :value="k" /></el-select>
+          <RefSelect v-else-if="batchF.t === 'ref'" v-model="batch.value" :entity="batchF.ref" :view="productView(E.name, batchF)" />
           <el-input-number v-else-if="batchF.t === 'int' || batchF.t === 'float'" v-model="batch.value" :controls="false" style="width:100%" />
           <el-switch v-else-if="batchF.t === 'bool'" v-model="batch.value" />
           <el-date-picker v-else-if="batchF.t === 'date'" v-model="batch.value" type="date" value-format="YYYY-MM-DD" style="width:100%" />
@@ -158,13 +170,14 @@
     <el-dialog v-model="actOpen" :title="act.label" width="min(480px, 96vw)">
       <el-form label-width="96px">
         <el-form-item v-for="f in act.fields" :key="f.name" :label="f.label">
-          <RefSelect v-if="f.t === 'ref'" v-model="act.body[f.name]" :entity="f.ref" />
+          <RefSelect v-if="f.t === 'ref'" v-model="act.body[f.name]" :entity="f.ref" :label="act.labels?.[f.name]" :data-test="'act-' + f.name" />
           <el-select v-else-if="f.t === 'enum'" v-model="act.body[f.name]" style="width:100%"><el-option v-for="(v, k) in f.enum" :key="k" :label="v" :value="k" /></el-select>
           <el-date-picker v-else-if="f.t === 'date'" v-model="act.body[f.name]" type="date" value-format="YYYY-MM-DD" :placeholder="f.hint" style="width:100%" :data-test="'act-' + f.name" />
           <el-date-picker v-else-if="f.t === 'datetime'" v-model="act.body[f.name]" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" :placeholder="f.hint" style="width:100%" />
           <el-switch v-else-if="f.t === 'bool'" v-model="act.body[f.name]" />
           <PickSelect v-else-if="f.pick" v-model="act.body[f.name]" :kind="f.pick" :many="f.many" />
-          <el-input v-else v-model="act.body[f.name]" :type="f.t === 'text' ? 'textarea' : 'text'" :placeholder="f.hint" />
+          <el-input v-else v-model="act.body[f.name]" :type="f.t === 'text' ? 'textarea' : 'text'" :placeholder="f.hint" :data-test="'act-' + f.name" />
+          <div v-if="f.note" class="act-note">{{ f.note }}</div>
         </el-form-item>
       </el-form>
       <template #footer><el-button @click="actOpen = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :loading="act.busy" @click="runAction">{{ $t('common.ok') }}</el-button></template>
@@ -195,14 +208,17 @@ import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'v
 import { useRoute, useRouter } from 'vue-router';
 import { aiOn } from '../ai';
 import { askAssistant, canWrite, del, ent, get, post, put, session, setAssistantRecord, tok } from '../api';
-import { can, entPerm } from '../perm';
+import { actPerm, can, entPerm } from '../perm';
+import { density, pillPx, widest } from '../tableWidth';
 import RefSelect from '../components/RefSelect.vue';
 import PickSelect from '../components/PickSelect.vue';   // text fields with master data behind them (units, currencies, roles, job posts, operations): pick, don't type
 import { decText } from '../decimal';
+import { enumOpts } from '../enumOpts';                 // option fields: options switched off in Dictionaries are not listed
 import { byCtx, filterQs, refFilter } from '../components/cascade';     // cascading fields: a child lists only what belongs to the chosen parent
 import CfFile from '../impl/CfFile.vue';                    // M3: file type for custom fields
 import { hiddenFor, layoutGroups, missingRequired } from '../impl/forms';    // M3: form config (groups, role-based required / hidden / read-only)
 import InspGaugeSelect from '../components/exec/InspGaugeSelect.vue';
+import RecordHistory from '../components/RecordHistory.vue';          // change history of the record and its lines (operation log)
 import DocFlow from '../components/DocFlow.vue';          // document conversion: push / pull / upstream-downstream links (smartmom/docflow)
 import { ALL_NAV, bySystem } from '../layout/nav';
 import { worded } from '../layout/docWording';          // "by system" scheme: document wording (drafting → submit → approve → close order / return)
@@ -251,15 +267,34 @@ const detailFields = computed(() => shownFields.value.filter((f: any) => f.name 
 const formFields = computed(() => (ent(formEntity.value)?.fields || []).filter((f: any) => !f.ro));
 const formGroups = computed(() => layoutGroups(ent(formEntity.value), formFields.value));
 const detailTitle = computed(() => detail.value?.item ? $t('common.n012', [E.value?.label || '', labelOf(detail.value.item)]) : '');
+// Who created / last changed the record (account names; crud.attach_labels adds the person's name)
+const stampWho = (r: any, k: string) => r?.[k + '__label'] || r?.[k] || '\u2014';
 const labelOf = (r: any) => !r ? '' : r.code ? `${r.code}${r.name ? ' ' + r.name : ''}` : r.sn || r.name || r.title || r.username || '#' + r.id;
 // Column width: by field type, widened for long header labels (Vietnamese / English) so the label and the sort caret fit
-const labelPx = (s: string) => Array.from(String(s || '')).reduce((w, c) => w + (c.charCodeAt(0) >= 0x2e80 ? 13 : 7.2), 0);
+const labelPx = (s: string) => Array.from(String(s || '')).reduce((w, c) => w + (c.charCodeAt(0) >= 0x2e80 ? 13 : 7.2), 0) * density();
+// Option columns: wide enough for the longest option, so that a status pill never gets an ellipsis (it looked like a button)
+const isPill = (f: any) => f.t === 'enum' && (STATUS_NAMES.includes(f.name) || f.name === 'level');
+const enumW = (f: any) => { const ls = Object.values(f.enum || {}); return f.t !== 'enum' || !ls.length ? 0 : isPill(f) ? Math.min(300, pillPx(ls) + 26) : Math.min(200, Math.ceil(widest(ls, 13)) + 26); };
 const colWidth = (f: any) => Math.max(f.t === 'datetime' ? 150 : f.t === 'ref' ? 140 : f.name === 'code' || f.name === 'sn' ? 130 : f.t === 'enum' || f.t === 'bool' ? 90 : 110,
-  Math.min(200, Math.ceil(labelPx(f.label)) + 46));
+  Math.min(200, Math.ceil(labelPx(f.label)) + 46), enumW(f));
+// Detail tables whose most useful columns are not the first ten list columns (work order operations: workstation, mold, dispatch state)
+const CHILD_COLS: Record<string, string[]> = {
+  wo_op: ['seq', 'process', 'station_group', 'workstation', 'tooling', 'qty_plan', 'qty_good', 'status', 'dispatch', 'assignee', 'plan_start'],
+};
 const childCols = (c: string) => {
   const fk = (E.value?.children || []).find((x: any) => x[0] === c)?.[1], h = hiddenFor(ent(c));
-  return (worded(ent(c))?.fields || []).filter((f: any) => f.list !== false && !['text', 'json'].includes(f.t) && f.name !== fk && !h.has(f.name)).slice(0, 10);
+  const fs = (worded(ent(c))?.fields || []).filter((f: any) => f.list !== false && !['text', 'json'].includes(f.t) && f.name !== fk && !h.has(f.name));
+  const pick = CHILD_COLS[c];
+  if (pick) return pick.map((n) => fs.find((f: any) => f.name === n)).filter(Boolean);
+  return fs.slice(0, 10);
 };
+// Row actions in a detail table: available + permitted ones; two fit in the cell, more than two → the first one plus a "More" menu
+function kidActs(child: string, row: any) {
+  const all = Object.entries(acts(child, row)).filter(([a]) => can(actPerm(child, a))) as [string, string][];
+  const n = all.length <= 2 ? all.length : 1;
+  return { main: all.slice(0, n), more: all.slice(n), labels: Object.fromEntries(all) };
+}
+const kidActW = (child: string) => (Object.keys(ent(child)?.actions || {}).length ? 210 : 120);
 
 const Cell = defineComponent({
   props: { f: Object, row: Object, full: Boolean },
@@ -268,8 +303,8 @@ const Cell = defineComponent({
       const f = p.f, v = p.row[f.name];
       if (v === null || v === undefined || v === '') return h('span', { class: 'muted' }, '—');
       if (f.t === 'ref') return h('span', p.row[f.name + '__label'] || '#' + v);
-      if (f.pick && p.row[f.name + '__label']) return h('span', { title: String(v) }, p.row[f.name + '__label']);     // roles: names, codes on hover
-      if (f.t === 'enum') return STATUS_NAMES.includes(f.name) || f.name === 'level' ? h('span', { class: 'tag-st st-' + v }, f.enum?.[v] || v) : h('span', f.enum?.[v] || v);
+      if (f.pick && p.row[f.name + '__label']) return h('span', { title: String(v) }, p.row[f.name + '__label']);     // accounts / roles: names, codes on hover
+      if (f.t === 'enum') return isPill(f) ? h('span', { class: 'tag-st st-' + v }, f.enum?.[v] || v) : h('span', f.enum?.[v] || v);
       if (f.t === 'bool') return h('span', { class: v ? 'ok' : 'muted' }, v ? '✓' : '—');
       if (f.t === 'float' && f.dec != null) return h('span', { class: 'mono' }, decText(v, f.dec));     // dec 0 (BOM usage): every decimal there is
       if (f.t === 'float') return h('span', { class: 'mono' }, Math.abs(v) >= 100 ? (+v).toFixed(1) : (+v).toFixed(Math.abs(v) < 1 ? 4 : 2).replace(/0+$/, '').replace(/\.$/, ''));
@@ -357,6 +392,8 @@ async function setField(f: any, v: any) {
   }
   for (const d of fields) if (d.ref_from === f.name && form[d.name]) { form[d.name] = null; delete form[d.name + '__label']; }
 }
+// Work orders are opened for semi-finished and finished products only
+const productView = (entity: string, field: any) => entity === 'work_order' && field.name === 'product' ? 'work_products' : undefined;
 function openForm(row?: any, entity?: string) {
   formEntity.value = entity || props.entity;
   copyFrom.value = null;
@@ -390,6 +427,12 @@ function addChild(child: string) {
   openForm(undefined, child);
   form[ch[1]] = ch[2] ? detail.value.item[ch[2]] : detail.value.item.id;
   form[ch[1] + '__label'] = labelOf(detail.value.item);
+  // Line number / order: continue after the last line in the list's own step (10, 20, 30... or 1, 2, 3...), so a new line does not clash with line 10
+  const fe = ent(child);
+  if (fe?.fields?.some((f: any) => f.name === 'seq' && f.t === 'int' && !f.ro)) {
+    const seqs = (detail.value.children?.[child] || []).map((r: any) => Number(r.seq)).filter((n: number) => n > 0) as number[];
+    if (seqs.length) form.seq = Math.max(...seqs) + (seqs.every((n) => n % 10 === 0) ? 10 : 1);
+  }
 }
 const saving = ref(false);          // a second click while the first request runs would save the record twice
 async function save() {
@@ -495,7 +538,11 @@ async function removeChild(child: string, row: any) {
 const ACTION_WHEN: Record<string, (r: any) => boolean> = {
   'work_order.release': (r) => r.status === 'draft', 'work_order.cancel': (r) => ['draft', 'released'].includes(r.status),
   'work_order.close': (r) => ['in_progress', 'completed', 'released'].includes(r.status),
-  'wo_op.dispatch': (r) => r.status !== 'done',
+  // work order operations: assign only while not yet sent (or after a rejection / a recall) and not started; recall before the start;
+  // "send" is the same as "dispatch" here (dispatch = assign and send), so it is not shown twice. Same rule on the server (mes_ext/floor.assign_block)
+  'wo_op.dispatch': (r) => !['done', 'running'].includes(r.status) && !r.act_start && [null, undefined, '', 'pending', 'rejected'].includes(r.dispatch),
+  'wo_op.send': () => false,
+  'wo_op.recall': (r) => !['done', 'running'].includes(r.status) && !r.act_start && ['sent', 'accepted'].includes(r.dispatch),
   'ncr.rework': (r) => r.status !== 'closed', 'ncr.scrap': (r) => r.status !== 'closed', 'ncr.concession': (r) => r.status !== 'closed', 'ncr.close': (r) => r.status !== 'closed',
   'repair_order.assign': (r) => r.status === 'reported', 'repair_order.start': (r) => ['reported', 'assigned'].includes(r.status),
   'repair_order.finish': (r) => r.status === 'repairing', 'repair_order.verify': (r) => r.status === 'done',
@@ -517,8 +564,9 @@ function acts(entity: string, row: any) {
   return Object.fromEntries(Object.entries(all).filter(([a]) => when(a)(row) && !done(a)));
 }
 const ACTION_FORM: Record<string, any[]> = {
-  'wo_op.dispatch': [{ name: 'assignee', label: $t('entityPage.assignTo'), t: 'ref', ref: 'employee' }],
+  'wo_op.dispatch': [{ name: 'assignee', label: $t('entityPage.assignTo'), t: 'ref', ref: 'employee', fromRow: true }],
   'repair_order.assign': [{ name: 'assignee', label: $t('entityPage.repairedBy'), t: 'ref', ref: 'employee' }],
+  'mbom.copy': [{ name: 'version', label: $t('entityPage.newVersion') }],
   'repair_order.finish': [{ name: 'cause', label: $t('entityPage.failureCause'), t: 'text' }, { name: 'solution', label: $t('entityPage.fixApplied'), t: 'text' }],
   'ncr.rework': [{ name: 'remark', label: $t('entityPage.reworkInstructions') }], 'ncr.scrap': [{ name: 'remark', label: $t('entityPage.scrapNote') }], 'ncr.concession': [{ name: 'remark', label: $t('entityPage.concessionNote') }],
   'maint_plan.execute': [{ name: 'result', label: $t('common.result'), t: 'enum', enum: { ok: $t('common.normal'), abnormal: $t('common.abnormal') } }, { name: 'notes', label: $t('common.description'), t: 'text' }],
@@ -530,11 +578,40 @@ const ACTION_FORM: Record<string, any[]> = {
 };
 async function doAction(entity: string, row: any, name: string, label: any) {
   const fields = ACTION_FORM[`${entity}.${name}`] || ent(entity)?.action_forms?.[name];          // action_forms: parameter forms declared by backend packages in /api/meta
-  Object.assign(act, { entity, row, name, tool: '', label: $t('common.n012', [label, labelOf(row)]), fields: fields || [], body: {}, busy: false });
-  for (const f of fields || []) if (f.default) act.body[f.name] = f.default; else if (f.fill) act.body[f.name] = fillValue(f.fill);
+  Object.assign(act, { entity, row, name, tool: '', label: $t('common.n012', [label, labelOf(row)]), fields: fields || [], body: {}, labels: {}, busy: false });
+  for (const f of fields || []) {
+    if (f.fromRow && row?.[f.name] != null) { act.body[f.name] = row[f.name]; act.labels[f.name] = row[f.name + '__label']; }          // e.g. dispatch: the person already planned
+    else if (f.default) act.body[f.name] = f.default; else if (f.fill) act.body[f.name] = fillValue(f.fill);
+  }
+  if (entity === 'mbom' && name === 'copy') await suggestVersion(row);
   if (fields) { actOpen.value = true; return; }
   await ElMessageBox.confirm($t('entityPage.confirm0', [label]), labelOf(row));
   await runAction();
+}
+// Copy a manufacturing BOM as a new version: the new version number is typed by the user (V3, or a minor version such as V2.1);
+// suggested = the copied version plus one, or after the highest one if that is taken. The server refuses a number the product already has.
+function bumpVersion(v: string) {
+  const m = /^([A-Za-z]*)(\d+)(?:\.(\d+))?$/.exec((v || '').trim());
+  if (m) return m[3] !== undefined ? `${m[1]}${m[2]}.${Number(m[3]) + 1}` : `${m[1]}${Number(m[2]) + 1}`;
+  return /^[A-Ya-y]$/.test((v || '').trim()) ? String.fromCharCode(v.trim().charCodeAt(0) + 1) : '';
+}
+async function suggestVersion(row: any) {
+  let have: string[] = [];
+  try {
+    const qs = new URLSearchParams({ size: '200', f_product: String(row.product ?? '') });
+    if (row.usage) qs.set('f_usage', row.usage);
+    have = ((await get('/api/e/mbom?' + qs, true)).items || []).filter((r: any) => (r.plant || 0) === (row.plant || 0)).map((r: any) => String(r.version || '').trim());
+  } catch { /* suggestion only */ }
+  const taken = new Set(have.map((v) => v.toUpperCase()));
+  let v = bumpVersion(row.version);
+  if (!v || taken.has(v.toUpperCase())) {
+    const nums = have.map((x) => /^V(\d+)(?:\.\d+)?$/i.exec(x)).filter(Boolean).map((m: any) => Number(m[1]));
+    let n = (nums.length ? Math.max(...nums) : have.length) + 1;
+    while (taken.has(`V${n}`)) n++;
+    v = `V${n}`;
+  }
+  act.body.version = v;
+  act.fields = [{ name: 'version', label: $t('entityPage.newVersion'), note: $t('entityPage.newVersionHint', [have.join(', ') || '-']) }];
 }
 async function runAction() {
   act.busy = true;
@@ -597,6 +674,7 @@ onMounted(() => {
 
 <style scoped>
 .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; } .grow { flex: 1; }
+.ent-stamp { margin: 8px 2px 0; }
 .child-h { margin: 18px 0 6px; font-size: var(--hm-fs-md); display: flex; align-items: center; gap: 8px; } .child-h small { color: var(--hm-text-3); font-weight: 400; font-size: var(--hm-fs-xs); }
 .ent-q { width: calc(220px * var(--hm-scale)); } .ent-f { width: calc(132px * var(--hm-scale)); }
 .ent-card { margin-top: var(--hm-gap); padding: 0; overflow: hidden; }
@@ -611,4 +689,5 @@ onMounted(() => {
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; } .form-grid .wide { grid-column: 1 / -1; }
 .form-group-t { font-weight: 600; color: var(--hm-text-2); margin: 6px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--hm-hairline); }
 @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } }
+.act-note { width: 100%; margin-top: 4px; font-size: var(--hm-fs-xs); line-height: 1.5; color: var(--hm-text-3); }
 </style>

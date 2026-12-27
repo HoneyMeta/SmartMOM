@@ -1238,7 +1238,9 @@
   "workstationTerminal": "Workstation terminal",
   "yes": "Yes",
   "zoomIn": "Zoom in",
-  "zoomOut": "Zoom out"
+  "zoomOut": "Zoom out",
+  "actions": "Actions",
+  "more": "More"
  },
  "complaints": {
   "actions": "Actions",
@@ -1799,7 +1801,12 @@
   "print": "Print",
   "default": "default",
   "printPlain": "Plain print (no template)",
-  "secretOnce": "Save it now (shown only once)"
+  "secretOnce": "Save it now (shown only once)",
+  "createdBy": "Created by {0} at {1}",
+  "updatedBy": "Last changed by {0} at {1}",
+  "moreActs": "More",
+  "newVersion": "New version",
+  "newVersionHint": "Existing versions: {0}. A minor version such as V2.1 is fine"
  },
  "erpAiActions": {
   "ai": " (AI)",
@@ -6666,7 +6673,7 @@
  },
  "dicts": {
   "title": "Dictionaries",
-  "sub": "Every option list in the system (document types, statuses, categories…). Built-in and industry-template options stay; add options here and switch the added ones off again.",
+  "sub": "Every option list in the system (document types, statuses, categories…). Built-in and industry-template options cannot be deleted but can be hidden; you can also add options here.",
   "lists": "Option lists",
   "search": "Search objects, fields",
   "key": "Key",
@@ -6679,7 +6686,10 @@
   "enable": "Enable",
   "add": "Add option",
   "pick": "Pick an option list on the left",
-  "free": "Common values offered in the form. The form also takes a value typed by hand; values added here join the list."
+  "free": "Common values offered in the form. The form also takes a value typed by hand; values added here join the list.",
+  "shown": "Shown",
+  "shownTip": "Options switched off are not offered in form, filter and batch-edit drop-downs; records that already have them still show them, and import and the API still accept them. Built-in and industry-template options can be switched off too.",
+  "roTip": "The system sets this field (for example a document status), so its options cannot be hidden."
  },
  "esignPolicy": {
   "title": "E-signature Policy",
@@ -6887,7 +6897,7 @@
   "assignTitle": "Assign {0}-{1}",
   "batchSend": "Send selected ({0})",
   "byPlan": "Dispatch by plan",
-  "cancel": "Withdraw",
+  "cancel": "Recall dispatch",
   "conflict": "Conflict",
   "conflicts": "{0} tasks have scheduling conflicts",
   "dispatch": "Dispatch",
@@ -9997,5 +10007,12 @@
   "proto_tags": "Point table",
   "proto_sim": "Simulator",
   "opsBoard": "Operations board"
+ },
+ "recordHistory": {
+  "title": "History",
+  "titleOf": "Change history · {0}",
+  "empty": "No changes recorded yet",
+  "note": "Creation, changes, deletion and actions of this record and its lines, newest first (from the operation log).",
+  "more": "Only the latest {0} entries are listed. See the operation log for earlier ones."
  }
 }

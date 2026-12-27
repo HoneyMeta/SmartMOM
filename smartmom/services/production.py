@@ -31,13 +31,20 @@ def release(c, wo, body, user):
     if not route:
         r = db.get(c, 'route', product=wo['product'], status='active')
         route = r['id'] if r else None
-    if not route:
+    ot = TABLES['wo_op']
+    mine = db.rows(c, 'wo_op', order=ot.c.seq, work_order=wo['id'])          # 草稿时手工加的工序：保留
+    if not route and not mine:
         raise HTTPException(400, _tr('这个产品还没有生效的工艺路线'))
-    steps = db.rows(c, 'route_step', order=TABLES['route_step'].c.seq, route=route)
-    c.execute(TABLES['wo_op'].delete().where(TABLES['wo_op'].c.work_order == wo['id']))
-    for i, s in enumerate(steps):
+    seqs = {o['seq'] for o in mine}
+    for s in (db.rows(c, 'route_step', order=TABLES['route_step'].c.seq, route=route) if route else []):
+        if s['seq'] in seqs:          # 手工加了同一个顺序号的工序：用手工的替掉工艺路线这一步（不填顺序的手工工序排在路线最后一步之后）
+            continue
         db.insert(c, 'wo_op', {'work_order': wo['id'], 'seq': s['seq'], 'process': s['process'], 'station_group': s['station_group'],
-                               'qty_plan': wo['qty'], 'qty_good': 0, 'qty_ng': 0, 'status': 'ready' if i == 0 else 'waiting'}, raw=True)
+                               'qty_plan': wo['qty'], 'qty_good': 0, 'qty_ng': 0, 'status': 'waiting'}, raw=True)
+    steps = db.rows(c, 'wo_op', order=ot.c.seq, work_order=wo['id'])
+    for i, o in enumerate(steps):
+        db.update(c, 'wo_op', o['id'], {'status': 'ready' if i == 0 else 'waiting', 'qty_plan': o['qty_plan'] or wo['qty'],
+                                         'qty_good': o['qty_good'] or 0, 'qty_ng': o['qty_ng'] or 0}, raw=True)
     db.update(c, 'work_order', wo['id'], {'route': route, 'status': 'released', 'released_at': clock.now(),
                                           'start_plan': wo['start_plan'] or clock.now()}, raw=True)
     from .. import seed_biz
@@ -59,11 +66,7 @@ def cancel(c, wo, body, user):
     db.update(c, 'work_order', wo['id'], {'status': 'cancelled'}, raw=True)
 
 
-@action('wo_op', 'dispatch')
-def dispatch(c, op, body, user):
-    if not body.get('assignee'):
-        raise HTTPException(400, _tr('请选择派工对象'))
-    db.update(c, 'wo_op', op['id'], {'assignee': int(body['assignee']), 'status': 'ready' if op['status'] == 'waiting' else op['status']}, raw=True)
+# 工单工序"派工"（指定人员并下发）在 mes_ext/floor.py，和任务派工页同一条规则
 
 
 def schedule(c, overrides=None):
@@ -99,7 +102,7 @@ def board(user=Depends(current_user)):
             wo['ops'] = out(ops)
             last = ops[-1]['plan_end'] if ops else None
             wo['eta'] = db.jsonable(last)
-            wo['late'] = bool(last and wo['due'] and last > wo['due'])
+            wo['late'] = bool(not wo.get('production_complete') and last and wo['due'] and last > wo['due'])
     return out(wos)
 
 

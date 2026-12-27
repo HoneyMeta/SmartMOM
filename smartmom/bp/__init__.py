@@ -104,7 +104,7 @@ def install(app):
     from . import api, exc, flows, labels, misc, policy, prep, quality, queries  # noqa: F401  （登记实体动作和钩子）
     policy.install()
     app.include_router(api.router)
-    for lst, fn in ((crud.SAVE_HOOKS, _on_save), (crud.ACTION_HOOKS, _on_action), (crud.GUARDS, _guard)):
+    for lst, fn in ((crud.SAVE_HOOKS, _on_save), (crud.ACTION_HOOKS, _on_action), (crud.GUARDS, _guard), (crud.LABEL_HOOKS, flows.progress_labels)):
         if fn not in lst:
             lst.append(fn)
     from ..wm import docs as wm_docs

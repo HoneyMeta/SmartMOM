@@ -1238,7 +1238,9 @@
   "workstationTerminal": "Thiết bị đầu cuối tại trạm",
   "yes": "Có",
   "zoomIn": "Phóng to",
-  "zoomOut": "Thu nhỏ"
+  "zoomOut": "Thu nhỏ",
+  "actions": "Thao tác",
+  "more": "Thêm"
  },
  "complaints": {
   "actions": "Thao tác",
@@ -1799,7 +1801,12 @@
   "print": "In",
   "default": "mặc định",
   "printPlain": "In theo trường (không mẫu)",
-  "secretOnce": "Lưu ngay (chỉ hiện một lần)"
+  "secretOnce": "Lưu ngay (chỉ hiện một lần)",
+  "createdBy": "Tạo bởi {0} lúc {1}",
+  "updatedBy": "Sửa lần cuối bởi {0} lúc {1}",
+  "moreActs": "Thêm",
+  "newVersion": "Phiên bản mới",
+  "newVersionHint": "Các phiên bản đã có: {0}. Có thể nhập phiên bản nhỏ, ví dụ V2.1"
  },
  "erpAiActions": {
   "ai": " (AI)",
@@ -6666,7 +6673,7 @@
  },
  "dicts": {
   "title": "Từ điển",
-  "sub": "Mọi danh sách tùy chọn (loại chứng từ, trạng thái, phân loại…). Tùy chọn có sẵn và từ mẫu ngành được giữ; thêm tùy chọn tại đây và có thể tắt lại.",
+  "sub": "Mọi danh sách tùy chọn (loại chứng từ, trạng thái, phân loại…). Tùy chọn có sẵn và từ mẫu ngành không xóa được nhưng có thể ẩn; cũng có thể thêm tùy chọn tại đây.",
   "lists": "Danh sách tùy chọn",
   "search": "Tìm đối tượng, trường",
   "key": "Mã",
@@ -6679,7 +6686,10 @@
   "enable": "Bật",
   "add": "Thêm tùy chọn",
   "pick": "Chọn danh sách bên trái",
-  "free": "Các giá trị thường dùng hiển thị trong biểu mẫu. Biểu mẫu vẫn cho phép tự nhập; giá trị thêm ở đây sẽ có trong danh sách."
+  "free": "Các giá trị thường dùng hiển thị trong biểu mẫu. Biểu mẫu vẫn cho phép tự nhập; giá trị thêm ở đây sẽ có trong danh sách.",
+  "shown": "Hiển thị",
+  "shownTip": "Tùy chọn bị tắt sẽ không xuất hiện trong danh sách chọn của biểu mẫu, bộ lọc và sửa hàng loạt; bản ghi đã có giá trị này vẫn hiển thị bình thường, nhập dữ liệu và API vẫn chấp nhận. Có thể tắt cả tùy chọn có sẵn và tùy chọn của mẫu ngành.",
+  "roTip": "Trường này do hệ thống cập nhật (ví dụ trạng thái chứng từ) nên không thể ẩn tùy chọn."
  },
  "esignPolicy": {
   "title": "Chính sách chữ ký điện tử",
@@ -9997,5 +10007,12 @@
   "proto_tags": "Bảng điểm",
   "proto_sim": "Mô phỏng",
   "opsBoard": "Bảng vận hành"
+ },
+ "recordHistory": {
+  "title": "Lịch sử",
+  "titleOf": "Lịch sử thay đổi · {0}",
+  "empty": "Chưa có thay đổi nào",
+  "note": "Tạo mới, sửa, xóa và thao tác của bản ghi này và các dòng chi tiết, mới nhất trước (từ nhật ký thao tác).",
+  "more": "Chỉ hiển thị {0} mục gần nhất. Xem các mục cũ hơn trong nhật ký thao tác."
  }
 }

@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from fastapi import HTTPException
 
 from .. import db
-from ..crud import action
+from ..crud import action, view
 from ..i18n import _tr
 from ..schema import TABLES
 from ..services.warehouse import device_stocked
@@ -33,6 +33,29 @@ def completed_qty(c, wo) -> float:
     ops = db.rows(c, 'wo_op', order=TABLES['wo_op'].c.seq.desc(), limit=1, work_order=wo['id'])
     last = float(ops[0]['qty_good'] or 0) if ops else 0.0
     return max(float(wo.get('qty_done') or 0), last)
+
+
+@view('material', 'work_products', '生产工单')
+def work_products(t):
+    """工单选产品时只列半成品和成品（在搜索、分页之前筛）；采购、领料和以前的工单不受影响。"""
+    return t.c.mtype.in_(('semi', 'fg'))
+
+
+def progress_labels(c, entity, items):
+    """crud.LABEL_HOOKS：工单列表、详情、看板、驾驶舱的“完工”和生产入库同一个口径（completed_qty）——人工、扫码、终端报工的工单取最后一道工序的合格累计。
+    只改查询结果，库里的设备计数不动。production_complete = 数量已经做够、工单还没关。"""
+    if entity != 'work_order' or not items:
+        return
+    ot = TABLES['wo_op']
+    rows = [w for w in items if w.get('id') and 'qty_done' in w]
+    for i in range(0, len(rows), 400):
+        part = rows[i:i + 400]
+        rank = sa.func.row_number().over(partition_by=ot.c.work_order, order_by=(ot.c.seq.desc(), ot.c.id.desc()))
+        q = sa.select(ot.c.work_order, ot.c.qty_good, rank.label('pos')).where(ot.c.work_order.in_([w['id'] for w in part])).subquery()
+        last = dict(c.execute(sa.select(q.c.work_order, q.c.qty_good).where(q.c.pos == 1)).all())
+        for w in part:
+            w['qty_done'] = max(w.get('qty_done') or 0, last.get(w['id']) or 0)
+            w['production_complete'] = bool(w.get('qty') and w['qty_done'] >= w['qty'] and w.get('status') in ('released', 'in_progress'))
 
 
 def prod_in_device_check(c, h, ls, user=None):

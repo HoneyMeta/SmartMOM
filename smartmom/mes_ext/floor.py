@@ -34,7 +34,7 @@ from .. import db, perms
 from ..auth import current_user
 from ..crud import action, attach_labels, label_of, out
 from ..schema import TABLES
-from ..schema_mes_ext import CHECK_RESULT, PAUSE_CAT, REJECT_REASON
+from ..schema_mes_ext import CHECK_RESULT, DISPATCH_ST, PAUSE_CAT, REJECT_REASON
 from .common import (FW_COMMA, ai_text, current_shift, dt_of, emit, employee_of, fnum, need, notify, notify_employee, now, raise_andon, saved, shift_window,
                      to_date, today, who)
 
@@ -112,12 +112,25 @@ def dispatch_list(day: str = '', status: str = '', dispatch: str = '', group: st
     if d:
         cond.append(sa.or_(sa.and_(ot.c.plan_start < dt_of(d) + timedelta(days=1), sa.or_(ot.c.plan_end.is_(None), ot.c.plan_end >= dt_of(d))), ot.c.status == 'running'))
     with db.engine.connect() as c:
+        for entity in ('work_order', 'wo_op'):          # 数据范围：和工单、工序列表一样，只列自己看得到的
+            scope = perms.scope_cond(user, entity)
+            if scope is not None:
+                cond.append(scope)
+        kw = q.strip().lower()
+        if kw:          # 先按关键词筛再取前 500 条：排在后面的任务也搜得到
+            mt, pt, et = (TABLES[k] for k in ('material', 'process', 'employee'))
+
+            def has(*cols):
+                return sa.func.lower(sa.func.coalesce(cols[0], '') + (' ' + sa.func.coalesce(cols[1], '') if len(cols) > 1 else '')).contains(kw, autoescape=True)
+            cond.append(sa.or_(has(wt.c.code), has(ot.c.station_group),
+                               wt.c.product.in_(sa.select(mt.c.id).where(has(mt.c.code, mt.c.name))),
+                               ot.c.process.in_(sa.select(pt.c.id).where(has(pt.c.name))),
+                               ot.c.assignee.in_(sa.select(et.c.id).where(has(et.c.code, et.c.name)))))
         rows = [dict(r) for r in c.execute(sa.select(ot, wt.c.code.label('wo_code'), wt.c.product.label('product_id'), wt.c.priority.label('priority'))
                                           .join(wt, wt.c.id == ot.c.work_order).where(*cond).order_by(wt.c.priority, ot.c.plan_start, ot.c.seq).limit(500)).mappings()]
         attach_labels(c, 'wo_op', rows)
         prods = {m['id']: f"{m['code']} {m['name']}" for m in db.rows(c, 'material', TABLES['material'].c.id.in_({r['product_id'] for r in rows} or {-1}))}
         procs = {p['id']: p['name'] for p in db.rows(c, 'process')}
-        kw = q.strip().lower()
         res = []
         for r in rows:
             r['product'] = prods.get(r['product_id'], '')
@@ -125,8 +138,6 @@ def dispatch_list(day: str = '', status: str = '', dispatch: str = '', group: st
             r['dispatch'] = r.get('dispatch') or 'pending'
             r['hours'] = round((r['plan_end'] - r['plan_start']).total_seconds() / 3600, 2) if r['plan_start'] and r['plan_end'] else None
             r['conflict'] = bool(r.get('conflicts'))
-            if kw and kw not in ' '.join(str(r.get(k) or '') for k in ('wo_code', 'product', 'process_name', 'assignee__label', 'station_group')).lower():
-                continue
             res.append(r)
         counts = defaultdict(int)
         for r in res:
@@ -136,8 +147,39 @@ def dispatch_list(day: str = '', status: str = '', dispatch: str = '', group: st
     return {'items': out(res), 'counts': dict(counts)}
 
 
+ASSIGNABLE = (None, 'pending', 'rejected')        # 只有这几种派工状态可以派工 / 改派；已下发、已接收的要先撤回，已开工的不能改派
+
+
+def assign_block(c, op):
+    """不能派工的原因（能派工返回 None）。工单详情、任务派工、批量下发、按计划派工、接口都走这一条规则。"""
+    if op['status'] == 'done':
+        return _tr('工序已完成')
+    if op['status'] == 'running' or op.get('act_start'):
+        return _tr('工序已开工，不能再派工或改派')
+    d = op.get('dispatch') or None
+    if d not in ASSIGNABLE:
+        e = db.get(c, 'employee', op['assignee']) if op.get('assignee') else None
+        who_ = f"{e['code']} {e['name']}" if e else _tr('（未指定）')
+        return _tr('工序已派给 {e}（{s}），要改派请先撤回派工', e=who_, s=_tr(DISPATCH_ST.get(d, d)))
+    wo = db.get(c, 'work_order', op['work_order'])
+    if wo and wo['status'] not in ('released', 'in_progress'):
+        return _tr('工单不是已下达 / 生产中，不能派工')
+    return None
+
+
+def recall_block(op):
+    """不能撤回派工的原因（能撤回返回 None）：只撤回已下发 / 已接收、还没开工的。"""
+    if op['status'] in ('running', 'done') or op.get('act_start'):
+        return _tr('工序已开工，不能撤回派工')
+    if (op.get('dispatch') or 'pending') not in ('sent', 'accepted'):
+        return _tr('这个工序还没有下发，不用撤回')
+    return None
+
+
 def _send(c, op, assignee, user):
-    need(op['status'] != 'done', _tr('工序已完成'))
+    b = assign_block(c, op)
+    if b:
+        raise HTTPException(409, b)
     a = int(assignee) if assignee else op['assignee']
     need(a, _tr('请选择派工对象'))
     s = current_shift(c, op['plan_start'] or now())
@@ -158,8 +200,31 @@ def _op_send(c, op, body, user):
     return {'msg': _tr('已下发')}
 
 
+@action('wo_op', 'dispatch')
+def _op_dispatch(c, op, body, user):
+    """派工 = 指定人员并下发到工位终端（和任务派工页的"派工"一样）。"""
+    need(body.get('assignee') or op.get('assignee'), _tr('请选择派工对象'))
+    _send(c, op, body.get('assignee'), user)
+    e = db.get(c, 'employee', db.get(c, 'wo_op', op['id'])['assignee'])
+    return {'msg': _tr('已派工给 {e} 并下发', e=f"{e['code']} {e['name']}" if e else '')}
+
+
+def _recall(c, op):
+    b = recall_block(op)
+    if b:
+        raise HTTPException(409, b)
+    db.update(c, 'wo_op', op['id'], {'dispatch': 'pending', 'sent_at': None, 'accepted_at': None, 'accepted_by': None}, raw=True)
+
+
+@action('wo_op', 'recall')
+def _op_recall(c, op, body, user):
+    _recall(c, op)
+    return {'msg': _tr('已撤回派工，可以重新派工')}
+
+
 @action('wo_op', 'accept')
 def _op_accept(c, op, body, user):
+    need(op['status'] not in ('running', 'done') and not op.get('act_start'), _tr('工序已开工'))
     need((op.get('dispatch') or 'pending') in ('sent', 'pending'), _tr('这个任务不是"已下发"状态'))
     db.update(c, 'wo_op', op['id'], {'dispatch': 'accepted', 'accepted_at': now(), 'accepted_by': who(user),
                                      'assignee': op['assignee'] or user.get('employee')}, raw=True)
@@ -264,30 +329,189 @@ def _op_terminate(c, op, body, user):
     return {'msg': _tr('已终止剩余 {n} 件', n=rem)}
 
 
+# ───────────────────────── 工单工序的增删改 ─────────────────────────
+# 工单草稿 / 已下达（还没开工）时可以增删改、调顺序；生产中只能给还没开工的工序改工位、模具和计划时间（到派工、领模时才定）；
+# 开工了的工序只能补记工位和模具；工单完工 / 关闭 / 取消后都不能改。只管通用接口（界面、导入、开放接口），派工、报工这些内部流程照常写。
+OP_OPEN_WO = ('draft', 'released')
+OP_LATE_FIELDS = {'workstation', 'tooling', 'station_group', 'plan_start', 'plan_end', 'shift', 'machines', 'setup_min'}
+OP_RUNNING_FIELDS = {'workstation', 'tooling'}
+
+
+def op_started(op) -> bool:
+    return op['status'] in ('running', 'done') or bool(op.get('act_start')) or bool((op.get('qty_good') or 0) + (op.get('qty_ng') or 0))
+
+
+def _same(a, b) -> bool:
+    def norm(v):
+        v = db.jsonable(v)
+        if v in (None, ''):
+            return ''
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        return str(v)
+    return norm(a) == norm(b)
+
+
+def _seq_taken(c, op_wo, seq, own_id=None):
+    ot = TABLES['wo_op']
+    q = sa.select(sa.func.count()).select_from(ot).where((ot.c.work_order == op_wo) & (ot.c.seq == seq))
+    if own_id:
+        q = q.where(ot.c.id != own_id)
+    return c.execute(q).scalar()
+
+
+def _restage(c, wid):
+    """工单还没有工序开工时，按顺序重排"可开工"：第一道可开工，其余待开工（加工序、删工序、调顺序之后）。"""
+    ot = TABLES['wo_op']
+    ops = db.rows(c, 'wo_op', order=ot.c.seq, work_order=wid)
+    if any(op_started(o) for o in ops):
+        return False
+    for i, o in enumerate(ops):
+        st = 'ready' if i == 0 else 'waiting'
+        if o['status'] != st:
+            db.update(c, 'wo_op', o['id'], {'status': st}, raw=True)
+    return True
+
+
+def _reschedule(c):
+    """工单已下达时，工序增删、调顺序之后重新排产（和下达时一样），排不了不挡保存。"""
+    from ..services.production import schedule
+    try:
+        with c.begin_nested():
+            schedule(c)
+    except Exception:   # noqa: BLE001
+        import logging
+        logging.getLogger('mes.floor').exception('reschedule after wo_op change')
+
+
+def op_before_update(c, entity, cur, data, user):
+    if entity != 'wo_op':
+        return
+    c.info.setdefault('wo_op_moved', set()).discard(cur['id'])          # c.info 跟着连接回连接池：去掉上次失败的请求可能留下的标记
+    wo = db.get(c, 'work_order', cur['work_order'])
+    # 整行回传也行：系统维护的审计字段、空开关、数字和日期的等价写法不算改动
+    for k in ('created_by', 'updated_by', 'created_at', 'updated_at'):
+        data.pop(k, None)
+    if cur.get('inserted') is None and data.get('inserted') is False:
+        data.pop('inserted')
+    try:
+        values = db.coerce(entity, {k: v for k, v in data.items() if k in TABLES['wo_op'].c})
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
+    changed = {k for k, v in values.items() if k in TABLES['wo_op'].c and k != 'ext' and not _same(cur.get(k), v)}
+    if not changed or not wo:
+        return
+    if wo['status'] not in OP_OPEN_WO + ('in_progress',):
+        raise HTTPException(409, _tr('工单{s}，工序不能再修改', s=_tr(WO_ST_TEXT.get(wo['status'], wo['status']))))
+    if op_started(cur):
+        bad = changed - OP_RUNNING_FIELDS
+        if cur['status'] == 'done':
+            raise HTTPException(409, _tr('工序已完成'))
+        if bad:
+            raise HTTPException(409, _tr('工序已开工，只能补记工作站和模具'))
+    elif wo['status'] == 'in_progress':
+        bad = changed - OP_LATE_FIELDS
+        if bad:
+            raise HTTPException(409, _tr('工单已在生产中：还没开工的工序只能改工位、工作站、模具和计划时间；顺序、工序和数量请在开工前调整'))
+    need('work_order' not in changed, _tr('工序不能换到别的工单'))
+    if 'seq' in changed:
+        need(data.get('seq') not in (None, ''), _tr('请填写顺序'))
+        if _seq_taken(c, cur['work_order'], int(data['seq']), cur['id']):
+            raise HTTPException(400, _tr('顺序 {n} 在这个工单里已经有了', n=data['seq']))
+        c.info['wo_op_moved'].add(cur['id'])          # 保存之后重排"可开工"、重新排产（op_saved）
+
+
+def op_saved(c, entity, rid, user, op):
+    if entity != 'wo_op':
+        return
+    o = db.get(c, 'wo_op', rid)
+    wo = db.get(c, 'work_order', o['work_order']) if o else None
+    if not wo:
+        return
+    if op == 'create':
+        if wo['status'] not in OP_OPEN_WO:
+            raise HTTPException(409, _tr('工单已开始生产（或已结束），不能再加工序'))
+        vals = {}
+        if o['seq'] in (None, ''):          # 不填顺序：排在最后（草稿工单还没生成工序时，排在工艺路线最后一步之后，下达时不会替掉路线的步骤）
+            ot = TABLES['wo_op']
+            mx = c.execute(sa.select(sa.func.max(ot.c.seq)).where((ot.c.work_order == wo['id']) & (ot.c.id != rid))).scalar() or 0
+            if wo['status'] == 'draft':
+                route = wo['route'] or (db.get(c, 'route', product=wo['product'], status='active') or {}).get('id')
+                if route:
+                    rs = TABLES['route_step']
+                    mx = max(mx, c.execute(sa.select(sa.func.max(rs.c.seq)).where(rs.c.route == route)).scalar() or 0)
+            vals['seq'] = mx + 10
+        elif _seq_taken(c, wo['id'], o['seq'], rid):
+            raise HTTPException(400, _tr('顺序 {n} 在这个工单里已经有了', n=o['seq']))
+        if not o['qty_plan'] and wo['status'] != 'draft':          # 草稿工单先空着，下达时取工单数量：草稿期间工单数量还会改
+            vals['qty_plan'] = wo['qty']
+        if vals:
+            db.update(c, 'wo_op', rid, vals, raw=True)
+    moved = c.info.get('wo_op_moved') or set()
+    if op == 'create' or rid in moved:
+        moved.discard(rid)
+        if wo['status'] == 'released' and _restage(c, wo['id']):
+            _reschedule(c)
+
+
+def op_before_delete(c, entity, cur):
+    if entity != 'wo_op':
+        return
+    wo = db.get(c, 'work_order', cur['work_order'])
+    if wo and wo['status'] not in OP_OPEN_WO:
+        raise HTTPException(409, _tr('工单已开始生产（或已结束），工序不能删除'))
+    if op_started(cur):
+        raise HTTPException(409, _tr('工序已开工，不能删除'))
+
+
+def op_deleted(c, entity, cur):
+    """crud.AFTER_DELETE：删掉工序后，剩下的重排"可开工"、重新排产。"""
+    if entity != 'wo_op':
+        return
+    wo = db.get(c, 'work_order', cur['work_order'])
+    if wo and wo['status'] == 'released' and _restage(c, wo['id']):
+        _reschedule(c)
+
+
+WO_ST_TEXT = {'completed': '已完工', 'closed': '已关闭', 'cancelled': '已取消', 'draft': '草稿', 'released': '已下达', 'in_progress': '生产中'}
+
+
 @router.post('/api/mes/dispatch/send')
 def dispatch_send(body: dict = Body(...), user=Depends(perms.require(P_DISPATCH))):
-    n, skipped = 0, []
+    n, skipped, locked = 0, [], []
     with db.engine.begin() as c:
         for i in body.get('ids') or []:
             op = db.get(c, 'wo_op', int(i))
-            if not op or op['status'] == 'done' or not (body.get('assignee') or op['assignee']):
+            if not op or not (body.get('assignee') or op['assignee']):
                 skipped.append(i)
+                continue
+            if assign_block(c, op):          # 已下发 / 已接收 / 已开工的不再下发（不覆盖已派的人）
+                locked.append(i)
                 continue
             _send(c, op, body.get('assignee'), user)
             n += 1
-    return {'ok': True, 'sent': n, 'skipped': skipped, 'msg': _tr('已下发 {n} 个任务', n=n) + (_tr('，{k} 个没有派工对象未下发', k=len(skipped)) if skipped else '')}
+    return {'ok': True, 'sent': n, 'skipped': skipped, 'locked': locked,
+            'msg': _tr('已下发 {n} 个任务', n=n) + (_tr('，{k} 个没有派工对象未下发', k=len(skipped)) if skipped else '')
+            + (_tr('，{k} 个已派工 / 已开工的没有重复下发', k=len(locked)) if locked else '')}
 
 
 @router.post('/api/mes/dispatch/cancel')
 def dispatch_cancel(body: dict = Body(...), user=Depends(perms.require(P_DISPATCH))):
-    n = 0
+    n, why = 0, []
     with db.engine.begin() as c:
         for i in body.get('ids') or []:
             op = db.get(c, 'wo_op', int(i))
-            if op and op['status'] != 'running':
-                db.update(c, 'wo_op', op['id'], {'dispatch': 'pending', 'sent_at': None, 'accepted_at': None}, raw=True)
-                n += 1
-    return {'ok': True, 'msg': _tr('已撤回 {n} 个任务', n=n)}
+            if not op:
+                continue
+            b = recall_block(op)
+            if b:
+                why.append(b)
+                continue
+            _recall(c, op)
+            n += 1
+    if not n and why:
+        raise HTTPException(409, why[0])
+    return {'ok': True, 'msg': _tr('已撤回 {n} 个任务', n=n) + (_tr('，{k} 个不能撤回：{w}', k=len(why), w=why[0]) if why else '')}
 
 
 @router.post('/api/mes/dispatch/auto')

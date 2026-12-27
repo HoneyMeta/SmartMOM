@@ -41,6 +41,14 @@ export function entPerm(entity: string, op: string) {
   return `${e?.mkey || 'unknown'}.${entity}.${op}`;
 }
 
+// Actions for which another permission of the same object is enough too (same table as ACT_PERM in smartmom/crud.py): whoever may dispatch may recall
+const ACT_PERM: Record<string, string> = { 'wo_op.recall': 'dispatch' };
+/** Permission(s) for an action of an entity, any one suffices: can(actPerm('wo_op', 'recall')). */
+export function actPerm(entity: string, act: string): string[] {
+  const alt = ACT_PERM[`${entity}.${act}`];
+  return [entPerm(entity, act), ...(alt ? [entPerm(entity, alt)] : [])];
+}
+
 export function pagePerm(path: string) {
   const p = (path || '/').split('?')[0].replace(/^\/+|\/+$/g, '');
   if (p.startsWith('e/')) return entPerm(p.slice(2).split('/')[0], 'read');

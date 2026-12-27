@@ -341,7 +341,7 @@ def publish(c, entity, rid, user):
     db.update(c, entity, rid, vals, raw=True)
     from . import dist
     n = dist.enqueue(c, entity, [rid], 'publish', user)
-    return {'msg': _tr('已发布（版本 {v}）', v=vals.get('md_version') or r.get('md_version') or 1) + (_tr('，已排入 {n} 个订阅的分发', n=n) if n else '')}
+    return {'msg': _tr('已发布（修改次数 {v}）', v=vals.get('md_version') or r.get('md_version') or 1) + (_tr('，已排入 {n} 个订阅的分发', n=n) if n else '')}
 
 
 def act_submit(c, r, body, user, entity):

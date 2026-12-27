@@ -635,7 +635,7 @@ def gantt2(user=Depends(current_user)):
         shifts = db.rows(c, 'shift')
         pend = c.execute(sa.select(sa.func.count()).select_from(TABLES['schedule_proposal']).where(TABLES['schedule_proposal'].c.status == 'pending')).scalar()
         md = {k: c.execute(sa.select(sa.func.count()).select_from(TABLES[k])).scalar() for k in ('shift', 'downtime_plan', 'wo_kitting', 'skill', 'tooling', 'changeover')}
-    late = [w['code'] for w in wos if w['status'] != 'completed' and w['due'] and any(o['plan_end'] and o['plan_end'] > w['due'] for o in ops if o['work_order'] == w['id'])]
+    late = [w['code'] for w in wos if w['status'] != 'completed' and not w.get('production_complete') and w['due'] and any(o['plan_end'] and o['plan_end'] > w['due'] for o in ops if o['work_order'] == w['id'])]
     return {'orders': out(wos), 'ops': out(ops), 'now': db.jsonable(now), 'downtime': out(down), 'kitting': out(kit), 'tooling': out(tools), 'shifts': out(shifts),
             'late': late, 'pending_proposals': pend, 'master': md}
 

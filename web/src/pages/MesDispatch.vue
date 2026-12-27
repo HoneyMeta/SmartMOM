@@ -13,7 +13,7 @@
         <el-button v-if="can('production.wo_op.dispatch')" type="primary" :disabled="!sel.length" data-test="dp-send" @click="sendSel">{{ $t('mesDispatch.batchSend', [sel.length]) }}</el-button>
       </template>
     </HmToolbar>
-    <div v-if="counts.conflict" class="warn mt"><el-icon><WarningFilled /></el-icon>{{ $t('mesDispatch.conflicts', [counts.conflict]) }}</div>
+    <div v-if="counts.conflict" class="conf mt"><el-icon><WarningFilled /></el-icon>{{ $t('mesDispatch.conflicts', [counts.conflict]) }}</div>
     <HmCard flush class="mt">
       <el-table :data="rows" size="small" height="calc(100vh - 290px)" data-test="dp-table" @selection-change="(s: any[]) => (sel = s)">
         <el-table-column type="selection" width="38" />
@@ -29,22 +29,17 @@
         <el-table-column :label="$t('common.start')" width="96"><template #default="{ row }"><span class="hm-num">{{ (row.plan_start || '').slice(5, 16) }}</span></template></el-table-column>
         <el-table-column :label="$t('mesDispatch.hours')" width="60" align="right"><template #default="{ row }">{{ row.hours ?? '—' }}</template></el-table-column>
         <el-table-column :label="$t('mesDispatch.mold')" width="90"><template #default="{ row }">{{ (row.tooling__label || '').split(' ')[0] || '—' }}</template></el-table-column>
-        <el-table-column :label="$t('common.status')" width="80"><template #default="{ row }"><HmTag :tone="row.conflict ? 'bad' : row.status === 'running' ? 'primary' : 'neutral'">{{ row.conflict ? $t('mesDispatch.conflict') : OS[row.status] }}</HmTag></template></el-table-column>
-        <el-table-column :label="$t('mesDispatch.dispatch')" width="84"><template #default="{ row }"><HmTag :tone="DT[row.dispatch]">{{ DS[row.dispatch] }}</HmTag></template></el-table-column>
-        <el-table-column label="" width="220" fixed="right"><template #default="{ row }">
-          <el-button v-if="['pending', 'rejected'].includes(row.dispatch)" link type="primary" size="small" data-test="dp-assign" @click="openAssign(row)">{{ $t('mesDispatch.assign') }}</el-button>
-          <el-button v-if="row.dispatch === 'sent'" link size="small" @click="act(row, 'accept')">{{ $t('mesDispatch.accept') }}</el-button>
-          <el-button v-if="['accepted', 'sent', 'pending'].includes(row.dispatch) && row.status !== 'running'" link type="primary" size="small" data-test="dp-start" @click="start(row)">{{ $t('mesDispatch.start') }}</el-button>
-          <el-button v-if="row.dispatch !== 'paused' && row.dispatch !== 'terminated'" link size="small" @click="openPause(row)">{{ $t('mesDispatch.pause') }}</el-button>
-          <el-button v-if="row.dispatch === 'paused'" link type="primary" size="small" @click="act(row, 'resume')">{{ $t('mesDispatch.resume') }}</el-button>
-          <el-dropdown trigger="click" @command="(c: string) => more(row, c)"><el-button link size="small">⋯</el-button>
-            <template #dropdown><el-dropdown-menu>
-              <el-dropdown-item command="edit">{{ $t('mesDispatch.adjust') }}</el-dropdown-item>
-              <el-dropdown-item command="insert">{{ $t('mesDispatch.insert') }}</el-dropdown-item>
-              <el-dropdown-item command="reject">{{ $t('mesDispatch.reject') }}</el-dropdown-item>
-              <el-dropdown-item command="cancel">{{ $t('mesDispatch.cancel') }}</el-dropdown-item>
-              <el-dropdown-item command="terminate">{{ $t('mesDispatch.terminate') }}</el-dropdown-item>
-            </el-dropdown-menu></template></el-dropdown>
+        <el-table-column :label="$t('common.status')" :width="stW"><template #default="{ row }"><HmTag :tone="row.conflict ? 'bad' : row.status === 'running' ? 'primary' : 'neutral'">{{ row.conflict ? $t('mesDispatch.conflict') : OS[row.status] }}</HmTag></template></el-table-column>
+        <el-table-column :label="$t('mesDispatch.dispatch')" :width="dsW" fixed="right"><template #default="{ row }"><HmTag :tone="DT[row.dispatch]">{{ DS[row.dispatch] }}</HmTag></template></el-table-column>
+        <!-- Same buttons in the same place on every row: what the task cannot do right now is greyed out (hover: why) instead of missing -->
+        <el-table-column :label="$t('common.actions')" :width="opsW" fixed="right" class-name="ops-col"><template #default="{ row }">
+          <div class="ops" data-test="dp-ops" :style="{ gridTemplateColumns: opsCols }">
+            <span v-for="b in ops(row)" :key="b.slot" :title="b.why"><el-button link type="primary" size="small" :disabled="!!b.why" :data-test="'dp-' + b.key" @click="b.run()">{{ b.label }}</el-button></span>
+            <el-dropdown trigger="click" data-test="dp-more" @command="(c: string) => more(row, c)"><el-button link type="primary" size="small">{{ $t('common.more') }}<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+              <template #dropdown><el-dropdown-menu>
+                <el-dropdown-item v-for="m in menu(row)" :key="m.key" :command="m.key" :disabled="!!m.why" :title="m.why" :data-test="'dp-more-' + m.key">{{ m.label }}</el-dropdown-item>
+              </el-dropdown-menu></template></el-dropdown>
+          </div>
         </template></el-table-column>
       </el-table>
     </HmCard>
@@ -73,7 +68,8 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { call, ent, get, post } from '../api';
-import { can } from '../perm';
+import { actPerm, can } from '../perm';
+import { pillPx, widest } from '../tableWidth';
 
 const router = useRouter();
 const DS: Record<string, string> = { pending: $t('mesDispatch.dsPending'), sent: $t('mesDispatch.dsSent'), accepted: $t('mesDispatch.dsAccepted'), rejected: $t('mesDispatch.dsRejected'),
@@ -86,6 +82,35 @@ const ps = reactive<any>({ open: false, mode: 'pause', row: null, reason: '', mi
 const enumOf = (e: string, f: string) => ent(e)?.action_forms?.[f]?.[0]?.enum || {};
 const reasons = computed(() => enumOf('wo_op', 'reject'));
 const pauses = computed(() => enumOf('wo_op', 'pause'));
+
+// Row buttons: three fixed places (assign or accept / start / pause or resume) + More. Same rules as the server (mes_ext/floor.py)
+const started = (r: any) => ['running', 'done'].includes(r.status) || !!r.act_start;
+const why = (act: string, ok: boolean, r: any) => (!can(actPerm('wo_op', act)) ? $t('perm.noPermission') : ok ? '' : started(r) && r.dispatch !== 'paused' && r.dispatch !== 'terminated' ? OS.running : DS[r.dispatch] || '');
+function ops(r: any) {
+  const d = r.dispatch, open = ['pending', 'rejected'].includes(d), taken = ['sent', 'accepted'].includes(d);
+  return [
+    taken ? { slot: 1, key: 'accept', label: $t('mesDispatch.accept'), why: why('accept', d === 'sent' && !started(r), r), run: () => act(r, 'accept') }
+      : { slot: 1, key: 'assign', label: $t('mesDispatch.assign'), why: why('send', open && !started(r), r), run: () => openAssign(r) },
+    { slot: 2, key: 'start', label: $t('mesDispatch.start'), why: why('start', ['pending', 'sent', 'accepted'].includes(d) && r.status !== 'running', r), run: () => start(r) },
+    d === 'paused' ? { slot: 3, key: 'resume', label: $t('mesDispatch.resume'), why: why('resume', true, r), run: () => act(r, 'resume') }
+      : { slot: 3, key: 'pause', label: $t('mesDispatch.pause'), why: why('pause', d !== 'terminated', r), run: () => openPause(r) },
+  ];
+}
+function menu(r: any) {
+  const taken = ['sent', 'accepted'].includes(r.dispatch) && !started(r);
+  return [
+    { key: 'edit', label: $t('mesDispatch.adjust'), why: '' },
+    { key: 'insert', label: $t('mesDispatch.insert'), why: can('production.work_order.update') ? '' : $t('perm.noPermission') },
+    { key: 'reject', label: $t('mesDispatch.reject'), why: why('reject', taken, r) },
+    { key: 'cancel', label: $t('mesDispatch.cancel'), why: why('dispatch', taken, r) },
+    { key: 'terminate', label: $t('mesDispatch.terminate'), why: why('terminate', r.dispatch !== 'terminated' && r.status !== 'done', r) },
+  ];
+}
+// Column widths follow the longest label of each place (languages, large screens)
+const T = (...k: string[]) => Math.ceil(widest(k.map((x) => $t('mesDispatch.' + x)))) + 4;
+const slots = computed(() => [T('assign', 'accept'), T('start'), T('pause', 'resume'), Math.ceil(widest([$t('common.more')])) + 24]);
+const opsCols = computed(() => slots.value.map((w) => w + 'px').join(' ')), opsW = computed(() => Math.max(150, slots.value.reduce((a, b) => a + b, 0) + 3 * 14 + 24));
+const stW = computed(() => Math.max(80, pillPx([...Object.values(OS), $t('mesDispatch.conflict')], false) + 20)), dsW = computed(() => Math.max(84, pillPx(Object.values(DS), false) + 20));
 
 async function load() {
   const qs = new URLSearchParams();
@@ -131,8 +156,10 @@ onMounted(async () => { emps.value = (await get('/api/station/options')).employe
 
 <style scoped>
 .mt { margin-top: var(--hm-gap); }
-.warn { display: flex; gap: 6px; align-items: center; color: var(--hm-idle-ink); background: var(--hm-idle-soft); padding: 6px 10px; border-radius: var(--hm-r-sm); }
+.conf { display: flex; gap: 6px; align-items: center; color: var(--hm-idle-ink); background: var(--hm-idle-soft); padding: 6px 10px; border-radius: var(--hm-r-sm); }
 .ins { margin-left: 4px; }
+.ops { display: grid; column-gap: 14px; align-items: center; justify-items: start; }
+.ops > * { line-height: 1; } .ops :deep(.el-button) { margin: 0; padding: 2px 0; }
 .rec { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-sm); margin-bottom: 6px; cursor: pointer; }
 .rec.on { border-color: var(--hm-primary); background: var(--hm-primary-soft); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

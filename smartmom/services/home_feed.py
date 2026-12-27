@@ -204,6 +204,8 @@ def rule_alerts(user: dict, now: datetime) -> list[dict]:
         # 3) 逾期 / 有逾期风险的工单
         wot, opt = TABLES['work_order'], TABLES['wo_op']
         wos = db.rows(c, 'work_order', wot.c.status.in_(('released', 'in_progress')), order=wot.c.due)
+        from ..bp.flows import progress_labels
+        progress_labels(c, 'work_order', wos)
         ends = dict(c.execute(sa.select(opt.c.work_order, sa.func.max(opt.c.plan_end)).group_by(opt.c.work_order)).all())
         for w in wos:
             if not w['due'] or (w['qty_done'] or 0) >= w['qty']:

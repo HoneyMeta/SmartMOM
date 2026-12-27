@@ -35,9 +35,9 @@ MD_FIELDS = ('md_status', 'md_source', 'md_version', 'md_from', 'md_to', 'md_dep
 
 
 def md_fields(status_label=None):
-    """公共分组：状态、来源、版本、生效 / 失效日期、责任部门、责任人、修改人（修改时间 = updated_at）。"""
+    """公共分组：状态、来源、修改次数、生效 / 失效日期、责任部门、责任人、修改人（修改时间 = updated_at）。"""
     return [EN('md_status', status_label or _tr('状态'), MD_ST, default='published', ro=True), EN('md_source', _tr('来源'), MD_SRC, default='manual', list=False),
-            I('md_version', _tr('版本'), default=1, ro=True), D('md_from', _tr('生效日期'), list=False), D('md_to', _tr('失效日期'), list=False),
+            I('md_version', _tr('修改次数'), default=1, ro=True, hint=_tr('新建为 1，发布后每修改一次加 1；BOM、工艺路线的版本号是单独的字段')), D('md_from', _tr('生效日期'), list=False), D('md_to', _tr('失效日期'), list=False),
             R('md_dept', _tr('责任部门'), 'org_unit', list=False), R('md_owner', _tr('责任人'), 'employee', list=False), S('md_by', _tr('修改人'), ro=True, list=False),
             B('md_approved', _tr('审核通过'), ro=True, list=False), DT('md_pub_at', _tr('发布时间'), ro=True, list=False), I('md_merged', _tr('并入到'), ro=True, list=False),
             DT('md_synced', _tr('同步时间'), ro=True, list=False)]
@@ -181,11 +181,11 @@ ENTITIES_MDM = [
         I('lines_n', '子件数', ro=True, default=0)] + md_fields(),
       children=[('mbom_line', 'mbom')], actions={'activate': '生效', 'deactivate': '失效', 'copy': '复制为新版本', 'compare': '版本比较'}),
     E('mbom_line', 'BOM 明细行', '主数据中心', [
-        R('mbom', '制造 BOM', 'mbom', req=True), I('seq', '行号', default=10), R('component', '子件', 'material', req=True), N('qty', '用量', req=True, dec=0),
+        R('mbom', '制造 BOM', 'mbom', req=True), I('seq', '行号', hint=_tr('不填按 10、20、30 往后排；同一 BOM 里不能重复')), R('component', '子件', 'material', req=True), N('qty', '用量', req=True, dec=0),
         N('per_qty', '基数', default=1, dec=0, hint=_tr('这些用量够做多少个产品：1000 个产品用 25.63 kg，用量填 25.63、基数填 1000；48 个产品用 1 个吸塑盘，用量填 1、基数填 48')),
         S('unit', '单位'), N('loss_pct', '损耗率%', default=0), EN('supply', '供应类型', {'pick': '领料', 'backflush': '倒冲', 'phantom': '虚拟', 'customer': '客供'}, default='pick'),
-        EN('backflush_at', '倒冲时机', {'report': '报工时', 'op': '工序完工时', 'complete': '完工入库时'}), R('sub_plan', '替代料组', 'sub_plan'),
-        D('valid_from', '生效日期'), D('valid_to', '失效日期'), B('phantom', '是否虚拟件'), R('process', '分配工序', 'process')], order='seq', menu=False),
+        EN('backflush_at', '倒冲时机', {'report': '报工时', 'op': '工序完工时', 'complete': '完工入库时'}), R('process', '分配工序', 'process'),     # 排在前 10 列里：BOM 明细表格能看到
+        R('sub_plan', '替代料组', 'sub_plan'), D('valid_from', '生效日期'), D('valid_to', '失效日期'), B('phantom', '是否虚拟件')], order='seq', menu=False),
     E('sub_plan', '物料替代方案', '主数据中心', [
         CODE('方案编码'), NAME('方案名称'), R('main', '主料', 'material', req=True),
         EN('strategy', '替代策略', {'priority': '按优先级（主料用完再用替代料）', 'ratio': '按比例分配', 'mix': '混用（主料优先、不足补替代）'}, default='priority', req=True),
@@ -247,7 +247,7 @@ ENTITIES_MDM = [
         DT('time', '分发时间'), DT('done_at', '完成时间', list=False), S('reason', '触发', list=False), S('by', '执行人', list=False)],
       children=[('mdm_dist_item', 'batch')], internal=True, actions={'retry': '重试失败'}, order='-id'),
     E('mdm_dist_item', '分发明细', '数据治理', [
-        R('batch', '批次', 'mdm_dist', req=True), S('entity', '实体'), I('record_id', '记录'), S('record_code', '编码'), I('version', '版本'),
+        R('batch', '批次', 'mdm_dist', req=True), S('entity', '实体'), I('record_id', '记录'), S('record_code', '编码'), I('version', '修改次数'),
         EN('status', '状态', {'queued': '待发送', 'sent': '已发送', 'acked': '已回执', 'failed': '失败', 'dead': '已放弃'}, default='queued'), I('attempts', '次数', default=0),
         DT('next_try', '下次重试'), I('http_code', '响应码'), S('error', '错误'), S('ext_id', '对方编码'), DT('sent_at', '发送时间'), DT('acked_at', '回执时间'), J('payload', '内容')],
       internal=True, menu=False, order='id'),

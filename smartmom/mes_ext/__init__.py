@@ -49,6 +49,15 @@ def install(app):
         crud.SAVE_HOOKS.append(on_save)
     if on_delete not in crud.DELETE_HOOKS:
         crud.DELETE_HOOKS.append(on_delete)
+    # 工单工序增删改的规则（工单状态、开工后锁定、顺序不重复、调整后重排可开工 / 重新排产）
+    if floor.op_before_update not in crud.BEFORE_UPDATE:
+        crud.BEFORE_UPDATE.append(floor.op_before_update)
+    if floor.op_saved not in crud.SAVE_HOOKS:
+        crud.SAVE_HOOKS.append(floor.op_saved)
+    if floor.op_before_delete not in crud.DELETE_HOOKS:
+        crud.DELETE_HOOKS.append(floor.op_before_delete)
+    if floor.op_deleted not in crud.AFTER_DELETE:
+        crud.AFTER_DELETE.append(floor.op_deleted)
     from . import flows_mes
     flows_mes.register()
 

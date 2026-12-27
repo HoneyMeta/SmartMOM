@@ -151,7 +151,7 @@ def cockpit_data():
             orders.append({'id': w['id'], 'code': w['code'], 'product': w.get('product__label') or '', 'customer': w['customer'], 'qty': w['qty'], 'qty_done': w['qty_done'] or 0,
                            'qty_scrap': w['qty_scrap'] or 0, 'due': db.jsonable(w['due']), 'status': w['status'], 'priority': w['priority'], 'eta': eta,
                            'late': bool(w['due'] and w['due'] < now and (w['qty_done'] or 0) < w['qty']),
-                           'risk': bool(eta and w['due'] and eta > db.jsonable(w['due'])), 'ops': ol})
+                           'risk': bool(not w.get('production_complete') and eta and w['due'] and eta > db.jsonable(w['due'])), 'ops': ol})
         eq = TABLES['equipment']
         status = {k or 'offline': n for k, n in c.execute(sa.select(eq.c.status, sa.func.count()).where(eq.c.etype.notin_(NOT_DEVICE)).group_by(eq.c.status)).all()}
         an = TABLES['andon']

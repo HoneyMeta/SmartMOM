@@ -7,6 +7,7 @@
   POST /api/mdm/tool/mbom/from_bom                 把还没有制造 BOM 的产品现有 BOM 建成 V1（生效）
 """
 from ..i18n import _tr
+import re
 from collections import defaultdict
 
 import sqlalchemy as sa
@@ -74,8 +75,39 @@ def _mbom_line_saved(c, rid, user, op):
     if ln.get('per_qty') is None:
         quiet(c, 'mbom_line', rid, {'per_qty': 1})
     need(fnum(ln.get('per_qty'), 1) > 0, _tr('基数要大于 0'))
+    if ln.get('seq') is None:          # 行号不填：接着最大的往后排 10
+        lt = TABLES['mbom_line']
+        mx = c.execute(sa.select(sa.func.max(lt.c.seq)).where((lt.c.mbom == ln['mbom']) & (lt.c.id != rid))).scalar() or 0
+        quiet(c, 'mbom_line', rid, {'seq': mx + 10})
+        ln['seq'] = mx + 10
+    moved = c.info.get('mbom_line_keys') or set()
+    if op == 'create' or rid in moved:          # 修改时只在动了行号 / 子件 / 工序 / 有效期时检查：以前导入的重复行改别的字段照常能保存
+        moved.discard(rid)
+        _line_unique(c, ln)
     if _synced(b):
         sync_bom(c, b['id'])
+
+
+def _overlap(a, b) -> bool:
+    """两行的有效期有没有重叠（空 = 不限）：按日期先后换料的两行（旧料用到某天、新料从那天起）不算重复。"""
+    a0, a1, b0, b1 = (to_date(x) for x in (a.get('valid_from'), a.get('valid_to'), b.get('valid_from'), b.get('valid_to')))
+    return not ((a1 and b0 and a1 < b0) or (b1 and a0 and b1 < a0))
+
+
+def _line_unique(c, ln):
+    """同一个制造 BOM 里：行号不能重复；同一子件分到同一道工序（都没分工序也算同一道）只能有一行，数量合在一行里填——
+    拆成两行领料会乱。同一子件用在不同工序可以各建一行（装桌板 4 颗螺丝、装桌腿 8 颗）。"""
+    others = [o for o in _lines(c, ln['mbom']) if o['id'] != ln['id']]
+    if ln.get('seq') is not None:
+        d = next((o for o in others if o['seq'] == ln['seq']), None)
+        need(d is None, _tr('行号 {n} 在这个 BOM 里已经有了', n=ln['seq']))
+    for o in others:
+        if o['component'] == ln['component'] and (o.get('process') or None) == (ln.get('process') or None) and _overlap(o, ln):
+            m = db.get(c, 'material', ln['component']) or {}
+            p = db.get(c, 'process', ln['process']) if ln.get('process') else None
+            where = _tr('工序 {p}', p=label_of(p)) if p else _tr('未分配工序')
+            raise HTTPException(400, _tr('子件 {m}（{w}）在行号 {n} 已经有了：同一子件分到同一道工序只能有一行，用量合在一行里填',
+                                         m=label_of(m) if m else ln['component'], w=where, n=o['seq']))
 
 
 @deleted('mbom_line')
@@ -86,8 +118,17 @@ def _mbom_line_deleted(c, row):
         sync_bom(c, b['id'])
 
 
+LINE_KEYS = ('seq', 'component', 'process', 'valid_from', 'valid_to')
+
+
 def base_changed(c, entity, cur, data, user):
-    """crud.BEFORE_UPDATE：生效版本改了抬头的基准数量，按新的基准数量重新同步（不大于 0 的由 _mbom_saved 拦下，整个事务回滚）。"""
+    """crud.BEFORE_UPDATE：生效版本改了抬头的基准数量，按新的基准数量重新同步（不大于 0 的由 _mbom_saved 拦下，整个事务回滚）。
+    BOM 明细行改了行号 / 子件 / 工序 / 有效期：记下来，保存后查重（_mbom_line_saved）。"""
+    if entity == 'mbom_line':
+        moved = c.info.setdefault('mbom_line_keys', set())          # c.info 跟着连接回连接池：没动这几个字段时去掉上次失败的请求可能留下的标记
+        hit = any(k in data and str(db.jsonable(data[k]) or '') != str(db.jsonable(cur.get(k)) or '') for k in LINE_KEYS)
+        (moved.add if hit else moved.discard)(cur['id'])
+        return
     if entity == 'mbom' and 'base_qty' in data and _synced(cur):
         new = fnum(data['base_qty'], 0)
         if new > 0 and new != fnum(cur.get('base_qty'), 1):
@@ -150,15 +191,41 @@ def _deactivate(c, b, body, user):
     return {'msg': _tr('已失效')}
 
 
-def _next_version(c, product, usage):
-    vs = [r['version'] for r in db.rows(c, 'mbom', product=product, usage=usage)]
-    nums = [int(v[1:]) for v in vs if v and v[0] in 'Vv' and v[1:].isdigit()]
-    return f'V{max(nums) + 1}' if nums else f'V{len(vs) + 1}'
+def bump_version(v: str) -> str:
+    """版本号加一：V2 → V3，V2.10 → V2.11（小版本只加小号），A → B；认不出的返回空。"""
+    m = re.fullmatch(r'([A-Za-z]*)(\d+)(?:\.(\d+))?', (v or '').strip())
+    if m:
+        p, major, minor = m.group(1), int(m.group(2)), m.group(3)
+        return f'{p}{major}.{int(minor) + 1}' if minor is not None else f'{p}{major + 1}'
+    if re.fullmatch(r'[A-Ya-y]', (v or '').strip()):
+        return chr(ord(v.strip()) + 1)
+    return ''
+
+
+def _versions(c, product, usage, plant=None):
+    return {(r['version'] or '').strip().upper(): r for r in db.rows(c, 'mbom', product=product, usage=usage) if (r.get('plant') or 0) == (plant or 0)}
+
+
+def _next_version(c, product, usage, src='', plant=None):
+    """没填版本号时：从复制的版本往上加一（V2 → V3）；那个号已经有了，就接在同一产品 / 用途的最大大版本后面。"""
+    have = _versions(c, product, usage, plant)
+    nxt = bump_version(src)
+    if nxt and nxt.upper() not in have:
+        return nxt
+    nums = [int(m.group(1)) for v in have if (m := re.fullmatch(r'V(\d+)(?:\.\d+)?', v))]
+    n = (max(nums) + 1) if nums else len(have) + 1
+    while f'V{n}' in have:
+        n += 1
+    return f'V{n}'
 
 
 @action('mbom', 'copy')
 def _copy(c, b, body, user):
-    v = (body.get('version') or '').strip() or _next_version(c, b['product'], b['usage'])
+    """复制为新版本：版本号可以自己填（V2.1 这样的小版本也行），不填按 _next_version 取；同一产品、同一用途里版本号不能重复。"""
+    v = (body.get('version') or '').strip()[:40] or _next_version(c, b['product'], b['usage'], b['version'], b.get('plant'))
+    old = _versions(c, b['product'], b['usage'], b.get('plant')).get(v.upper())
+    if old:
+        raise HTTPException(400, _tr('版本 {v} 已经有了（{code}），请换一个版本号', v=v, code=old['code']))
     row = {k: b[k] for k in ('product', 'plant', 'base_qty', 'lot_min', 'lot_max', 'usage', 'ebom', 'route', 'btype', 'base_unit', 'md_dept', 'md_owner')}
     nid = db.insert(c, 'mbom', {**row, 'version': v, 'vstatus': 'draft', 'alt_version': b['version'], 'md_status': 'draft', 'md_version': 1})
     for ln in _lines(c, b['id']):
