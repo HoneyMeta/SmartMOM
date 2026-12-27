@@ -113,6 +113,11 @@ jobs:
         run: |
           python tests/fix214_check.py
           python tests/fix206_check.py
+      - name: Creator / last editor, dispatch and work-order operations, change history, shift capacity
+        run: |
+          python tests/record_stamps_check.py
+          python tests/dispatch_ops_check.py
+          python tests/shift_capacity_check.py
 
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
@@ -222,6 +227,14 @@ jobs:
         run: python tests/save_errors_check.py --db pg
       - name: Secret fields on PostgreSQL
         run: python tests/secret_fields_check.py --db pg
+      - name: Creator / last editor, dispatch and change history on PostgreSQL
+        env:
+          PGPASSWORD: ci
+        run: |
+          for t in record_stamps dispatch_ops; do
+            psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
+            CHECK_DB=$FC_PG/$t python tests/${t}_check.py
+          done
 
   replayer-e2e:
     name: End to end (SmartMOM + replayer)

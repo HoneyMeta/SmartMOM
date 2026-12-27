@@ -1,5 +1,62 @@
 # Changelog
 
+## 2.0.7 (2026-12-27)
+
+Who changed what: every record shows who created it and who changed it last, and its change history lists the old and
+new values. Operations of a released work order can be edited, added and removed, and dispatching follows one rule on
+every page. **This version has one migration (v5000): back up the database before you upgrade.** No new packages.
+
+### Who changed what
+
+- Every business table has two new columns, `created_by` and `updated_by`. The details of a record show who created it
+  and when, and who changed it last and when. Entry on screen, import, copy, API keys and agents are all recorded;
+  background jobs are shown as "system", and values sent by a client are ignored.
+- The migration fills existing records from the audit log. Records the log knows nothing about stay empty.
+- New "History" button in the details: every change of the record and of its lines, deleted lines included, with
+  who, when, the field, the old and the new value. It needs the read permission of the record; masked, hidden and
+  secret fields stay masked. API: `GET /api/e/{entity}/{id}/history`.
+
+### Dispatch and work-order operations
+
+- One rule on every page, in batch dispatch, dispatch by plan and in the API: an operation that was sent or accepted has
+  to be recalled before it goes to someone else, a rejected one can be dispatched again, and one that has started is not
+  reassigned. When an operation cannot be dispatched, the message gives the reason and names the person who has it.
+- New action "Recall dispatch", for operations that were sent or accepted and have not started. It uses the dispatch
+  permission. The dispatch board has the same buttons in every row; the less common ones are under "More".
+- Operations of a work order that has not started can be edited, added and deleted, and their order changed; the rest is
+  scheduled again. Operations added to a draft are kept when the work order is released. Once the work order is in
+  production, operations that have not started keep their order and quantity; workstation, machine, mold, shift and
+  planned times can still change.
+- A new work order offers only semi-finished and finished products.
+- Progress of a work order that is reported by hand, by scanning or at a terminal is taken from the good quantity of its
+  last operation. Before, it stayed at 0 and the work order was shown as late.
+- The search on the dispatch board looks through all tasks. Before, it only saw the first 500.
+
+### BOM
+
+- Line numbers are unique in a BOM, and a component is listed once per operation. Lines with validity periods that
+  follow each other are still allowed.
+- The lines show the operation they belong to.
+- "Copy as new version" asks for the version number and lists the ones that exist; V2.1 is allowed.
+
+### Options and lists
+
+- Dictionaries: any option can be hidden from drop-downs, built-in ones too. Records that use a hidden option still show
+  its name.
+- Larger sort arrows; status columns are wide enough for their texts.
+
+### Fixed
+
+- Planning counted the hours of overlapping shifts twice, so a machine could have more than 24 hours a day. The hours
+  that shifts share now count once; rough-cut capacity and MRP change accordingly.
+- Numbering rules chosen for batches and serial numbers were not applied; the default rule was used. The choice is a
+  drop-down of the active rules now.
+- PostgreSQL: list filters on columns that are not form fields (`f_id`, `f_created_at`) failed. Because of this, the linked
+  drop-downs of 2.0.6 did not empty a field that no longer fits its parent. SQLite was not affected.
+
+Tests: `record_stamps_check`, `dispatch_ops_check` and `shift_capacity_check` (new, in CI; the first two also on
+PostgreSQL).
+
 ## 2.0.6 (2026-12-26)
 
 Linked fields: when a form has a parent and a child field, the child's drop-down lists only what belongs to the chosen

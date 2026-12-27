@@ -308,20 +308,19 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.6 (2026-12-26)</b></summary>
+<summary><b>Latest release v2.0.7 (2026-12-27)</b></summary>
 
-- Linked drop-downs: choose a parent and the child lists only what belongs to it. Workshop > line / work centre >
-  equipment / workstation / team, inventory organisation > warehouse > storage area > bin, product > route >
-  operation, on every form and document that has both fields.
-- Batches follow the material: issues, moves, counts, freezes, picks, returns and quality records offer the batches of
-  the material in stock, with the quantity. A batch can still be typed.
-- A pick task picks its source document by type and fills in its number and customer; objects, statuses, datasets and
-  fields of SLA and alert rules are drop-downs.
-- Vouchers always balance: a cent lost to rounding goes to the last credit line, and a voucher that does not balance
-  cannot be exported.
-- The check of numbers in AI answers reads 143,433.50 as one number and recognises totals and percentages worked out
-  from the figures, so correct answers are no longer marked.
-- No migration and no new packages: a 2.0.5 database starts as it is. Full history in [CHANGELOG.md](CHANGELOG.md).
+- Every record shows who created it and who changed it last, with the times. "History" lists every change of the
+  record and its lines: the field, the old and the new value.
+- Operations of a released work order can be edited, added, deleted and reordered until the work order starts; the rest
+  is scheduled again. Operations that have started stay as they are.
+- One dispatch rule everywhere: an operation that was sent or accepted is recalled first, then given to someone else.
+  When it cannot be dispatched, the message says why and who has it.
+- BOM line numbers are unique, a component is listed once per operation, and a copied BOM asks for its version number.
+  Options you do not use can be hidden from drop-downs.
+- Fixed: the hours of overlapping shifts were counted twice; the progress of work orders reported by hand stayed at 0
+  and they were shown as late; numbering rules chosen for batches and serial numbers were not applied.
+- **One database migration: back up before you upgrade.** No new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
