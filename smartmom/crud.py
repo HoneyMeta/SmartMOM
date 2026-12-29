@@ -78,6 +78,9 @@ def attach_labels(conn, entity: str, items: list[dict]):
     picks = [f for f in e.fields if f.pick in ('role', 'channel', 'empcode')]
     if picks and items:
         _pick_labels(conn, items, picks)
+    keys = [f for f in e.fields if f.t == 'str' and _key_kind(entity, f)]
+    if keys and items:
+        _key_labels(conn, entity, items, keys)
     _stamp_labels(conn, e, items)
     for h in LABEL_HOOKS:
         h(conn, entity, items)
@@ -146,12 +149,47 @@ CURRENCY_CODES = [*CURRENCY_NAMES, *(x for x in (
     'TOP TRY TTD TZS UAH UGX UYU UZS VES VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG').split())]
 
 
+def _key_kind(entity, f):
+    """存键的下拉字段（schema.PICKS / VALUES_ENT）：enum:<实体>.<字段> 选项的键、entity 实体名、flow 审批流程编码；不是的返回 None。"""
+    from .schema import VALUES_ENT
+    p = getattr(f, 'pick', None) or ''
+    if p.startswith('enum:') or p in ('entity', 'entity:all', 'flow'):
+        return p
+    return 'entity' if p == 'values' and f'{entity}.{f.name}' in VALUES_ENT else None
+
+
+def _key_labels(conn, entity, items, fields):
+    """存键的字段补 <字段>__label：选项名、实体的中文名、流程名称（多选的用顿号 / 逗号连起来）。认不出的键不补，列表里照原样显示。"""
+    from . import i18n
+    sep = chr(0x3001) if i18n.lang().startswith('zh') else ', '
+    flows = None
+    for f in fields:
+        kind = _key_kind(entity, f)
+        if kind.startswith('enum:'):
+            en, fn = kind[5:].split('.')
+            fd = next((x for x in BY_NAME[en].fields if x.name == fn), None) if en in BY_NAME else None
+            names = {k: _tr(v) for k, v in ((fd.enum or {}) if fd is not None else {}).items()}
+        elif kind == 'flow':
+            if flows is None:
+                from .schema_impl import T as _IT
+                t = _IT.get('approval_flow')
+                flows = {a: b for a, b in conn.execute(sa.select(t.c.code, t.c.name)) if a and b} if t is not None else {}
+            names = flows
+        else:
+            names = None
+        for r in items:
+            xs = _split(r.get(f.name))
+            got = [(_tr(BY_NAME[x].label) if x in BY_NAME else None) if names is None else names.get(x) for x in xs]
+            if xs and any(got):
+                r[f.name + '__label'] = sep.join(g or x for g, x in zip(got, xs))
+
+
 @router.get('/api/pick/{kind}')
 def pick_options(kind: str, f: str = '', material: int = 0, warehouse: int = 0, location: int = 0, user=Depends(principal)):
     """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种、post 岗位档案的名称、process 工序的名称（员工的岗位、技能）、
     person 人名（员工和账号的姓名）、insp_type 检验类型；customer / supplier / dept 客户、供应商、组织的名称（编码放在旁边）；
     channel 站内消息和消息通道的编码、empcode 员工工号；lot 物料有库存的批次（material=，可加 warehouse= / location=；没有库存记录时列物料批次档案）；
-    values 开放词表字段的常用值（f=实体.字段，schema.VALUES）。
+    values 开放词表字段的常用值（f=实体.字段，schema.VALUES）；flow / flowname 审批流程的编码 / 名称。
     登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称；客户、供应商、组织要有那张表的读权限，没有就返回空。角色的选项前端直接用 /api/meta 的 roles。"""
     if kind == 'values':
         with db.engine.connect() as c:
@@ -236,6 +274,18 @@ def pick_options(kind: str, f: str = '', material: int = 0, warehouse: int = 0, 
             own = {r.code: (r.name if i18n.is_zh() else i18n.seed_value(r.name)) for r in c.execute(sa.select(t.c.code, t.c.name).order_by(t.c.id)) if r.code}
         names = {**{x: _tr(n) for x, n in CURRENCY_NAMES.items()}, **own}
         return [{'value': x, 'label': f'{x} {names[x]}' if names.get(x) else x} for x in dict.fromkeys([*own, *CURRENCY_CODES])]
+    if kind in ('flow', 'flowname'):      # 审批流程（系统 › 审批流程）：flow 存编码、显示名称；flowname 存名称（同名的只列一次）
+        from .schema_impl import T as _IT
+        t = _IT.get('approval_flow')
+        with db.engine.connect() as c:
+            rows = c.execute(sa.select(t.c.code, t.c.name).order_by(t.c.id)).all() if t is not None else []
+        if kind == 'flow':
+            return [{'value': a, 'label': b or a, 'sub': a if b and b != a else ''} for a, b in rows if a]
+        flows: dict = {}
+        for a, b in rows:
+            if (b or '').strip():
+                flows.setdefault(b.strip(), a or '')
+        return [{'value': n, 'label': n, 'sub': a} for n, a in flows.items()]
     if kind in ('post', 'process'):           # 存的是名称：同名的只列一次
         t = TABLES['job_post' if kind == 'post' else 'process']
         seen: dict = {}
@@ -249,19 +299,24 @@ def pick_options(kind: str, f: str = '', material: int = 0, warehouse: int = 0, 
 
 def _value_options(c, path: str, user) -> list:
     """开放词表字段（schema.VALUES）的常用值：内置的几项（按界面语言）、「字典」里给它加的、这个字段和相关字段（VALUE_SRC）填过的值
-    （按用得多少排，每个字段取前 200 个）。填过的值要能读那张表才给。表单里也能直接输入新值。"""
-    from .schema import VALUES, VALUE_SRC, VALUES_MANY, VALUES_NOUSED
+    （按用得多少排，每个字段取前 200 个）。填过的值要能读那张表才给。表单里也能直接输入新值。
+    VALUE_SRC 里的 '@entity' = 全部业务对象的实体名；存实体名的字段（VALUES_ENT 和用到 '@entity' 的）显示实体的中文名，实体名放在旁边。"""
+    from .schema import ENTITIES, VALUES, VALUE_SRC, VALUES_ENT, VALUES_MANY, VALUES_NOUSED
     if path not in VALUES:
         raise HTTPException(404, _tr('没有这个接口'))
     out_: dict = {}
     for x in VALUES[path]:
-        out_.setdefault(_tr(x), None)
+        out_.setdefault(x if path in VALUES_ENT else _tr(x), None)
+    if '@entity' in VALUE_SRC.get(path, []):
+        for e in ENTITIES:
+            if not e.internal:
+                out_.setdefault(e.name, None)
     if 'dict_item' in TABLES:
         dt = TABLES['dict_item']
         for (lab,) in c.execute(sa.select(dt.c.label).where((dt.c.path == path) & dt.c.active.isnot(False)).order_by(dt.c.sort, dt.c.id)):
             if lab and lab.strip():
                 out_.setdefault(lab.strip(), None)
-    for src in ([] if path in VALUES_NOUSED else [path]) + VALUE_SRC.get(path, []):
+    for src in ([] if path in VALUES_NOUSED else [path]) + [s for s in VALUE_SRC.get(path, []) if s != '@entity']:
         en, fn = src.split('.')
         rule = en == 'code_rule'          # 编码规则的名称：填单的人多半读不了编码规则，名称不敏感，登录就给；停用的规则选了不起作用，不列
         if en not in TABLES or fn not in TABLES[en].c or not (rule or perms.can(user, perms.entity_perm(en, 'read'))):
@@ -277,6 +332,8 @@ def _value_options(c, path: str, user) -> list:
                     out_.setdefault(x, None)
     from .cfgcenter import core as _cc
     off = _cc.dict_hidden(c, path)          # 「字典」里设成不显示的（内置值、加过的值）：下拉里不列，表单里照样能直接输入
+    if path in VALUES_ENT or '@entity' in VALUE_SRC.get(path, []):
+        return [{'value': x, 'label': _tr(BY_NAME[x].label), 'sub': x} if x in BY_NAME else {'value': x, 'label': x} for x in out_ if x not in off]
     return [{'value': x, 'label': x} for x in out_ if x not in off]
 
 
@@ -396,6 +453,36 @@ def build_query(entity, params: dict, user=None):
             raise HTTPException(400, _tr('筛选值不对：{v}', v=via))
         if user is None or perms.can(user, perms.entity_perm(le, 'read')):
             conds.append(t.c.id.in_(sa.select(lt.c[tc]).where(lt.c[lc] == val)))
+    lines = (params.get('lines') or '').strip()
+    if lines:     # 某张单据明细行里引用到的记录（联动下拉，schema.CASCADE_BY 的 lines@）：lines=<单据实体>:<单据 id>，如 purchase_receipt:5 → 收货明细里的物料
+        try:
+            pe, pid = lines.rsplit(':', 1)
+            pid = int(pid)
+            kids = BY_NAME[pe].children
+        except (ValueError, KeyError):
+            raise HTTPException(400, _tr('筛选值不对：{v}', v=lines))
+        kids = [k for k in kids if k[0].endswith('_line')] or kids
+        subs = []
+        for ce, fk in kids:
+            if ce not in BY_NAME or ce not in TABLES or (user is not None and not perms.can(user, perms.entity_perm(ce, 'read'))):
+                continue
+            ct = TABLES[ce]
+            for cf in BY_NAME[ce].fields:
+                if cf.t == 'ref' and cf.ref == entity and cf.name != fk and fk in ct.c:
+                    subs.append(sa.select(ct.c[cf.name]).where(ct.c[fk] == pid))
+        if subs:
+            conds.append(t.c.id.in_(sa.union(*subs) if len(subs) > 1 else subs[0]))
+    same = (params.get('same') or '').strip()
+    if same:      # 和某条记录这一列相同的（联动下拉的 same:）：same=<列>:<记录 id>，如 inv_org:3 → 和 3 号仓库同一库存组织的仓库；那条记录这一列为空时不筛
+        try:
+            col, rid = same.rsplit(':', 1)
+            rid = int(rid)
+            if col not in t.c or col in secret:
+                raise KeyError(col)
+        except (ValueError, KeyError):
+            raise HTTPException(400, _tr('筛选值不对：{v}', v=same))
+        sub = sa.select(t.c[col]).where(t.c.id == rid).scalar_subquery()
+        conds.append(sa.or_(sub.is_(None), t.c[col] == sub))
     for k, v in params.items():
         if k.startswith('f_') and v not in ('', None):
             name = k[2:]

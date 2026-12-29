@@ -135,7 +135,7 @@
               @update:model-value="(v: any) => setField(f, v)" />
             <PickSelect v-else-if="f.pick" :model-value="form[f.name]" :kind="f.pick" :many="f.many" :path="formEntity + '.' + f.name" :ctx="byCtx(f, form)" :data-test="'pick-' + f.name"
               @update:model-value="(v: any) => setField(f, v)" />
-            <RefSelect v-else-if="f.ref_from && form[f.ref_from]" :model-value="form[f.name]" :entity="form[f.ref_from]" :label="form[f.name + '__label'] || form[Object.keys(f.fills || {})[0]]" :data-test="'ref-' + f.name"
+            <RefSelect v-else-if="f.ref_from && form[f.ref_from] && ent(form[f.ref_from])" :model-value="form[f.name]" :entity="form[f.ref_from]" :label="form[f.name + '__label'] || form[Object.keys(f.fills || {})[0]]" :data-test="'ref-' + f.name"
               @update:model-value="(v: any) => setField(f, v)" />
             <el-input-number v-else-if="f.t === 'int' || f.t === 'float'" v-model="form[f.name]" :step="f.t === 'int' ? 1 : 0.01" :controls="false" style="width:100%" />
             <el-switch v-else-if="f.t === 'bool'" v-model="form[f.name]" />
@@ -214,7 +214,7 @@ import RefSelect from '../components/RefSelect.vue';
 import PickSelect from '../components/PickSelect.vue';   // text fields with master data behind them (units, currencies, roles, job posts, operations): pick, don't type
 import { decText } from '../decimal';
 import { enumOpts } from '../enumOpts';                 // option fields: options switched off in Dictionaries are not listed
-import { byCtx, filterQs, refFilter } from '../components/cascade';     // cascading fields: a child lists only what belongs to the chosen parent
+import { byCtx as byCtxOf, filterQs, refFilter as refFilterOf } from '../components/cascade';     // cascading fields: a child lists only what belongs to the chosen parent
 import CfFile from '../impl/CfFile.vue';                    // M3: file type for custom fields
 import { hiddenFor, layoutGroups, missingRequired } from '../impl/forms';    // M3: form config (groups, role-based required / hidden / read-only)
 import InspGaugeSelect from '../components/exec/InspGaugeSelect.vue';
@@ -236,6 +236,9 @@ const rows = ref<any[]>([]), total = ref(0), page = ref(1), size = ref(20), load
 const filters = reactive<Record<string, any>>({}), sort = ref('');
 const drawer = ref(false), detail = ref<any>(null);
 const formOpen = ref(false), form = reactive<any>({}), formEntity = ref('');
+// A line form opened from a document's drawer: a parent field the line does not have, or leaves empty, is taken from the header (cascade.ts head)
+const formHead = computed(() => (formEntity.value && formEntity.value !== props.entity ? detail.value?.item : undefined));
+const refFilter = (f: any, row: any) => refFilterOf(f, row, formHead.value), byCtx = (f: any, row: any) => byCtxOf(f, row, formHead.value);
 const actOpen = ref(false), act = reactive<any>({ fields: [], body: {}, label: '', entity: '', row: null, name: '', tool: '', busy: false });
 const valOpen = ref(false), valItems = ref<any[]>([]);
 const drawerSize = innerWidth < 800 ? '100%' : '62%';

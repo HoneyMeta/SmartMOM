@@ -6,7 +6,8 @@
        Customers, suppliers, departments (names; the code beside them) and periods (recent months / quarters / halves / years) are open lists too:
        a party or a period without a master record can still be typed.
        Kinds that follow another field of the form (ctx, cascade.ts): lot = batches of the chosen material in stock (in the chosen warehouse / bin),
-       status = the status values of the chosen object, dsfield / dsnum = the fields / number fields of the chosen report dataset. -->
+       status = the status values of the chosen object, dsfield / dsnum = the fields / number fields of the chosen report dataset.
+       entity = business objects (entity names), entity:all = also the internal ones (logs, vouchers); flow = approval flows (code stored, name shown), flowname = their names (open list). -->
   <el-select :model-value="many ? list : (modelValue ?? '')" :multiple="many" filterable :filter-method="(v: string) => (q = v)" clearable :loading="loading"
     :allow-create="free" :default-first-option="free" :placeholder="free ? $t('pickSelect.pickOrType') : undefined"
     style="width:100%" @update:model-value="set" @visible-change="(v: boolean) => v && open()">
@@ -31,7 +32,7 @@ import { enumOpts } from '../enumOpts';
 const props = defineProps<{ modelValue: any; kind: string; many?: boolean; path?: string; ctx?: Record<string, any> }>();
 const emit = defineEmits(['update:modelValue']);
 const loading = ref(false), q = ref(''), remote = ref<Record<string, Opt[]>>({});
-const FREE = ['values', 'customer', 'supplier', 'dept', 'lot', 'status'];
+const FREE = ['values', 'customer', 'supplier', 'dept', 'lot', 'status', 'flowname'];
 const free = computed(() => FREE.includes(props.kind) || props.kind.startsWith('period'));
 
 const src = computed(() => (props.kind === 'values' ? `values?f=${encodeURIComponent(props.path || '')}`
@@ -49,7 +50,7 @@ async function open() {
   q.value = '';
   if (['dataset', 'dsfield', 'dsnum'].includes(props.kind)) return loadDatasets();
   // roles, objects, statuses and the options of an option field are in /api/meta; periods are made here
-  if (['role', 'entity', 'status'].includes(props.kind) || props.kind.startsWith('enum:') || props.kind.startsWith('period') || !src.value) return;
+  if (['role', 'entity', 'entity:all', 'status'].includes(props.kind) || props.kind.startsWith('enum:') || props.kind.startsWith('period') || !src.value) return;
   const k = src.value;
   if (!cache[k] || Date.now() - cache[k].at > 60_000) cache[k] = { at: Date.now(), p: get(`/api/pick/${k}`, true).catch(() => { delete cache[k]; return []; }) };
   loading.value = true;
@@ -74,7 +75,8 @@ const periodOpts = computed<Opt[]>(() => {
   return out.map((x) => ({ value: x, label: x }));
 });
 // Objects (entity names), the status values of the chosen object, the fields of the chosen dataset
-const entityOpts = computed<Opt[]>(() => (session.meta?.entities || []).filter((e: any) => !e.internal).map((e: any) => ({ value: e.name, label: e.label, sub: e.name })));
+const entityOpts = computed<Opt[]>(() => (session.meta?.entities || []).filter((e: any) => props.kind === 'entity:all' || !e.internal)
+  .map((e: any) => ({ value: e.name, label: e.label, sub: e.name })));
 const statusOpts = computed<Opt[]>(() => {
   const fd = ent(props.ctx?.entity || '')?.fields?.find((x: any) => x.name === (props.ctx?.field || 'status'));
   return Object.entries(fd?.enum || {}).map(([k, v]) => ({ value: k, label: String(v), sub: k }));
@@ -88,7 +90,7 @@ const dsOpts = computed<Opt[]>(() => {
 
 const opts = computed<Opt[]>(() => (props.kind === 'role' ? Object.entries(session.meta?.roles || {}).map(([k, v]) => ({ value: k, label: String(v || k), sub: k }))
   : props.kind.startsWith('enum:') ? fieldOpts() : props.kind.startsWith('period') ? periodOpts.value
-  : props.kind === 'entity' ? entityOpts.value : props.kind === 'status' ? statusOpts.value : ['dataset', 'dsfield', 'dsnum'].includes(props.kind) ? dsOpts.value
+  : props.kind.startsWith('entity') ? entityOpts.value : props.kind === 'status' ? statusOpts.value : ['dataset', 'dsfield', 'dsnum'].includes(props.kind) ? dsOpts.value
   : remote.value[src.value] || []));
 // Search by the shown name, by the code or by the text beside it
 const shown = computed(() => {

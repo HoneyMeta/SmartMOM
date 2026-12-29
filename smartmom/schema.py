@@ -434,7 +434,9 @@ PICKS = {
         'audit_finding.owner', 'containment.owner', 'contingency_plan.owner', 'csr_doc.owner', 'ctrl_doc.owner', 'ecn.owner', 'ecn_task.owner',
         'gauge.owner', 'hazard.owner', 'impl_task.owner', 'lesson_deploy.owner', 'mgmt_review_action.owner', 'pfmea.owner', 'pfmea_row.owner', 'phm_case.owner',
         'pl_exception.owner', 'plm_mold_issue.owner', 'plm_proj_task.owner', 'poka_yoke.owner', 'quality_metric.owner', 'quality_objective.owner',
-        'report_8d.owner', 'risk_item.owner', 'safety_incident.owner', 'mdm_task.assignee', 'stock_txn.employee'],
+        'report_8d.owner', 'risk_item.owner', 'safety_incident.owner', 'mdm_task.assignee', 'stock_txn.employee',
+        'mes_sample.keeper', 'team.leader', 'workshop.manager', 'sd_region.manager', 'sd_team.leader', 'sd_org.manager', 'mdm_exception.handler',
+        'wm_misc_in.handover', 'wm_misc_out.handover', 'wm_transfer.handover'],
     ('person', True): ['control_plan.team', 'pfmea.team', 'qms_audit.team'],          # 小组成员 / 审核组员
     ('empcode', False): ['wm_status_conv.inspector'],      # 存工号（检验判定写进来的就是工号），列表里显示姓名
     # 部门 / 客户 / 供应商：下拉给组织、客户、供应商主数据的名称（编码在旁边），没建档的也能直接输入；存的是名称，和以前手填的一样
@@ -450,14 +452,25 @@ PICKS = {
     ('period:month', False): ['copq_entry.period', 'os_deduct.period', 'os_settle.period'],
     ('period', False): ['customer_score.period', 'pu_eval.period', 'pu_grade_change.period', 'satisfaction_survey.period', 'supplier_perf.period'],
     ('insp_type', True): ['insp_group.scope'],              # 检验类型编码（IQC、IPQC…），检验分派按它认
-    ('enum:material.abc', True): ['wm_count_plan.abc'],     # 选项就是物料的 ABC 分类
-    # 批次：先选物料，下拉列这个物料有库存的批次（选了仓库 / 库位就只列那里的），也能直接输入（见 LOT_BY）。收货、入库、生产入库这类新批次的不在这里
+    ('enum:material.abc', True): ['wm_count_plan.abc', 'wm_count.abc'],     # 选项就是物料的 ABC 分类
+    # 物料类型：存物料「类型」的键（raw、semi…），盘点按它和物料档案比；赋码存的也是键
+    ('enum:material.mtype', True): ['wm_cycle_plan.mtype', 'wm_count_plan_line.mtype', 'wm_count.mtypes', 'wm_count_plan.mtypes'],
+    ('enum:material.mtype', False): ['wm_barcode.mtype'],
+    ('enum:customer.pay_type', False): ['settle_method.pay_type'],     # 结算方式档案对应到客商的结算方式（net / cash / prepay / cod），按它带到客商上
+    # 批次：先选物料，下拉列这个物料有库存的批次（选了仓库 / 库位就只列那里的；没有库存记录时列物料批次档案），也能直接输入（见 LOT_BY）
     ('lot', False): ['material_issue.lot', 'ncr.lot', 'lot_hold.lot', 'package_item.lot', 'delivery_line.lot', 'return_line.lot', 'supplier_return_line.lot',
                      'wms_request.lot', 'feed_check.lot', 'retained_sample.lot', 'lab_test.lot', 'os_issue_line.lot', 'os_dispose.lot', 'os_rework.lot',
                      'wm_misc_out_line.lot', 'wm_scrap_line.lot', 'wm_transfer_line.lot', 'wm_transfer_req_line.lot', 'wm_move_line.lot', 'wm_adjust_line.lot',
                      'wm_status_conv_line.lot', 'wm_assembly_line.lot', 'wm_freeze.lot', 'wm_freeze_line.lot', 'wm_count_line.lot', 'wm_recount_line.lot',
-                     'wm_count_adj_line.lot', 'wm_putaway.lot', 'wm_pick.lot', 'wm_replen.lot', 'sd_reserve.lot', 'bp_lpn.lot', 'bp_stock_qc.lot'],
-    ('entity', False): ['sla_rule.entity'],                 # 实体名（下拉列各业务对象）
+                     'wm_count_adj_line.lot', 'wm_putaway.lot', 'wm_pick.lot', 'wm_replen.lot', 'sd_reserve.lot', 'bp_lpn.lot', 'bp_stock_qc.lot',
+                     # 收货、入库、期初这类登记新批次的：下拉给这个物料已有的批次，新批次照样直接输入
+                     'mat_lot.lot', 'mes_sample.lot', 'stock_txn.lot', 'wm_init_line.lot', 'wm_misc_in_line.lot', 'os_receipt_line.lot', 'wm_rcv_task.lot',
+                     'wm_prod_in_line.lot', 'box.lot', 'pu_asn_line.lot', 'receipt_line.lot'],
+    ('entity', False): ['sla_rule.entity', 'record_class.entity', 'qms_entry_point.entity', 'validation_rule.entity', 'default_matrix.entity', 'list_view.entity',
+                        'mdm_xref.entity', 'mdm_exception.entity', 'mdm_merge.entity', 'mdm_task.entity', 'open_event_type.entity', 'int_job.entity'],   # 实体名（下拉列各业务对象）
+    ('entity:all', False): ['retention_policy.entity', 'mask_rule.entity', 'print_template.entity'],     # 连系统写的日志、凭证这类内部对象也列
+    ('flow', False): ['change_type_4m.flow'],               # 审批流程编码（保存时按编码校验），显示流程名称
+    ('flowname', False): ['sla_rule.flow'],                 # 审批流程名称（SLA 按“名称包含这段文字”匹配，也能直接输入一段）
     ('status', True): ['sla_rule.status_values'],           # 所选实体状态字段的取值
     ('dataset', False): ['alert_rule.dataset'],             # 报表数据集
     ('dsfield', False): ['alert_rule.group_by'],            # 所选数据集的字段
@@ -553,9 +566,74 @@ VALUES = {
     'plm_regulation.region': ['中国', '欧盟', '美国', '日本', '韩国', '全球'],
     'lab_capability.equipment': [], 'kb_doc.language': ['zh-CN', 'en', 'vi'], 'impl_task.project': [], 'handover_item.workstation': [],
     'qms_audit.scope': [], 'gauge_cal.provider': [],
+    # 人员 / 单位 / 机构（员工、班组、组织、工厂的名称也列出来，见 VALUE_SRC）
+    'contingency_drill.participants': [], 'iot_alert.org': [], 'special_insp.org': ['特种设备检验研究院'],
+    **{n: [] for n in ('wm_misc_in.from_unit', 'wm_misc_in.to_unit', 'wm_misc_out.from_unit', 'wm_misc_out.to_unit', 'wm_transfer.from_unit', 'wm_transfer.to_unit')},
+    'work_center.cap_unit': ['件/h', '套/h', '模/h', 'kg/h', 't/h', 'm/h'],
+    # 质量
+    'contingency_plan.trigger': ['停电超过 30 分钟', '关键设备故障停机超过 4 小时', '关键物料到货延误', '关键岗位人员缺勤', '火灾报警', '极端天气预警', '信息系统中断超过 1 小时'],
+    'insp_method.scenario': ['来料检验', '首件检验', '过程检验', '成品检验', '出货检验', '型式试验'],
+    'lab_qual.scope': ['化学成分分析', '力学性能试验', '金相检验', '无损检测', '尺寸测量', '环境试验', '校准'],
+    'lab_capability.item': [],
+    'sample_type.basis': ['IATF 16949', 'ISO 9001', '客户要求', '法规要求', '公司规定'],
+    'mgmt_review_action.item': ['改进机会', '质量管理体系变更', '资源需求', '质量目标调整', '客户满意度改进', '过程绩效改进'],
+    'change_type_4m.scenario': ['更换作业人员', '新增或更换设备', '设备大修或搬迁', '更换材料或供应商', '工艺参数调整', '工装模具更换', '生产地点变更', '检测方法变更'],
+    'ppap_level_cfg.scenario': ['新零件', '工程变更', '模具新增或更换', '停产 12 个月后恢复生产', '客户要求'],
+    'pfmea_row.effect': ['影响装配', '影响功能', '外观缺陷', '客户抱怨', '安全风险'],
+    'pfmea_row.cause': ['操作失误', '设备参数漂移', '刀具磨损', '来料不良', '工艺参数设置错误', '测量误差', '环境温湿度波动'],
+    'plm_mold_issue.cause': ['模具设计', '模具加工', '工艺参数', '材料', '设备', '人员操作'],
+    # 工位组（派工、费率、换型、技能按工位档案的工位组 / 工位编码认）
+    **{n: [] for n in ('nc_program.station_group', 'tooling.station_group', 'cost_rate.station_group', 'changeover.station_group', 'skill.station_group')},
+    # 设备 / 刀具 / 预测性维护
+    **{n: ['主轴', '传动', '液压', '气动', '电气', '机械', '润滑', '冷却', '过滤', '热工', '耐材']
+       for n in ('equip_struct_line.part_type', 'fault_mode.part_type', 'phm_feature.part_type', 'phm_model.part_type')},
+    'spare_request.purpose': ['故障维修', '预防性保养', '技术改造', '备用更换', '安全整改'],
+    'phm_case.cause': ['磨损', '疲劳', '润滑不良', '过载', '松动', '腐蚀', '不对中', '不平衡', '过热', '电气故障', '污染'],
+    'phm_prediction.result': ['已安排维修', '已更换部件', '继续观察', '误报', '已处理'],
+    'check_item.applies': [], 'spare_part.applies': [], 'tool.ttype': [],
+    'tool_type.life_unit': ['件', '次', '孔', 'm', 'min', 'h'],
+    'tag_point.dtype': ['bool', 'int', 'float', 'string'],          # 采集按它转换取值
+    'tag_point.protocol': ['mqtt', 'opcua', 'modbus', 'sparkplug', 'http', 'sql'],     # 采集协议的键
+    'iot_thing.dtype': ['integer', 'decimal', 'string', 'bool', 'enum', 'array', 'object'],
+    # 分类的适用范围
+    'material_category.scope': ['采购', '生产', '销售', '库存', '通用'],
+    'box_category.scope': ['原材料周转', '在制品周转', '成品包装', '发运', '通用'],
+    'tool_category.scope': ['车削', '铣削', '钻削', '镗削', '螺纹加工', '磨削', '通用'],
+    'gauge_category.scope': ['尺寸检测', '形位检测', '螺纹检测', '通止检测', '通用'],
+    'partner_category.scope': ['采购', '销售', '委外', '通用'],
+    # 仓储
+    'wm_putaway.src_type': ['未定位库存'], 'wm_putaway.diff_reason': ['库位已满', '库位不可用', '实物破损', '标签不符', '就近存放'],
+    'wm_pick.diff_reason': ['库位缺货', '库位不可用', '实物破损', '批次不符', '标签不符'],
+    'wm_misc_in.biz': ['样品', '赠品', '借出归还', '盘盈', '废料回收', '研发试制'],
+    'wm_misc_out.biz': ['部门领用', '研发领用', '设备维修', '样品', '借出', '报废处置'],
+    'wm_transfer.biz': ['生产备料', '库存平衡', '销售发货', '跨组织调拨', '退回'],
+    'wm_point_map.direction': ['入库', '出库', '双向'], 'wm_carry.rcs_type': [],
+    # 来源单据 / 任务类型：存实体名（和系统生成的作业一样），下拉显示单据名称；选了类型再选单据（src_id，见下面的 ref_from）
+    'wm_rcv_task.src_entity': ['purchase_receipt', 'os_receipt', 'sales_return', 'wm_prod_in', 'wm_misc_in'],
+    'wm_ship_task.src_entity': ['delivery_order', 'wm_misc_out', 'os_issue', 'supplier_return'],
+    'wm_carry.src_entity': ['wm_putaway', 'wm_pick', 'wm_replen'],
+    # 销售 / 采购 / 供应商
+    'sd_price_bom_line.item': ['材料费', '加工费', '表面处理费', '包装费', '运输费', '管理费'],
+    'pu_contact.lang': ['中文', '英语', '日语', '韩语', '德语', '越南语'],
+    'pu_contact.scope': ['商务', '质量', '技术', '交付与物流', '财务对账', '售后'],
+    'bank_account.purpose': ['货款收付', '工资发放', '税费缴纳', '保证金', '费用报销', '外汇收付'],
+    'pu_bank_check.source': ['账户档案', '开户许可证', '银行回单', '供应商来函', '银行核验'],
+    'pu_onboard_item.item': ['营业执照与统一社会信用代码', '近两年财务报表', '质量体系认证（IATF 16949 / ISO 9001）', '关键工序与产能说明', '环境与安全合规',
+                             '合规承诺书（反商业贿赂）', '银行账户信息'],          # pu/risk.py 的标准检查项
+    'pu_cert.scope': ['质量管理体系', '环境管理体系', '职业健康安全管理体系', '产品认证', '经营许可'],
+    'pu_eval_tpl_item.item': [], 'pu_eval_line.item': [], 'pu_grade_change_line.item': [], 'pu_kpi.basis': [], 'pu_grade_change_line.basis': [],
+    'pu_doc_type.biz': [],
+    # 计划 / 系统 / 集成
+    'pl_sim.group': [], 'open_api.group': [], 'int_mapping.source': [],
+    'msg_channel.provider': ['企业微信', '钉钉', '飞书', '阿里云短信', '腾讯云短信', '企业邮箱', '微信公众号'],
+    'consent_record.purpose': ['人事管理', '考勤与薪酬', '门禁与安全管理', '培训记录', '健康管理'],
+    'consent_doc.purpose': ['人事管理', '考勤与薪酬', '门禁与安全管理', '培训记录', '健康管理'],
 }
-VALUES_MANY = {'ppe_requirement.ppe', 'handover_item.workstation'}          # 可选多个：英文逗号连起来
-VALUES_NOUSED = {'lot_hold.reason', 'training_request.reason', 'wm_status_conv.reason'}     # 系统会写进带单号的说明：只列常用值，不列这个字段填过的
+VALUES_MANY = {'ppe_requirement.ppe', 'handover_item.workstation', 'contingency_drill.participants'}          # 可选多个：英文逗号连起来
+VALUES_NOUSED = {'lot_hold.reason', 'training_request.reason', 'wm_status_conv.reason',
+                 'phm_prediction.result'}     # 系统会写进带单号的说明：只列常用值，不列这个字段填过的
+# 存实体名的开放词表：下拉显示实体的中文名（编码在旁边），列表里也显示中文名；VALUE_SRC 里的 '@entity' = 全部业务对象
+VALUES_ENT = {'wm_rcv_task.src_entity', 'wm_ship_task.src_entity', 'wm_carry.src_entity', 'int_mapping.source'}
 VALUE_SRC = {                                   # 相关字段填过的值也列出来（工位组：工位档案的工位组和工位编码，派工按它们认）
     'route_step.station_group': ['workstation.group', 'workstation.code', 'device_template.station_group'],
     'wo_op.station_group': ['workstation.group', 'route_step.station_group', 'workstation.code', 'device_template.station_group'],
@@ -584,6 +662,26 @@ VALUE_SRC = {                                   # 相关字段填过的值也列
     'insp_type.freq': ['insp_freq.freq'],
     'lab_capability.equipment': ['gauge.name', 'equipment.name'], 'kb_doc.language': ['language.code'], 'handover_item.workstation': ['workstation.code'],
     'qms_audit.scope': ['org_unit.name', 'line.name'], 'gauge_cal.provider': ['supplier.name'],
+    'contingency_drill.participants': ['employee.name', 'team.name', 'org_unit.name'],
+    'iot_alert.org': ['iot_category.org', 'org_unit.name'], 'special_insp.org': ['special_equipment.insp_org', 'supplier.name'],
+    **{n: ['org_unit.name', 'plant.name', 'wm_misc_in.from_unit', 'wm_misc_in.to_unit', 'wm_misc_out.from_unit', 'wm_misc_out.to_unit', 'wm_transfer.from_unit',
+           'wm_transfer.to_unit'] for n in ('wm_misc_in.from_unit', 'wm_misc_in.to_unit', 'wm_misc_out.from_unit', 'wm_misc_out.to_unit', 'wm_transfer.from_unit',
+                                            'wm_transfer.to_unit')},
+    'lab_qual.scope': ['lab_capability.item'], 'lab_capability.item': ['insp_item.name'],
+    'pfmea_row.effect': ['defect_effect.name'],
+    **{n: ['workstation.group', 'route_step.station_group', 'workstation.code', 'device_template.station_group']
+       for n in ('tooling.station_group', 'cost_rate.station_group', 'changeover.station_group', 'skill.station_group')},
+    'nc_program.station_group': ['workstation.group', 'route_step.station_group', 'workstation.code', 'equipment.code'],
+    **{n: ['equip_bom_line.part_type', 'equip_struct_line.part_type'] for n in ('equip_struct_line.part_type', 'fault_mode.part_type', 'phm_feature.part_type',
+                                                                                'phm_model.part_type')},
+    'check_item.applies': ['equip_category.name', 'patrol_route.name'], 'spare_part.applies': ['equip_category.name'], 'tool.ttype': ['tool_type.name'],
+    'tool_type.life_unit': ['uom.code'],
+    'wm_putaway.src_type': ['wm_rd_type.name'],
+    'sd_price_bom_line.item': ['sd_rate.name'], 'pu_contact.lang': ['language.name'],
+    'pu_eval_tpl_item.item': ['pu_kpi.name'], 'pu_eval_line.item': ['pu_eval_tpl_item.item'], 'pu_grade_change_line.item': ['pu_kpi.name', 'pu_eval_tpl_item.item'],
+    'pu_kpi.basis': ['pu_grade_change_line.basis'], 'pu_grade_change_line.basis': ['pu_kpi.basis'],
+    'pl_sim.group': ['mps.code'], 'int_mapping.source': ['int_model.code', '@entity'],
+    'consent_record.purpose': ['consent_doc.purpose'], 'consent_doc.purpose': ['consent_record.purpose'],
 }
 for _n in VALUES:
     _en, _fn = _n.split('.')
@@ -645,6 +743,23 @@ for _e in ENTITIES:
         if _f.pick == 'lot':
             _rf = {x.name: x.ref for x in _e.fields if x.t == 'ref'}
             _f.by = [[n, n] for n in ('material', 'location', 'warehouse') if _rf.get(n) == n]
+# 物料 / 仓库 / 库位字段不叫这个名字的：样品的“产品”、料箱的“所在仓库”、调拨行的调出库位和表头的调出仓库（行表单里取表头的值）
+LOT_BY = {'mes_sample.lot': [['product', 'material']], 'box.lot': [['material', 'material'], ['wm_warehouse', 'warehouse']],
+          'wm_transfer_line.lot': [['material', 'material'], ['from_loc', 'location'], ['from_wh', 'warehouse']]}
+# HIER 推不出来的联动（上级不在本表、没有直接的上下级关系）：
+#   调拨行的库位跟表头的调出 / 调入仓库（行里没有仓库字段，界面取表头的）；
+#   用料清单的线边仓只列「仓库性质 = 线边仓」的（仓库和产线之间没有对应字段；'=值' = 固定条件）；
+#   出入库记录的调入仓库只列和发出仓库同一库存组织的（same:列 = 和上级记录这一列相同；发出仓库没设组织时不筛）；
+#   收货作业的物料只列所选来源单据明细里的（lines@类型字段 = 那张单据的明细行引用的记录）
+CASCADE_BY = {'wm_transfer_line.from_loc': [['from_wh', 'warehouse']], 'wm_transfer_line.to_loc': [['to_wh', 'warehouse']],
+              'wo_bom.line_wh': [['=line', 'kind']], 'stock_txn.to_warehouse': [['warehouse', 'same:inv_org']],
+              'wm_rcv_task.material': [['src_id', 'lines@src_entity']]}
+for _n, _by in {**LOT_BY, **CASCADE_BY}.items():
+    _en, _fn = _n.split('.')
+    _f = next((f for f in BY_NAME[_en].fields if f.name == _fn), None) if _en in BY_NAME else None
+    _cols = {x.name for x in BY_NAME[_f.ref].fields} if _f is not None and _f.ref in BY_NAME else set()
+    if _f is not None and (_f.pick == 'lot' or (_f.t == 'ref' and all(c.split(':')[-1] in _cols for p, c in _by if p.startswith('=') or c.startswith('same:')))):
+        _f.by = _by
 for _n, _by in {'sla_rule.status_values': [['entity', 'entity'], ['status_field', 'field']], 'alert_rule.group_by': [['dataset', 'dataset']],
                 'alert_rule.measure': [['dataset', 'dataset']]}.items():
     _f = next((f for f in BY_NAME[_n.split('.')[0]].fields if f.name == _n.split('.')[1]), None) if _n.split('.')[0] in BY_NAME else None
@@ -654,6 +769,13 @@ for _n, _by in {'sla_rule.status_values': [['entity', 'entity'], ['status_field'
 if 'wm_pick' in BY_NAME:
     _f = next(f for f in BY_NAME['wm_pick'].fields if f.name == 'src_id')
     _f.ref_from, _f.fills = 'src_entity', {'src_code': ['code'], 'customer': ['customer__label', 'supplier__label', 'supplier', 'receiver', 'purpose']}
+# 收货 / 发货作业的来源单据、搬运任务的来源任务：同样先选类型再选记录，带出单号和来源方 / 客户
+for _en, _fills in {'wm_rcv_task': {'src_code': ['code'], 'partner': ['supplier__label', 'customer__label', 'work_order__label', 'from_unit', 'supplier']},
+                    'wm_ship_task': {'src_code': ['code'], 'customer': ['customer__label', 'supplier__label', 'supplier', 'receiver', 'purpose']},
+                    'wm_carry': {'src_code': ['code']}}.items():
+    _f = next((f for f in BY_NAME[_en].fields if f.name == 'src_id'), None) if _en in BY_NAME else None
+    if _f is not None and _f.t == 'int':
+        _f.ref_from, _f.fills = 'src_entity', _fills
 COLTYPE = {'str': sa.String(200), 'text': sa.Text, 'int': sa.Integer, 'float': sa.Float, 'bool': sa.Boolean, 'date': sa.Date, 'datetime': sa.DateTime,
            'enum': sa.String(40), 'ref': sa.Integer, 'json': sa.JSON}
 # 非 int 外键：按字段名特判

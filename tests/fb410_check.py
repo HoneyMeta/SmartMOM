@@ -91,10 +91,9 @@ UNITS = ['bp_param_def', 'bp_spc_spec', 'check_item', 'cp_item', 'insp_item', 'i
 ok('A6 15 measuring units are open lists', all(kind(u + '.unit') == ('values', False) for u in UNITS))
 ok('A7 roles 8 / posts 4 / operations 3 more', all(kind(p) == ('role', False) for p in ('alert_person.role', 'pu_kpi.role', 'pu_tolerance.role'))
    and all(kind(p) == ('post', False) for p in ('insp_freq.post', 'training_request.post')) and kind('tool_type.process') == ('process', True))
+# 2.0.8 (tests/object_picks_check.py) turned the scope / scenario / basis / source / group fields skipped here into open lists
 SKIP = ['iot_group.owner', 'iot_device.location', 'bp_nomerge.reason', 'downtime_plan.reason', 'op_pause.reason', 'purchase_req.reason', 'role_conflict.reason',
-        'stock_txn.reason', 'admin_region.standard', 'industry.standard', 'open_api.group', 'pl_sim.group', 'int_mapping.source', 'pu_bank_check.source',
-        'change_type_4m.scenario', 'insp_method.scenario', 'ppap_level_cfg.scenario', 'pu_kpi.basis', 'sample_type.basis', 'plm_decl_line.part', 'sd_address.region',
-        'phm_prediction.result', 'lab_qual.scope', 'pu_cert.scope', 'pu_contact.scope', 'material_category.scope']
+        'stock_txn.reason', 'admin_region.standard', 'industry.standard', 'plm_decl_line.part', 'sd_address.region']
 ok('A8 the skipped fields stay text boxes', all(fld(p).t == 'str' and not fld(p).pick for p in SKIP), [p for p in SKIP if fld(p).pick])
 meta_f = {x['name']: x for x in next(e for e in S.spec_json() if e['name'] == 'gauge')['fields']}
 ok('A9 /api/meta carries the new kinds', meta_f['owner'].get('pick') == 'person' and meta_f['location'].get('pick') == 'values')

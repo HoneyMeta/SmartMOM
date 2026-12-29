@@ -108,8 +108,8 @@ lw = {o['value'] for o in crud.pick_options('lot', material=mid, warehouse=wa, u
 ok('C2 only the chosen warehouse', 'FB411-L1' in lw and ('FB411-L2' not in lw or wa == wb))
 ok('C3 no material, no batches', crud.pick_options('lot', user=ADMIN) == [])
 nl = [f'{e.name}.{f.name}' for e in S.ENTITIES for f in e.fields if f.pick == 'lot']
-ok('C4 batch fields of issues, moves, counts, picks follow the material; receipts keep typing new batches', len(nl) >= 30 and 'wm_pick.lot' in nl
-   and 'receipt_line.lot' not in nl and by('wm_pick.lot') == [['material', 'material'], ['warehouse', 'warehouse']], len(nl))
+ok('C4 batch fields of issues, moves, counts, picks follow the material (2.0.8: receipts too, a new batch is still typed)', len(nl) >= 30 and 'wm_pick.lot' in nl
+   and 'receipt_line.lot' in nl and by('wm_pick.lot') == [['material', 'material'], ['warehouse', 'warehouse']], len(nl))
 
 # D: pick task source document
 f = fld('wm_pick.src_entity')
