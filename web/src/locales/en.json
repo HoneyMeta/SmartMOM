@@ -65,7 +65,15 @@
   "signInFailed": "Sign-in failed",
   "timeSeriesRetentionPolicy": "Time-series retention policy",
   "verifyHashChain": " Verify Hash Chain",
-  "whoDidWhatToWhich": "Who did what to which record and when (before → after), and from where (UI / API / AI / agent / import / collection). Append-only, tamper-evident hash chain."
+  "whoDidWhatToWhich": "Who did what to which record and when (before → after), and from where (UI / API / AI / agent / import / collection). Append-only, tamper-evident hash chain.",
+  "keepDays": "Keep (days)",
+  "keepHelp": "0 = keep forever (default). With a number of days set, entries older than that are archived once a day to data/audit_archive on the server (they can be checked again later) and then removed. At least {0} days; companies whose quality system requires traceability should keep them forever or for the period the system requires.",
+  "lastPurge": "Last cleanup: {0}",
+  "module": "Module",
+  "oldest": "Oldest entry: {0}",
+  "purge": "Retention cleanup",
+  "purgedBefore": " (the first {0} entries were archived and removed by the retention setting)",
+  "retention": "Retention"
  },
  "adminBackups": {
   "allChecksPassed": "All checks passed",
@@ -132,7 +140,8 @@
   "userRolesDataScope": "User Roles & Data Scope",
   "username": "Username",
   "users0": "Users: {0}",
-  "viewEverything": " view everything; "
+  "viewEverything": " view everything; ",
+  "resetConfirm": "Reset the permissions of \"{0}\" to the system defaults? Permissions and data scope changed by your company will be overwritten."
  },
  "agentEditor": {
   "afterPublishingTriggersTheChat": "After publishing, triggers, the chat assistant and \"Run Published\" all use this version; write actions run under your identity ({0}).",
@@ -5813,7 +5822,12 @@
   "filterMenu": "Filter menu",
   "mainMenu": "Main menu",
   "noMatchingMenuItemsPress": "No matching menu items. Press",
-  "toSearchRecordsOrAsk": "to search records or ask AI"
+  "toSearchRecordsOrAsk": "to search records or ask AI",
+  "addFav": "Add to favorites",
+  "favorites": "Favorites",
+  "unfav": "Remove from favorites",
+  "favFailed": "The favorite was not saved. Please try again later.",
+  "favMax": "At most {0} favorites. Remove one you use less first."
  },
  "skillSaveDialog": {
   "aiConclusionOneLlmCall": "AI conclusion (one LLM call per run)",

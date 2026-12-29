@@ -65,7 +65,15 @@
   "signInFailed": "Đăng nhập thất bại",
   "timeSeriesRetentionPolicy": "Chính sách lưu giữ chuỗi thời gian",
   "verifyHashChain": " Đối chiếu chuỗi băm",
-  "whoDidWhatToWhich": "Ai đã làm gì với bản ghi nào, vào lúc nào (trước khi sửa → sau khi sửa) và từ đâu (giao diện / API / AI / tác tử / nhập / thu thập). Chỉ cho phép ghi bổ sung; chuỗi băm giúp phát hiện giả mạo."
+  "whoDidWhatToWhich": "Ai đã làm gì với bản ghi nào, vào lúc nào (trước khi sửa → sau khi sửa) và từ đâu (giao diện / API / AI / tác tử / nhập / thu thập). Chỉ cho phép ghi bổ sung; chuỗi băm giúp phát hiện giả mạo.",
+  "keepDays": "Số ngày lưu",
+  "keepHelp": "0 = lưu vĩnh viễn (mặc định). Khi đặt số ngày, mỗi ngày các bản ghi quá hạn được lưu trữ vào thư mục data/audit_archive trên máy chủ (có thể lấy lại để đối chiếu) rồi xóa khỏi hệ thống. Tối thiểu {0} ngày; doanh nghiệp có hệ thống chất lượng yêu cầu truy xuất nên lưu vĩnh viễn hoặc theo thời hạn hệ thống yêu cầu.",
+  "lastPurge": "Lần dọn gần nhất: {0}",
+  "module": "Phân hệ",
+  "oldest": "Bản ghi cũ nhất: {0}",
+  "purge": "Dọn theo thời hạn lưu",
+  "purgedBefore": " ({0} bản ghi đầu đã được lưu trữ và xóa theo thời hạn lưu)",
+  "retention": "Thời hạn lưu"
  },
  "adminBackups": {
   "allChecksPassed": "Tất cả kiểm tra đều đạt",
@@ -132,7 +140,8 @@
   "userRolesDataScope": "Vai trò người dùng và phạm vi dữ liệu",
   "username": "Tài khoản",
   "users0": "Người dùng: {0}",
-  "viewEverything": " Xem tất cả; "
+  "viewEverything": " Xem tất cả; ",
+  "resetConfirm": "Khôi phục quyền của \"{0}\" về mặc định hệ thống? Các quyền và phạm vi dữ liệu do doanh nghiệp tự chỉnh sẽ bị ghi đè."
  },
  "agentEditor": {
   "afterPublishingTriggersTheChat": "Sau khi phát hành, trình kích hoạt, trợ lý trò chuyện và \"Chạy bản phát hành\" đều sử dụng phiên bản này; thao tác ghi được thực hiện dưới danh tính của bạn ({0}).",
@@ -5813,7 +5822,12 @@
   "filterMenu": "Menu lọc",
   "mainMenu": "Menu chính",
   "noMatchingMenuItemsPress": "Không có mục menu phù hợp. Nhấn",
-  "toSearchRecordsOrAsk": "để tìm kiếm hồ sơ hoặc yêu cầu AI thực hiện"
+  "toSearchRecordsOrAsk": "để tìm kiếm hồ sơ hoặc yêu cầu AI thực hiện",
+  "addFav": "Thêm vào yêu thích",
+  "favorites": "Yêu thích",
+  "unfav": "Bỏ khỏi yêu thích",
+  "favFailed": "Chưa lưu được mục yêu thích, vui lòng thử lại sau",
+  "favMax": "Tối đa {0} mục yêu thích, hãy bỏ bớt mục ít dùng"
  },
  "skillSaveDialog": {
   "aiConclusionOneLlmCall": "Kết luận AI (mỗi lần chạy gọi mô hình ngôn ngữ lớn một lần)",

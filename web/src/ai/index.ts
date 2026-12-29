@@ -32,6 +32,8 @@ export interface AiItem {
   link?: string;
   /** Unique key (default kind:entity:id:label) */
   key?: string;
+  /** Plain text the "Copy" menu item puts on the clipboard (selected text: exactly what was selected) */
+  copy?: string;
 }
 
 export interface AiAction {
@@ -201,11 +203,15 @@ export function runAction(a: AiAction, item: AiItem) {
 // ---------------- Built-in actions ----------------
 const NUMERIC = ['kpi', 'chart-point', 'field', 'row', 'device', 'alert'];
 const names = (sel: AiItem[]) => sel.map((x) => x.label).join($t('common.k42'));
+// "Copy" puts plain text on the clipboard: selected text exactly as selected; a record / row only its name (not the field list,
+// which used to come along as "text: ... / page: ..." lines and broke pasting into search boxes and Excel)
 function textOf(it: AiItem) {
+  if (it.copy) return it.copy;
+  if (it.kind === 'text') return String(it.data?.text ?? it.label);
   const d = it.data;
   if (d === undefined || d === null || d === '') return it.label;
   if (typeof d !== 'object') return $t('common.n012', [it.label, d]);
-  return `${it.label}\n${Object.entries(d).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => `${k}: ${v}`).join('\n')}`;
+  return it.label;
 }
 async function copyText(s: string) {
   try { await navigator.clipboard.writeText(s); } catch {

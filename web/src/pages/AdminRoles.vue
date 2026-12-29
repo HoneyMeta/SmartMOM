@@ -19,7 +19,7 @@
 
       <HmCard v-if="cur" :title="cur.isNew ? $t('adminRoles.newRole2') : $t('adminRoles.edit0', [cur.name])" data-test="role-editor">
         <template #actions>
-          <el-button v-if="!cur.isNew && cur.builtin" size="small" @click="resetRole">{{ $t('common.resetToDefault') }}</el-button>
+          <el-button v-if="!cur.isNew && cur.builtin && canReset" size="small" data-test="role-reset" @click="resetRole">{{ $t('common.resetToDefault') }}</el-button>
           <el-popconfirm v-if="!cur.isNew && !cur.builtin" :title="$t('adminRoles.deleteThisRole')" @confirm="delRole"><template #reference><el-button size="small" type="danger" plain>{{ $t('common.delete') }}</el-button></template></el-popconfirm>
           <el-button size="small" type="primary" :loading="busy" data-test="role-save" @click="saveRole">{{ $t('common.save') }}</el-button>
         </template>
@@ -96,7 +96,7 @@
 
 <script setup lang="ts">
 import { $t } from '../i18n';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, ref, watch } from 'vue';
 import { call, get, post, put } from '../api';
 import ScopePicker from '../components/admin/ScopePicker.vue';
@@ -104,6 +104,7 @@ import { NAV } from '../layout/nav';
 import { grants, navPerm } from '../perm';
 
 const tab = ref('roles'), roles = ref<any[]>([]), users = ref<any[]>([]), catalog = ref<any>(null), loaded = ref(false), uloaded = ref(false), busy = ref(false);
+const canReset = ref(false);          // decided by the server (services/admin._may_reset)
 const cur = ref<any>(null), filter = ref(''), open = ref<string[]>([]), patText = ref('');
 const udlg = ref(false), uform = ref<any>({});
 const OPS = [{ k: 'read', l: $t('common.view') }, { k: 'create', l: $t('common.add') }, { k: 'update', l: $t('common.edit2') }, { k: 'delete', l: $t('common.delete') }];
@@ -161,7 +162,7 @@ function pick(r: any) { cur.value = JSON.parse(JSON.stringify(r)); patText.value
 function newRole() { cur.value = { isNew: true, code: '', name: '', remark: '', perms: ['page.home'], scope: null }; patText.value = 'page.home'; }
 async function load() {
   const [r, c] = await Promise.all([get('/api/admin/roles'), catalog.value ? null : get('/api/admin/perms/catalog')]);
-  roles.value = r.items; if (c) catalog.value = c; loaded.value = true;
+  roles.value = r.items; canReset.value = !!r.can_reset; if (c) catalog.value = c; loaded.value = true;
   if (cur.value && !cur.value.isNew) { const x = roles.value.find((y) => y.code === cur.value.code); if (x) pick(x); }
 }
 async function loadUsers() { users.value = (await get('/api/admin/users')).items; uloaded.value = true; }
@@ -173,7 +174,10 @@ async function saveRole() {
     ElMessage.success($t('common.saved')); await load();
   } finally { busy.value = false; }
 }
-async function resetRole() { await post(`/api/admin/roles/${cur.value.code}/reset`); ElMessage.success($t('adminRoles.defaultPermissionsRestored')); await load(); }
+// only the admin account, or any administrator where no account is called admin (server: services/admin._may_reset); it overwrites the permissions the company maintained itself
+async function resetRole() {
+  await ElMessageBox.confirm($t('adminRoles.resetConfirm', [cur.value.name]), $t('common.resetToDefault'), { type: 'warning' });
+  await post(`/api/admin/roles/${cur.value.code}/reset`); ElMessage.success($t('adminRoles.defaultPermissionsRestored')); await load(); }
 async function delRole() { await call('DELETE', '/api/admin/roles/' + cur.value.code); cur.value = null; ElMessage.success($t('common.deleted')); await load(); }
 function editUser(u: any) { uform.value = { ...u, role_list: [...u.role_list], scope: u.scope ? JSON.parse(JSON.stringify(u.scope)) : null }; udlg.value = true; }
 async function saveUser() {

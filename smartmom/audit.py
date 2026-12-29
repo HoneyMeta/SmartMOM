@@ -147,26 +147,131 @@ def verify(engine=None, batch=5000, seal_first=True) -> dict:
     eng = engine or db.engine
     if seal_first:
         seal(eng)
-    checked, prev, expect = 0, '', 1
+    checked, prev, expect, purged = 0, '', 1, 0
     with eng.connect() as c:
         unsealed = c.execute(sa.select(sa.func.count()).select_from(audit_t).where(audit_t.c.seq.is_(None))).scalar()
+        first = c.execute(sa.select(audit_t.c.seq, audit_t.c.prev_hash).where(audit_t.c.seq.is_not(None)).order_by(audit_t.c.seq).limit(1)).first()
+        if first and first[0] > 1:          # older entries removed by the retention purge: only accepted with the purge's own (sealed) entry naming that boundary
+            if not _anchored(c, first[0] - 1, first[1] or ''):
+                return {'ok': False, 'checked': 0, 'unsealed': unsealed, 'purged': 0,
+                        'problem': {'seq': 1, 'id': None, 'reason': _tr('前 {n} 条不在了，也没有按保留期限清理的记录：有记录被删除', n=first[0] - 1)}}
+            prev, expect, purged = first[1] or '', first[0], first[0] - 1
         while True:
             rows = [dict(r) for r in c.execute(sa.select(audit_t).where(audit_t.c.seq >= expect).order_by(audit_t.c.seq).limit(batch)).mappings()]
             for r in rows:
                 if r['seq'] != expect:
-                    return {'ok': False, 'checked': checked, 'unsealed': unsealed,
+                    return {'ok': False, 'checked': checked, 'unsealed': unsealed, 'purged': purged,
                             'problem': {'seq': expect, 'id': None, 'reason': _tr('缺第 {expect} 条（下一条是第 {seq} 条）：有记录被删除', expect=expect, seq=r["seq"])}}
                 if (r['prev_hash'] or '') != prev:
-                    return {'ok': False, 'checked': checked, 'unsealed': unsealed,
+                    return {'ok': False, 'checked': checked, 'unsealed': unsealed, 'purged': purged,
                             'problem': {'seq': r['seq'], 'id': r['id'], 'reason': _tr('前序哈希对不上：前面的记录被改过或删过')}}
                 if _hash(prev, r, r['seq']) != r['hash']:
-                    return {'ok': False, 'checked': checked, 'unsealed': unsealed,
+                    return {'ok': False, 'checked': checked, 'unsealed': unsealed, 'purged': purged,
                             'problem': {'seq': r['seq'], 'id': r['id'], 'reason': _tr('内容哈希不符：这条记录封存后被改过')}}
                 prev, expect = r['hash'], expect + 1
                 checked += 1
             if len(rows) < batch:
                 break
-    return {'ok': True, 'checked': checked, 'unsealed': unsealed, 'problem': None}
+    return {'ok': True, 'checked': checked, 'unsealed': unsealed, 'purged': purged, 'problem': None}
+
+
+# ───────────────────────── 保留期限 ─────────────────────────
+# 系统设置 audit.keep_days：0 = 一直保留（默认）；设了就每天把超过期限的记录先归档到 data/audit_archive/*.jsonl.gz（原样，带编号和哈希，
+# 需要时能拿回来核对），再从表里删掉，最后记一条 audit_purge（删到第几条、那条的哈希）。核对从剩下的第一条接着往后核，
+# 第一条前面缺的必须有这样一条清理记录对得上，不然照样报"有记录被删除"。
+KEEP_KEY, PURGED_KEY, MIN_KEEP = 'audit.keep_days', 'audit.purged_at', 30
+
+
+def keep_days(c) -> int:
+    try:
+        return max(0, int(float(db.setting(c, KEEP_KEY, 0) or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _anchored(c, upto: int, h: str) -> bool:
+    rows = c.execute(sa.select(audit_t.c.detail).where(audit_t.c.kind == 'audit_purge', audit_t.c.seq.is_not(None)).order_by(audit_t.c.seq.desc()).limit(50)).all()
+    return any(isinstance(d, dict) and d.get('upto_seq') == upto and (d.get('upto_hash') or '') == h for (d,) in rows)
+
+
+def _guard_off(c):
+    """同一个事务里临时拿掉只追加保护（事务回滚就跟没动过一样），删完 _guard_on 装回去。
+    SQLite 的驱动只在增删改之前自动开事务，DROP TRIGGER 会立刻生效：先自己 BEGIN IMMEDIATE，中途出错保护才会跟着回滚回来，别的连接也看不到没有保护的时刻。"""
+    if db.is_pg(c):
+        c.execute(sa.text('ALTER TABLE audit_log DISABLE TRIGGER audit_log_guard'))
+    else:
+        if not c.connection.dbapi_connection.in_transaction:
+            c.exec_driver_sql('BEGIN IMMEDIATE')
+        c.execute(sa.text('DROP TRIGGER IF EXISTS audit_log_no_delete'))
+
+
+def _guard_on(c):
+    if db.is_pg(c):
+        c.execute(sa.text('ALTER TABLE audit_log ENABLE TRIGGER audit_log_guard'))
+    else:
+        from .migrations.v0002_foundation import SQLITE_AUDIT_GUARD
+        c.execute(sa.text(SQLITE_AUDIT_GUARD[1]))
+
+
+def purge(engine=None, now: datetime | None = None, days: int | None = None) -> dict:
+    """按保留期限清理（见上）。返回 {count, upto_seq, file}；没设期限 / 没有到期的返回 count 0。"""
+    import gzip
+    import os
+    from datetime import timedelta
+    eng = engine or db.engine
+    seal(eng)
+    with eng.begin() as c:
+        days = keep_days(c) if days is None else days
+        if not days:
+            return {'count': 0}
+        days = max(days, MIN_KEEP)
+        cut = (now or db.clock_wall()) - timedelta(days=days)
+        # 只删编号连续的最前面一段：第一条还没到期的之前的都删（时间偶尔不是严格递增的，以编号为准）
+        keep_from = c.execute(sa.select(sa.func.min(audit_t.c.seq)).where(audit_t.c.seq.is_not(None), audit_t.c.time >= cut)).scalar()
+        if keep_from is None:
+            keep_from = (c.execute(sa.select(sa.func.max(audit_t.c.seq))).scalar() or 0)          # everything sealed is older: keep the newest one as the chain's head
+        last = c.execute(sa.select(audit_t.c.seq, audit_t.c.hash).where(audit_t.c.seq < keep_from).order_by(audit_t.c.seq.desc()).limit(1)).first()
+        if not last:
+            return {'count': 0}
+        upto, upto_hash = last
+        d = os.path.join(db.DATA, 'audit_archive')
+        os.makedirs(d, exist_ok=True)
+        lo = c.execute(sa.select(sa.func.min(audit_t.c.seq))).scalar()
+        fn = os.path.join(d, f'audit-{lo}-{upto}-{db.clock_wall():%Y%m%d%H%M%S}.jsonl.gz')
+        n, at = 0, lo
+        with gzip.open(fn, 'wt', encoding='utf-8') as f:
+            while True:
+                rows = [dict(r) for r in c.execute(sa.select(audit_t).where(audit_t.c.seq >= at, audit_t.c.seq <= upto).order_by(audit_t.c.seq).limit(5000)).mappings()]
+                for r in rows:
+                    f.write(json.dumps({k: db.jsonable(v) for k, v in r.items()}, ensure_ascii=False, default=str) + '\n')
+                n += len(rows)
+                if len(rows) < 5000:
+                    break
+                at = rows[-1]['seq'] + 1
+        _guard_off(c)
+        c.execute(audit_t.delete().where(audit_t.c.seq.is_not(None), audit_t.c.seq <= upto))
+        _guard_on(c)
+        audit(c, 'audit_purge', None, None, detail={'rows': n, 'upto_seq': upto, 'upto_hash': upto_hash, 'keep_days': days,
+                                                    'before': db.jsonable(cut), 'file': os.path.basename(fn)},
+              target='audit_log', user='system', source='system')
+        db.set_setting(c, PURGED_KEY, db.jsonable(db.clock_wall()))
+    seal(eng)
+    return {'count': n, 'upto_seq': upto, 'file': fn}
+
+
+def purge_due() -> int:
+    """后台每小时看一次，一天最多清理一次。"""
+    with db.engine.connect() as c:
+        if not keep_days(c):
+            return 0
+        last = db.setting(c, PURGED_KEY, '')
+    if last:
+        try:
+            if (db.clock_wall() - db.parse_dt(last)).total_seconds() < 86400:
+                return 0
+        except Exception:   # noqa: BLE001
+            pass
+    return purge()['count']
 
 
 # ───────────────────────── 查询 ─────────────────────────
@@ -179,6 +284,8 @@ def query(f: dict, limit=200, offset=0):
         conds.append(t.c.user == f['user'])
     if f.get('entity'):
         conds.append(t.c.entity == f['entity'])
+    if f.get('module'):          # 按模块查：这个模块的所有对象
+        conds.append(t.c.entity.in_([e.name for e in BY_NAME.values() if e.module == f['module']] or ['-']))
     if f.get('entity_id'):
         conds.append(t.c.entity_id == int(f['entity_id']))
     if f.get('action'):

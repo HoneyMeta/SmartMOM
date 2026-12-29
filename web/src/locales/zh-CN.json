@@ -65,7 +65,15 @@
   "signInFailed": "登录失败",
   "timeSeriesRetentionPolicy": "时序保留策略",
   "verifyHashChain": " 核对哈希链",
-  "whoDidWhatToWhich": "谁、什么时候、对哪条记录做了什么（改前 → 改后）、从哪里来（界面 / 接口 / AI / 智能体 / 导入 / 采集）。只能追加，哈希链防篡改。"
+  "whoDidWhatToWhich": "谁、什么时候、对哪条记录做了什么（改前 → 改后）、从哪里来（界面 / 接口 / AI / 智能体 / 导入 / 采集）。只能追加，哈希链防篡改。",
+  "keepDays": "保留天数",
+  "keepHelp": "0 = 一直保留（默认）。设了天数后，系统每天把超过期限的日志先归档到服务器的 data/audit_archive 目录（需要时可以拿回来核对），再从系统里删除。最少 {0} 天；质量体系要求追溯的企业建议一直保留或按体系要求的年限设置。",
+  "lastPurge": "上次清理：{0}",
+  "module": "模块",
+  "oldest": "最早一条：{0}",
+  "purge": "按保留期限清理",
+  "purgedBefore": "（前 {0} 条已按保留期限归档清理）",
+  "retention": "保留期限"
  },
  "adminBackups": {
   "allChecksPassed": "全部核对通过",
@@ -132,7 +140,8 @@
   "userRolesDataScope": "用户的角色和数据范围",
   "username": "账号",
   "users0": "用户：{0}",
-  "viewEverything": "查看全部；"
+  "viewEverything": "查看全部；",
+  "resetConfirm": "把「{0}」的权限恢复成系统默认？企业自己改过的权限和数据范围都会被覆盖。"
  },
  "agentEditor": {
   "afterPublishingTriggersTheChat": "发布后，触发器、聊天助手和\"运行发布版\"都用这个版本；写操作以你的身份执行（{0}）。",
@@ -5813,7 +5822,12 @@
   "filterMenu": "筛选菜单",
   "mainMenu": "主菜单",
   "noMatchingMenuItemsPress": "没有匹配的菜单。按",
-  "toSearchRecordsOrAsk": "搜索记录或让 AI 去做"
+  "toSearchRecordsOrAsk": "搜索记录或让 AI 去做",
+  "addFav": "收藏到常用菜单",
+  "favorites": "收藏",
+  "unfav": "取消收藏",
+  "favFailed": "收藏没有保存成功，请稍后再试",
+  "favMax": "最多收藏 {0} 个菜单，先取消几个不常用的"
  },
  "skillSaveDialog": {
   "aiConclusionOneLlmCall": "AI 结论（每次调用一次大模型）",

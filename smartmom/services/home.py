@@ -323,7 +323,8 @@ def prefs_put(body: dict = Body(...), user=Depends(current_user)):
              'screen': body.get('screen') if isinstance(body.get('screen'), dict) else None}
     with _lock:
         d = _read_prefs()
-        d[user['username']] = {k: v for k, v in clean.items() if v is not None}
+        keep = {k: v for k, v in (d.get(user['username']) or {}).items() if k == 'fav'}          # 收藏的菜单不跟着工作台布局走
+        d[user['username']] = {**keep, **{k: v for k, v in clean.items() if v is not None}}
         _write_prefs(d)
     return d[user['username']]
 
@@ -332,9 +333,28 @@ def prefs_put(body: dict = Body(...), user=Depends(current_user)):
 def prefs_reset(user=Depends(current_user)):
     with _lock:
         d = _read_prefs()
+        fav = (d.get(user['username']) or {}).get('fav')
         d.pop(user['username'], None)
+        if fav:
+            d[user['username']] = {'fav': fav}
         _write_prefs(d)
     return {}
+
+
+@router.put('/api/home/prefs/fav')
+def prefs_fav(body: dict = Body(...), user=Depends(current_user)):
+    """常用菜单收藏：[{p: 菜单路径, l: 菜单名}]，按收藏的先后排，最多 40 个；每个人自己的，换电脑登录也在。"""
+    fav, seen = [], set()
+    for x in body.get('fav') or []:
+        p = str((x or {}).get('p') or '')[:300] if isinstance(x, dict) else ''
+        if p.startswith('/') and p not in seen:
+            seen.add(p)
+            fav.append({'p': p, 'l': str(x.get('l') or '')[:80]})
+    with _lock:
+        d = _read_prefs()
+        d[user['username']] = {**(d.get(user['username']) or {}), 'fav': fav[:40]}
+        _write_prefs(d)
+    return {'fav': fav[:40]}
 
 
 # ────────────────────────────── 车间大屏补充数据 ──────────────────────────────

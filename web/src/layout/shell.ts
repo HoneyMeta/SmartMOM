@@ -20,6 +20,7 @@ let timer: any = null, n = 0;
 async function tick() {
   try {
     const s = await get('/api/shell/status', true);
+    if (!s?.collect) throw new Error('incomplete answer');          // cut off (page reloading) or a gateway's own page: keep the last state, try again in 3 s
     Object.assign(shell, { ok: true, lastOk: Date.now(), now: s.now, dataClock: s.data_clock, sources: s.sources, collect: s.collect, equipment: s.equipment,
       alarms: s.alarms_open, unread: s.notices_unread, approvals: s.approvals, ai: s.ai });
     // AI switches changed elsewhere (another browser, an admin): re-fetch the full switch set

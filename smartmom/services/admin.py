@@ -42,12 +42,22 @@ def _role_counts(c):
     return cnt
 
 
+def _may_reset(c, user) -> bool:
+    """谁能把内置角色恢复成默认权限（会冲掉企业自己维护的权限）：admin 账号；库里没有启用的 admin 账号时（管理员用了别的账号名），管理员角色的账号都可以。"""
+    if (user.get('username') or '') == 'admin':
+        return True
+    t = TABLES['sys_user']
+    has = c.execute(sa.select(t.c.id).where(t.c.username == 'admin', t.c.active.isnot(False)).limit(1)).first()
+    return has is None and 'admin' in (user.get('role_list') or [])
+
+
 @router.get('/api/admin/roles')
 def roles_list(user=Depends(require('system.role.manage'))):
     with db.engine.connect() as c:
         cnt = _role_counts(c)
         rows = [dict(r) for r in c.execute(sa.select(role_t).order_by(role_t.c.builtin.desc(), role_t.c.id)).mappings()]
-    return {'items': [_role_out(r, cnt) for r in rows], 'defaults': {k: v[1] for k, v in perms.DEFAULT_ROLES.items()}}
+        reset = _may_reset(c, user)
+    return {'items': [_role_out(r, cnt) for r in rows], 'defaults': {k: v[1] for k, v in perms.DEFAULT_ROLES.items()}, 'can_reset': reset}
 
 
 def _clean_perms(lst):
@@ -104,7 +114,10 @@ def roles_update(code: str, body: dict = Body(...), user=Depends(require('system
 
 @router.post('/api/admin/roles/{code}/reset')
 def roles_reset(code: str, user=Depends(require('system.role.manage'))):
-    """内置角色恢复默认权限。"""
+    """内置角色恢复默认权限：谁能做见 _may_reset。"""
+    with db.engine.connect() as c:
+        if not _may_reset(c, user):
+            raise HTTPException(403, _tr('只有 admin 账号能把角色恢复成默认权限'))
     if code not in perms.DEFAULT_ROLES:
         raise HTTPException(400, _tr('只有内置角色能恢复默认'))
     return roles_update(code, {'perms': perms.DEFAULT_ROLES[code][1], 'scope': None}, user)
@@ -190,7 +203,47 @@ def audit_list(request: Request, page: int = 1, size: int = 50, user=Depends(req
     f = dict(request.query_params)
     size = max(1, min(size, 500))
     total, rows = audit.query(f, limit=size, offset=(page - 1) * size)
-    return {'total': total, 'items': [_audit_out(r) for r in rows], 'sources': context.SOURCES}
+    items = [_audit_out(r) for r in rows]
+    _audit_names(items)
+    return {'total': total, 'items': items, 'sources': context.SOURCES}
+
+
+def _audit_names(items):
+    """操作日志里的对象显示成编码 / 名称（物料 M-001 铸件），不是 #123；已删掉的取删前记下的值。"""
+    from .. import i18n
+    from ..crud import _row_label as label_of          # 明细行（只有行号 / 顺序）显示成"第 N 行"
+    from ..schema import BY_NAME, TABLES
+    want = {}
+    for r in items:
+        if r['entity'] in TABLES and r['entity_id']:
+            want.setdefault(r['entity'], set()).add(r['entity_id'])
+    names = {}
+    with db.engine.connect() as c:
+        for ent, ids in want.items():
+            t = TABLES[ent]
+            try:
+                for x in c.execute(sa.select(t).where(t.c.id.in_(sorted(ids)))).mappings():
+                    names[(ent, x['id'])] = label_of(dict(x))
+            except Exception:   # noqa: BLE001 — 名字只是方便看
+                pass
+        # 已删掉的记录：用它的删除那条记下的删前的值（同一条记录的新建、修改也用这个名字）
+        from ..schema import audit_t
+        gone = {(e, i) for e, ids in want.items() for i in ids if (e, i) not in names}
+        for e in {g[0] for g in gone}:
+            ids = sorted(i for g, i in gone if g == e)
+            for eid, diff in c.execute(sa.select(audit_t.c.entity_id, audit_t.c.diff).where(audit_t.c.entity == e, audit_t.c.action == 'delete',
+                                                                                           audit_t.c.entity_id.in_(ids))).all():
+                before = {k: v[0] for k, v in diff.items() if isinstance(v, (list, tuple)) and v} if isinstance(diff, dict) else {}
+                if before:
+                    names[(e, eid)] = label_of({**before, 'id': eid})
+    for r in items:
+        n = names.get((r['entity'], r['entity_id']))
+        if not n and isinstance(r.get('diff'), dict):
+            before = {k: (v[0] if r['action'] == 'delete' else v[-1]) for k, v in r['diff'].items() if isinstance(v, (list, tuple)) and v}
+            n = label_of({**before, 'id': r['entity_id']}) if before else None
+        r['name'] = n if n and not n.startswith('#') else None
+        e = BY_NAME.get(r['entity'])
+        r['module'] = i18n.tr_obj(e.module) if e and e.module else None
 
 
 @router.get('/api/admin/audit/verify')
@@ -206,8 +259,36 @@ def audit_facets(user=Depends(require('system.audit.view'))):
         ents = [r[0] for r in c.execute(sa.select(audit_t.c.entity).distinct().limit(200)).all() if r[0]]
         acts = [r[0] for r in c.execute(sa.select(audit_t.c.kind).distinct().limit(200)).all() if r[0]]
     from ..schema import BY_NAME
-    return {'users': sorted(users), 'entities': [{'name': e, 'label': BY_NAME[e].label if e in BY_NAME else e} for e in sorted(ents)],
-            'actions': sorted(acts), 'sources': context.SOURCES}
+    mods = sorted({BY_NAME[e].module for e in ents if e in BY_NAME and BY_NAME[e].module})
+    from .. import i18n
+    return {'users': sorted(users), 'actions': sorted(acts), 'sources': context.SOURCES,
+            'entities': i18n.tr_obj([{'name': e, 'label': BY_NAME[e].label if e in BY_NAME else e, 'module': BY_NAME[e].module if e in BY_NAME else None} for e in sorted(ents)], skip={'name', 'module'}),
+            'modules': i18n.tr_obj([{'name': m, 'label': m} for m in mods], skip={'name'})}
+
+
+@router.get('/api/admin/audit/retention')
+def audit_retention_get(user=Depends(require('system.audit.view'))):
+    with db.engine.connect() as c:
+        from ..schema import audit_t
+        first = c.execute(sa.select(sa.func.min(audit_t.c.time))).scalar()
+        return {'keep_days': audit.keep_days(c), 'min_days': audit.MIN_KEEP, 'purged_at': db.setting(c, audit.PURGED_KEY, '') or None,
+                'oldest': db.jsonable(first), 'archive': 'data/audit_archive'}
+
+
+@router.put('/api/admin/audit/retention')
+def audit_retention_put(body: dict = Body(...), user=Depends(require(perms.declare('system.audit.retention', '操作日志保留期限', '系统')))):
+    """保留天数：0 = 一直保留；最少 30 天。到期的记录每天先归档到 data/audit_archive 再从表里删掉（audit.purge）。"""
+    try:
+        days = int(body.get('keep_days') or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(400, _tr('保留天数要填整数'))
+    if days < 0 or (days and days < audit.MIN_KEEP):
+        raise HTTPException(400, _tr('保留天数填 0（一直保留）或不少于 {n} 天', n=audit.MIN_KEEP))
+    with db.engine.begin() as c:
+        old = audit.keep_days(c)
+        db.set_setting(c, audit.KEEP_KEY, days)
+        audit.audit(c, 'audit_retention', None, None, detail={'keep_days': [old, days]}, target='audit_log')
+    return {'keep_days': days}
 
 
 @router.get('/api/admin/audit.csv', response_class=PlainTextResponse)

@@ -13,6 +13,7 @@
         <!-- The full menu name always shows (wraps if long); beside it only the menu group, the whole path on hover -->
         <a v-for="it in hits" :key="it.path" class="item" :href="it.path" :class="{ active: isActive(it.path), off: off(it) }" :title="it.group ? `${it.group} › ${it.label}` : it.label" @click.prevent="go(it)">
           <span class="lbl" v-html="hl(it.label)" /><span class="grp">{{ it.group }}</span>
+          <span class="fav" :class="{ on: isFav(it.path) }" role="button" :title="isFav(it.path) ? $t('sideNav.unfav') : $t('sideNav.addFav')" @click.stop.prevent="toggleFav(it)"><el-icon><StarFilled v-if="isFav(it.path)" /><Star v-else /></el-icon></span>
         </a>
         <div v-if="!hits.length" class="none">{{ $t('sideNav.noMatchingMenuItemsPress') }} <kbd>Ctrl</kbd>+<kbd>K</kbd> {{ $t('sideNav.toSearchRecordsOrAsk') }}</div>
       </div>
@@ -25,6 +26,19 @@
           </button>
           <a v-for="it in pinned" :key="it.path" class="item pin" :href="it.path" :class="{ active: isActive(it.path) }" @click.prevent="go(it)"><el-icon><House /></el-icon><span class="lbl">{{ it.label }}</span></a>
         </div>
+        <!-- Favourite menu items (star on any item; saved per user on the server, /api/home/prefs/fav) -->
+        <section v-if="favItems.length" class="grp-sec fav-sec" :class="{ open: !openSet.has('_fav_shut') }" data-test="nav-fav">
+          <button class="gh" :aria-expanded="!openSet.has('_fav_shut')" @click="toggle('_fav_shut')">
+            <el-icon class="gi fav-i"><StarFilled /></el-icon><span class="gl">{{ $t('sideNav.favorites') }}</span>
+            <el-icon class="chev"><ArrowRight /></el-icon>
+          </button>
+          <div v-show="!openSet.has('_fav_shut')" class="items">
+            <a v-for="it in favItems" :key="it.path" class="item" :href="it.path" :class="{ active: isActive(it.path) }" :title="it.group || it.label" @click.prevent="go(it)">
+              <span class="lbl">{{ it.label }}</span>
+              <span class="fav on" role="button" :title="$t('sideNav.unfav')" @click.stop.prevent="toggleFav(it)"><el-icon><StarFilled /></el-icon></span>
+            </a>
+          </div>
+        </section>
         <section v-for="g in nav" :key="g.key" class="grp-sec" :class="{ open: openSet.has(g.key), cur: g.key === curGroup }" :data-grp="g.key">
           <button class="gh" :aria-expanded="openSet.has(g.key)" @click="toggle(g.key)">
             <el-icon class="gi"><component :is="g.icon" /></el-icon><span class="gl">{{ g.label }}</span>
@@ -35,6 +49,7 @@
               <div v-if="it.section && it.section !== g.items[i - 1]?.section" class="sec">{{ it.section }}</div>
               <a class="item" :href="it.path" :data-path="it.path" :class="{ active: isActive(it.path), off: off(it), dyn: it.dyn }" :title="off(it) ? offTitle(it) : ''" @click.prevent="go(it)">
                 <span class="lbl">{{ it.label }}</span><el-icon v-if="off(it)" class="lock"><Lock /></el-icon>
+                <span class="fav" :class="{ on: isFav(it.path) }" role="button" :data-test="'nav-fav-' + it.path" :title="isFav(it.path) ? $t('sideNav.unfav') : $t('sideNav.addFav')" @click.stop.prevent="toggleFav(it)"><el-icon><StarFilled v-if="isFav(it.path)" /><Star v-else /></el-icon></span>
               </a>
             </template>
           </div>
@@ -47,6 +62,13 @@
           <button class="rail" :aria-label="$t('navSys.switchSystem')" :title="curSys?.label" @click="navState.switcher = true"><el-icon><component :is="curSys?.icon || 'Grid'" /></el-icon></button>
           <button v-for="it in pinned" :key="it.path" class="rail" :class="{ cur: isActive(it.path) }" :aria-label="it.label" :title="it.label" @click="go(it)"><el-icon><House /></el-icon></button>
         </template>
+        <el-popover v-if="favItems.length" placement="right-start" :width="210" trigger="hover" :show-after="80" :hide-after="120" popper-class="hm-nav-pop" :offset="6">
+          <template #reference>
+            <button class="rail" :aria-label="$t('sideNav.favorites')" @click="go(favItems[0])"><el-icon><StarFilled /></el-icon></button>
+          </template>
+          <div class="pop-h">{{ $t('sideNav.favorites') }}</div>
+          <a v-for="it in favItems" :key="it.path" class="item" :href="it.path" :class="{ active: isActive(it.path) }" @click.prevent="go(it)"><span class="lbl">{{ it.label }}</span></a>
+        </el-popover>
         <el-popover v-for="g in nav" :key="g.key" placement="right-start" :width="210" trigger="hover" :show-after="80" :hide-after="120" popper-class="hm-nav-pop" :offset="6">
           <template #reference>
             <button class="rail" :class="{ cur: g.key === curGroup }" :aria-label="g.label" @click="go(g.items[0])"><el-icon><component :is="g.icon" /></el-icon></button>
@@ -69,10 +91,12 @@
 </template>
 
 <script setup lang="ts">
+import { ElMessage } from 'element-plus';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { aiOffText, aiOn } from '../ai';
-import { session } from '../api';
+import { call, session } from '../api';
+import { $t } from '../i18n';
 import { implState } from '../impl/state';
 import { sys } from '../sysadmin';
 import { allNav, bySystem, curSystem, findNav, navState, pinnedNav, setCurSystem, systemForRoute, visibleNav, visibleSystems, type NavItem } from './nav';
@@ -96,6 +120,40 @@ watch(() => [route.fullPath, navState.scheme], () => { if (bySystem()) { const s
 watch(() => (deps(), sysMode.value ? curSystem() : ''), (k) => { const gs = nav.value; if (k && gs.length && !gs.some((g) => openSet.has(g.key))) { openSet.add(gs[0].key); save(); } }, { immediate: true });
 function save() { try { localStorage.setItem(K, JSON.stringify([...openSet])); } catch { /* */ } }
 function toggle(k: string) { openSet.has(k) ? openSet.delete(k) : openSet.add(k); save(); }
+
+// Favourite menu items (frequently used menus): kept on the server per user, so they follow the account to any computer; label taken from the current menu
+// (language / renamed items), the saved one only if the item is not in the menu any more
+const fav = ref<{ p: string; l: string }[]>([]);
+const favSet = computed(() => new Set(fav.value.map((x) => x.p)));
+const isFav = (p: string) => favSet.value.has(p);
+const favItems = computed(() => {
+  const all = (deps(), allNav()) as any[], byPath = new Map(all.map((it) => [it.path, it]));
+  for (const g of nav.value) for (const it of g.items) if (!byPath.has(it.path)) byPath.set(it.path, { ...it, group: g.label });
+  return fav.value.map((x) => byPath.get(x.p) || { path: x.p, label: x.l }) as (NavItem & { group?: string })[];
+});
+const FAV_MAX = 40;          // same limit as the server
+let favUser = '', favLoaded = false, favQueue: Promise<unknown> = Promise.resolve();
+async function loadFav() {
+  const u = session.user?.username || '';
+  if (u !== favUser) { favUser = u; favLoaded = false; fav.value = []; }
+  if (!u) return;
+  const p = await call('GET', '/api/home/prefs', undefined, true).catch(() => null);
+  if (!p || u !== favUser) return;
+  fav.value = Array.isArray(p.fav) ? p.fav : []; favLoaded = true;
+}
+// One after another, each on top of the list the server returned. The whole list is saved, so it is never saved before it was
+// loaded: that would wipe the earlier favourites. Not saved = the star goes back and a message says so.
+function toggleFav(it: NavItem) { favQueue = favQueue.then(() => switchFav(it)).catch(() => { /* next one */ }); }
+async function switchFav(it: NavItem) {
+  if (!favLoaded) await loadFav();
+  if (!favLoaded) { ElMessage.error($t('sideNav.favFailed')); return; }
+  const before = fav.value, had = isFav(it.path);
+  if (!had && before.length >= FAV_MAX) { ElMessage.warning($t('sideNav.favMax', [FAV_MAX])); return; }
+  fav.value = had ? before.filter((x) => x.p !== it.path) : [...before, { p: it.path, l: it.label }];
+  if (!had && openSet.delete('_fav_shut')) save();          // open by default; shown again when something is added
+  try { fav.value = (await call('PUT', '/api/home/prefs/fav', { fav: fav.value }, true)).fav; } catch { fav.value = before; ElMessage.error($t('sideNav.favFailed')); }
+}
+watch(() => session.user?.username, () => { loadFav(); });
 
 const isActive = (p: string) => (p.includes('?') ? route.fullPath === p : route.path === p) || (p === '/agents' && route.path.startsWith('/agents/'));
 const off = (it: NavItem) => !!it.feature && !aiOn(it.feature);
@@ -129,7 +187,7 @@ function onKey(e: KeyboardEvent) {
   if (props.collapsed) return;
   e.preventDefault(); inp.value?.focus();
 }
-onMounted(() => document.addEventListener('keydown', onKey));
+onMounted(() => { document.addEventListener('keydown', onKey); loadFav(); });
 onUnmounted(() => document.removeEventListener('keydown', onKey));
 defineExpose({ focusSearch: () => inp.value?.focus() });
 </script>
@@ -164,6 +222,10 @@ kbd { font-family: var(--hm-font-mono); font-size: 10px; border: 1px solid var(-
 .item.active::before { content: ''; position: absolute; left: -2px; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--hm-primary); }
 .item.off { color: var(--hm-text-3); } .item .lbl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lock { font-size: 12px; color: var(--hm-text-3); }
+.fav { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; color: var(--hm-text-3); font-size: 13px; opacity: 0; transition: opacity var(--hm-dur-1); }
+.item:hover .fav, .fav.on { opacity: 1; } .fav.on { color: #d9822b; } .fav:hover { background: var(--hm-surface); color: #d9822b; }
+.fav-i { color: #d9822b !important; }
+@media (hover: none) { .fav { opacity: .55; } }          /* touch screen: no hover, the star always shows */
 .item.dyn .lbl { color: var(--hm-text-2); }
 .sys-h { margin: 2px 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--hm-border); }
 .sys-b { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; border-radius: var(--hm-r-md); padding: 8px; cursor: pointer;

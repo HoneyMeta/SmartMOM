@@ -218,7 +218,7 @@ function selectionItem(): { item: AiItem; rect: DOMRect } | null {
   const node = s.anchorNode instanceof Element ? s.anchorNode : s.anchorNode?.parentElement;
   if (!node || !node.closest('.hm-main') || inShellChrome(node)) return null;
   const owner = resolveAiTarget(node);
-  const item = normalizeItem({ kind: 'text', label: text.length > 36 ? text.slice(0, 36) + '…' : text,
+  const item = normalizeItem({ kind: 'text', label: text.length > 36 ? text.slice(0, 36) + '…' : text, copy: s.toString().trim(),
     data: { text, page: route.fullPath, in: owner?.item.label }, entity: owner?.item.entity, id: owner?.item.entity ? owner?.item.id : undefined });
   return item ? { item, rect: s.getRangeAt(0).getBoundingClientRect() } : null;
 }
