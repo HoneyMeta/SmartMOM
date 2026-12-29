@@ -131,6 +131,9 @@ Under **System** (administrators; the exact pages depend on the role's permissio
   (see [ai.md](ai.md)).
 - **Backup & Restore:** schedule, manual backups, restore drills.
 - **Audit Trail:** who changed what, before and after, source (UI, API, AI, agent, import, collector), IP; append-only.
+  **Retention** (permission `system.audit.retention`): `0` keeps everything (default); with 30 days or more, older entries
+  are archived to `audit_archive` in the data directory once a day and then removed. Archives are gzipped JSON lines and
+  are not deleted by SmartMOM.
 - System parameters such as `backup_enabled`, `backup_time`, `mcp_rate_per_min`, `mcp_allowed_origins`.
 
 The **Implementation** menu holds configuration without code: custom fields, form layouts, approval flows, the report

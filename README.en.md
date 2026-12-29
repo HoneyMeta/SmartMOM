@@ -308,19 +308,18 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.7 (2026-12-27)</b></summary>
+<summary><b>Latest release v2.0.8 (2026-12-29)</b></summary>
 
-- Every record shows who created it and who changed it last, with the times. "History" lists every change of the
-  record and its lines: the field, the old and the new value.
-- Operations of a released work order can be edited, added, deleted and reordered until the work order starts; the rest
-  is scheduled again. Operations that have started stay as they are.
-- One dispatch rule everywhere: an operation that was sent or accepted is recalled first, then given to someone else.
-  When it cannot be dispatched, the message says why and who has it.
-- BOM line numbers are unique, a component is listed once per operation, and a copied BOM asks for its version number.
-  Options you do not use can be hidden from drop-downs.
-- Fixed: the hours of overlapping shifts were counted twice; the progress of work orders reported by hand stayed at 0
-  and they were shown as late; numbering rules chosen for batches and serial numbers were not applied.
-- **One database migration: back up before you upgrade.** No new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
+- Less typing: 119 more text fields are drop-downs, among them the objects of validation rules and default values, station
+  groups, material types of count plans, source documents of warehouse tasks, reasons and scopes. In most of them a new
+  value can still be typed. Data, imports and the API do not change.
+- Fields that store a key show the name in lists and details: objects, options, approval flows.
+- Five more linked drop-downs, for example the bins of a transfer line follow the warehouses in the document header.
+- Audit trail: filter by module, names of the records, and an optional retention period. Older entries are archived
+  before they are removed, and the hash chain can still be verified. By default everything is kept.
+- Favourites: the star next to a menu item puts it at the top of the menu, on any computer you sign in on.
+- Resetting a built-in role asks first and is limited to the admin account. "Copy" copies only the selected text.
+- No migration, no new packages: a 2.0.7 database can be used as it is. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 

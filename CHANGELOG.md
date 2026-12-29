@@ -1,5 +1,43 @@
 # Changelog
 
+## 2.0.8 (2026-12-29)
+
+Less typing and a tidier audit trail: about 120 more fields are drop-downs, menu items can be marked as favourites, and
+old log entries can be archived after a period you set. **No migration and no new packages: a 2.0.7 database can be used
+as it is.**
+
+### Fields
+
+- 119 more text fields are drop-downs with a list behind them: the objects of validation rules, default values, list
+  views and integration jobs, station groups, material types of count plans, source documents of warehouse tasks, reasons,
+  scopes, purposes and more. Most of them are open lists: common values, what was entered before and what you added in
+  Dictionaries, and a new value can still be typed. Data, imports and the API do not change.
+- Fields that store a key show its name in lists and details: object names, option names, names of approval flows.
+- Batches on receipts, opening stock and samples list the batches of the chosen material; a new batch is still typed.
+- Five more linked drop-downs: the bins of a transfer line follow the warehouses in the document header; the line-side
+  warehouse of a material list offers only line-side warehouses; the target warehouse of a stock transaction is in the same
+  inventory organisation; a receiving task offers the materials and the source documents that belong to it.
+
+### Audit trail (operation log)
+
+- New filter by module; the object list shows only the objects of that module. Rows show the code or name of the record,
+  also for records that have been deleted, and actions carry the name of their button.
+- **Retention.** By default the log is kept for good, as before. With a period (30 days or more), entries older than that
+  are written to `data/audit_archive` once a day and then removed. The cleanup is an entry of its own, and "Verify hash
+  chain" still works, starting at the first entry left. Entries removed in any other way are still reported.
+  It needs the new permission `system.audit.retention`.
+
+### Menu, roles, copying
+
+- Favourites: click the star next to a menu item, and it is listed at the top of the menu. Favourites belong to the
+  account, so they are there on any computer.
+- Resetting a built-in role to its default permissions asks first, and only the `admin` account can do it. If there is no
+  active account with that name, every administrator can.
+- "Copy" in the right-click menu copies the selected text, or the name of the record, and nothing else. Before, it added
+  field names and the page address, which got in the way when pasting into a search box or a spreadsheet.
+
+Tests: `object_picks_check` and `operation_log_check` (new, in CI, both also on PostgreSQL).
+
 ## 2.0.7 (2026-12-27)
 
 Who changed what: every record shows who created it and who changed it last, and its change history lists the old and

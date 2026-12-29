@@ -118,6 +118,10 @@ jobs:
           python tests/record_stamps_check.py
           python tests/dispatch_ops_check.py
           python tests/shift_capacity_check.py
+      - name: Pick lists for objects, keys and open lists; operation log, favourites, role reset
+        run: |
+          python tests/object_picks_check.py
+          python tests/operation_log_check.py
 
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
@@ -227,11 +231,11 @@ jobs:
         run: python tests/save_errors_check.py --db pg
       - name: Secret fields on PostgreSQL
         run: python tests/secret_fields_check.py --db pg
-      - name: Creator / last editor, dispatch and change history on PostgreSQL
+      - name: Creator / last editor, dispatch, pick lists and operation log on PostgreSQL
         env:
           PGPASSWORD: ci
         run: |
-          for t in record_stamps dispatch_ops; do
+          for t in record_stamps dispatch_ops object_picks operation_log; do
             psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
             CHECK_DB=$FC_PG/$t python tests/${t}_check.py
           done
