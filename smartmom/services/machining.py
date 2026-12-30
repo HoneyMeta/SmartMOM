@@ -85,26 +85,20 @@ def estimate_wear(c, tool):
 
 
 def refresh_tools():
-    """采集循环定期调用：更新每把刀的 AI 磨损估计和状态。"刀具寿命估计"关闭时只按寿命计数（到 90% 预警、到数该换刀）。
+    """采集循环定期调用：更新每把刀的 AI 磨损估计和状态。寿命计数一直管用（到 90% 预警、到数该换刀），磨损估计只会让提醒来得更早；"刀具寿命估计"关闭或样本不够时只按寿命计数。
     先用只读连接把每把刀的估计算完，再用一个很短的写事务一次性更新——估计要扫 tag_sample，放在写事务里会长时间占住 SQLite 写锁。"""
     from .ai_switch import enabled
     ai_on = enabled('tool_wear')
     updates = []
     with db.engine.connect() as c:
         for t in db.rows(c, 'tool'):
-            if not ai_on:
-                life, used = t['life_limit'] or 0, t['used'] or 0
-                status = 'change' if life and used >= life else 'warn' if life and used >= life * 0.9 else 'ok'
-                if status != t['status']:
-                    updates.append((t['id'], {'status': status}))
-                continue
-            est = estimate_wear(c, t)
-            if not est:
-                continue
-            life = t['life_limit'] or 0
-            status = 'change' if est['wear_pct'] >= 100 else 'warn' if est['wear_pct'] >= 80 or (life and (t['used'] or 0) >= life * 0.9) else 'ok'
-            if est['wear_pct'] != t.get('wear_pct') or status != t['status']:
-                updates.append((t['id'], {'wear_pct': est['wear_pct'], 'status': status}))
+            life, used = t['life_limit'] or 0, t['used'] or 0
+            est = estimate_wear(c, t) if ai_on else None
+            wear = est['wear_pct'] if est else 0
+            status = 'change' if wear >= 100 or life and used >= life else 'warn' if wear >= 80 or life and used >= life * 0.9 else 'ok'
+            new = {'status': status, **({'wear_pct': est['wear_pct']} if est else {})}
+            if any(t.get(k) != v for k, v in new.items()):
+                updates.append((t['id'], new))
     if updates:
         with db.engine.begin() as c:
             for i, v in updates:

@@ -28,9 +28,9 @@ router = APIRouter()
 HORIZON_D = 45
 WINDOW_HOOKS: list = []       # fn(conn, 开始, 天数, 班次) -> [(开始, 结束, 班次编码)] | None：工厂日历的可用时段（smartmom/mdm/calendar.py）；都返回 None 时按班次每天排
 REASON_CN = {'shortage': '缺料', 'machine_down': '设备停机', 'no_skill': '无合格操作工', 'mould_busy': '模具被占用', 'mould_maint': '模具保养中',
-             'mould_life': '模具寿命不足', 'no_mould': '没有可用模具', 'changeover': '换型', 'shift_off': '非工作班次', 'late': '预计逾期', 'outsource': '委外'}
+             'mould_life': '模具寿命不足', 'no_mould': '没有可用模具', 'changeover': '换型', 'shift_off': '非工作班次', 'late': '预计逾期', 'outsource': '委外', 'no_station': '没有可用工位'}
 SEV = {'shortage': 'error', 'machine_down': 'warn', 'no_skill': 'error', 'mould_busy': 'warn', 'mould_maint': 'warn', 'mould_life': 'warn', 'no_mould': 'error',
-       'changeover': 'info', 'shift_off': 'info', 'late': 'error', 'outsource': 'info'}
+       'changeover': 'info', 'shift_off': 'info', 'late': 'error', 'outsource': 'info', 'no_station': 'warn'}
 
 
 # ---------------- 日历 ----------------
@@ -143,10 +143,20 @@ def load_context(c, now, overrides=None):
     eqs = {e['id']: e for e in db.rows(c, 'equipment')}
     ctx['eqs'] = eqs
     groups = defaultdict(list)
-    for w in db.rows(c, 'workstation'):
+    wss = db.rows(c, 'workstation')
+    for w in wss:
         g = w['group'] or w['code']
         groups[g].append(w['equipment'] or f"ws:{w['code']}")
     ctx['groups'] = groups
+    ctx['ws'] = {w['id']: w for w in wss}
+    ctx['ws_code'] = {w['code']: w for w in wss}
+    ctx['eq_code'] = {e['code']: e['id'] for e in eqs.values()}
+    by_proc = defaultdict(list)
+    for w in wss:
+        if w['process']:
+            by_proc[w['process']].append(w)
+    ctx['by_process'] = by_proc
+    ctx['m_group'] = {w['equipment'] or f"ws:{w['code']}": w['group'] or w['code'] for w in wss}
     # 停机：计划 + 未修好的维修单（没有停机计划的，按默认 2 小时估）+ 假设
     down = defaultdict(list)
     dt = TABLES['downtime_plan']
@@ -268,6 +278,35 @@ def skilled_shifts(ctx, process, group, machine):
     return ok
 
 
+def op_machines(ctx, op, proc_name=''):
+    """这道工序排在哪些设备上 → (资源, 工位组, 没有工位的说明 | None)。资源是设备 id，没绑设备的工位是 ws:工位编码。
+
+    顺序：指定的设备 → 指定的工作站 → 工位组里的工位 → 没填工位组或组里还没有工位的，按工位档案上的工序找。都找不到时用一个占位资源估时间
+    （同组、同工序的活一件接一件），排产设备留空并说明缺什么——以前会把工位组名或 “P + 工序内部编号”当成设备写进排产设备。"""
+    if op.get('machines_fixed') and op.get('machines'):
+        ms = []
+        for code in [x.strip() for x in str(op['machines']).split(',') if x.strip()]:
+            w = ctx['ws_code'].get(code)
+            m = ctx['eq_code'].get(code) or (w and (w['equipment'] or f"ws:{w['code']}"))
+            if m and m not in ms:
+                ms.append(m)
+        if ms:
+            return ms, op['station_group'] or '', None
+    w = ctx['ws'].get(op.get('workstation'))
+    if w:
+        return [w['equipment'] or f"ws:{w['code']}"], w['group'] or w['code'], None
+    g = op['station_group']
+    if g and ctx['groups'].get(g):
+        return list(dict.fromkeys(ctx['groups'][g])), g, None
+    wss = ctx['by_process'].get(op['process']) or []
+    if wss:
+        gs = {x['group'] or x['code'] for x in wss}
+        return list(dict.fromkeys(x['equipment'] or f"ws:{x['code']}" for x in wss)), g or (gs.pop() if len(gs) == 1 else ''), None
+    if g:
+        return [f'group:{g}'], g, _tr('工位组“{g}”里还没有工位：请在“工位”里给能做这道工序的工位填上这个工位组和设备', g=g)
+    return [f"process:{op['process']}"], '', _tr('工序“{p}”没有填工位组，也没有工位能做这道工序：请在“工位”里登记工位，填上工序（或工位组）和设备', p=proc_name)
+
+
 # ---------------- 计算 ----------------
 def compute(c, overrides=None):
     now = clock.now().replace(second=0, microsecond=0)
@@ -286,8 +325,7 @@ def compute(c, overrides=None):
     for wo in wos:
         if wo['status'] == 'in_progress':
             for op in db.rows(c, 'wo_op', opt.c.status == 'running', work_order=wo['id']):
-                g = op['station_group'] or f"P{op['process']}"
-                for m in ctx['groups'].get(g) or [g]:
+                for m in op_machines(ctx, op)[0]:
                     mlast.setdefault(m, wo['product'])
 
     def avail_for(m, process, group):
@@ -322,7 +360,6 @@ def compute(c, overrides=None):
         prev_s = prev_e = earliest0
         first = True
         for op in ops:
-            g = op['station_group'] or f"P{op['process']}"
             proc = procs.get(op['process']) or {}
             ct = steps_ct.get((wo['route'], op['seq'])) or proc.get('std_cycle_s') or 60
             remain = max(0, (op['qty_plan'] or 0) - (op['qty_good'] or 0))
@@ -338,7 +375,9 @@ def compute(c, overrides=None):
                 prev_s, prev_e = e, e          # 批量委外：回厂后下道才能开工
                 first = False
                 continue
-            machines = list(ctx['groups'].get(g) or [g])
+            machines, g, lack = op_machines(ctx, op, proc.get('name') or '')
+            if lack:
+                conf.append({'type': 'no_station', 'text': lack})
             # 模具
             need_tools = [t for t in ctx['tools'] if t['process'] == op['process'] and (not t['station_group'] or t['station_group'] == g)]
             usable_tools = [t for t in need_tools if t['product'] in (None, wo['product'])]
@@ -354,10 +393,11 @@ def compute(c, overrides=None):
             tpool = sorted(usable_tools, key=lambda t: (tfree.get(t['id'], (now, ''))[0], t['code']))
             taken = set()
             for i, m in enumerate(machines):
-                avail, sh = avail_for(m, op['process'], g)
+                mg = g or ctx['m_group'].get(m, '')          # 按工序找到的工位可能分属几个工位组：技能、换型按这台设备所在的组认
+                avail, sh = avail_for(m, op['process'], mg)
                 if sh is not None and not sh:
                     if not any(x['type'] == 'no_skill' for x in conf):
-                        conf.append({'type': 'no_skill', 'text': _tr('{g} {get} 没有维护合格操作工（人员技能），按全天估', g=g, get=proc.get('name', ''))})
+                        conf.append({'type': 'no_skill', 'text': _tr('{g} {get} 没有维护合格操作工（人员技能），按全天估', g=mg, get=proc.get('name', '')).strip()})
                     avail = merge([(a, b) for a, b, _ in ctx['windows']])
                 e0 = max(earliest, mfree.get(m, now))
                 # 停机原因
@@ -386,7 +426,7 @@ def compute(c, overrides=None):
                     if left is not None and left < remain / n:
                         conf.append({'type': 'mould_life', 'text': _tr('模具 {code} 剩余 {left} 模次，不够本单 {int} 件', code=t['code'], left=left, int=int(remain / n))})
                 # 换型
-                setup = changeover_min(ctx, g, mlast.get(m), wo['product'])
+                setup = changeover_min(ctx, mg, mlast.get(m), wo['product'])
                 if setup:
                     conf.append({'type': 'changeover', 'text': _tr('{v} 换型 {setup:g} 分钟', v=_eq_label(ctx, m), setup=setup), 'minutes': setup})
                 s, e, shifted = place(avail, e0, dur_each + timedelta(minutes=setup))
@@ -394,7 +434,8 @@ def compute(c, overrides=None):
                     pass
                 starts.append(s)
                 ends.append(e)
-                used.append(_eq_label(ctx, m))
+                if not lack:
+                    used.append(_eq_label(ctx, m))
                 mfree[m] = e
                 mlast[m] = wo['product']
                 setup_max = max(setup_max, setup)

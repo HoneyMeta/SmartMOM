@@ -384,6 +384,15 @@ def _reschedule(c):
         logging.getLogger('mes.floor').exception('reschedule after wo_op change')
 
 
+def _machine_codes(c, text):
+    """手工选的排产设备：设备编码或没绑设备的工位编码，逗号分隔。→ (规整后的编码, 是不是指定了设备)"""
+    codes = list(dict.fromkeys(x.strip() for x in str(text or '').replace(chr(0xff0c), ',').split(',') if x.strip()))
+    for x in codes:
+        if not db.get(c, 'equipment', code=x) and not db.get(c, 'workstation', code=x):
+            raise HTTPException(400, _tr('没有设备 {x}', x=x))
+    return ','.join(codes), bool(codes)
+
+
 def op_before_update(c, entity, cur, data, user):
     if entity != 'wo_op':
         return
@@ -414,6 +423,8 @@ def op_before_update(c, entity, cur, data, user):
         if bad:
             raise HTTPException(409, _tr('工单已在生产中：还没开工的工序只能改工位、工作站、模具和计划时间；顺序、工序和数量请在开工前调整'))
     need('work_order' not in changed, _tr('工序不能换到别的工单'))
+    if 'machines' in changed:          # 手工选了设备：以后排产只用这几台；清空 = 交还给排产自动选
+        data['machines'], data['machines_fixed'] = _machine_codes(c, data.get('machines'))
     if 'seq' in changed:
         need(data.get('seq') not in (None, ''), _tr('请填写顺序'))
         if _seq_taken(c, cur['work_order'], int(data['seq']), cur['id']):
@@ -443,6 +454,8 @@ def op_saved(c, entity, rid, user, op):
             vals['seq'] = mx + 10
         elif _seq_taken(c, wo['id'], o['seq'], rid):
             raise HTTPException(400, _tr('顺序 {n} 在这个工单里已经有了', n=o['seq']))
+        if o.get('machines'):
+            vals['machines'], vals['machines_fixed'] = _machine_codes(c, o['machines'])
         if not o['qty_plan'] and wo['status'] != 'draft':          # 草稿工单先空着，下达时取工单数量：草稿期间工单数量还会改
             vals['qty_plan'] = wo['qty']
         if vals:

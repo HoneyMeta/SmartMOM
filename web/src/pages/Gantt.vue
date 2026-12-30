@@ -18,11 +18,18 @@
       <div class="legend">
         <span v-for="(v, k) in LEG" :key="k" class="lg"><i class="mk" :class="'sev-' + v[1]">{{ v[2] }}</i>{{ v[0] }}</span>
         <span class="lg"><i class="sw setup" />{{ $t('common.changeover') }}</span><span class="lg"><i class="sw down" />{{ $t('gantt.equipmentDowntime') }}</span>
+        <span class="grow" />
+        <span class="zoom"><el-button size="small" :disabled="zoom <= 1" :title="$t('gantt.zoomOut')" data-test="gantt-out" @click="setZoom(-1)"><el-icon><Minus /></el-icon></el-button>
+          <el-button size="small" :disabled="zoom >= ZOOMS[ZOOMS.length - 1]" :title="$t('gantt.zoomIn')" data-test="gantt-in" @click="setZoom(1)"><el-icon><Plus /></el-icon></el-button>
+          <el-button size="small" data-test="gantt-now" @click="toNow(true)">{{ $t('gantt.toNow') }}</el-button></span>
       </div>
-      <div class="gantt" ref="box">
-        <div class="axis"><div class="lab">{{ $t('gantt.workOrderOperation') }}</div><div class="track">
-          <span v-for="t in ticks" :key="t.x" class="tick" :style="{ left: t.x + '%' }">{{ t.label }}</span>
-          <span class="now" :style="{ left: nowX + '%' }">{{ $t('common.current') }}</span></div></div>
+      <div class="gantt" ref="box" data-test="gantt-box"><div class="inner" :style="{ width: LAB + trackPx + 'px' }">
+        <!-- Time axis in two lines: the day (once for all its hours), the hours under it; months and days when the range is long. "Now" has a line of its own above. -->
+        <div class="axis" data-test="gantt-axis"><div class="lab">{{ $t('gantt.workOrderOperation') }}</div><div class="track">
+          <span class="now" :style="{ left: nowX + '%', transform: (nowX / 100) * trackPx < 32 ? 'none' : undefined }">{{ $t('common.current') }}</span>
+          <span v-for="g in axis.groups" :key="'g' + g.x" class="grp" :style="{ left: g.x + '%', width: g.w + '%' }"><b>{{ g.label }}</b></span>
+          <span v-for="t in axis.ticks" :key="t.x" class="tick hm-num" :style="{ left: t.x + '%' }">{{ t.label }}</span></div></div>
+        <div class="lines" :style="{ left: LAB + 'px', width: trackPx + 'px' }"><i v-for="g in axis.groups" :key="'l' + g.x" :style="{ left: g.x + '%' }" /><i class="nowl" :style="{ left: nowX + '%' }" /></div>
         <template v-for="o in d.orders" :key="o.id">
           <div class="row wo" v-ai="{ kind: 'record', entity: 'work_order', id: o.id, label: $t('gantt.workOrder012', [o.code, o.qty_done || 0, o.qty]), data: { [$t('common.workOrder')]: o.code, [$t('common.customer')]: o.customer, [$t('common.plan')]: o.qty, [$t('common.complete')]: o.qty_done, [$t('common.dueDate')]: o.due, [$t('gantt.priority')]: o.priority, [$t('gantt.conflicts')]: woConf(o.id).map((x: any) => x.text) } }">
             <div class="lab"><b class="click hm-mono" @click="router.push('/e/work_order?id=' + o.id)">{{ o.code }}</b>
@@ -49,7 +56,7 @@
           </div>
         </template>
         <HmEmpty v-if="!d.orders.length" :title="$t('gantt.noReleasedWorkOrders')" :desc="$t('gantt.createAndReleaseOneUnder')"><el-button type="primary" @click="router.push('/e/work_order')">{{ $t('common.workOrders') }}</el-button></HmEmpty>
-      </div>
+      </div></div>
     </HmCard>
 
     <el-drawer :model-value="!!sel" @update:model-value="sel = null" :title="sel ? `${sel.work_order__label} · ${sel.seq} ${sel.process__label}` : ''" size="min(520px, 96vw)">
@@ -77,7 +84,7 @@
 <script setup lang="ts">
 import { $t } from '../i18n';
 import { ElMessage } from 'element-plus';
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { get, post } from '../api';
 import ImpactTable from '../components/biz/ImpactTable.vue';
@@ -90,6 +97,7 @@ const ST: Record<string, string> = { released: $t('common.released'), in_progres
 const LEG: Record<string, [string, string, string]> = {
   shortage: [$t('gantt.materialShortage'), 'error', $t('gantt.m')], machine_down: [$t('gantt.equipmentDowntime'), 'warn', $t('gantt.d')], no_skill: [$t('gantt.noQualifiedOperator'), 'error', $t('gantt.p')], mould_busy: [$t('gantt.moldInUse'), 'warn', $t('gantt.t')],
   mould_maint: [$t('gantt.moldMaintenance'), 'warn', $t('gantt.pm')], mould_life: [$t('gantt.moldLife'), 'warn', $t('gantt.l')], no_mould: [$t('gantt.noMoldAvailable'), 'error', $t('common.none')], changeover: [$t('common.changeover'), 'info', $t('gantt.c')],
+  no_station: [$t('gantt.noStation'), 'warn', $t('gantt.s')],
 };
 const T = (s: string) => new Date(s.replace(' ', 'T')).getTime();
 const range = computed(() => {
@@ -101,11 +109,41 @@ const range = computed(() => {
 });
 const x = (s: string) => ((T(s) - range.value[0]) / (range.value[1] - range.value[0])) * 100;
 const nowX = computed(() => x(d.value.now));
-const ticks = computed(() => {
-  const [a, b] = range.value, out: any[] = [], span = b - a, step = span > 5 * 864e5 ? 864e5 : span > 2 * 864e5 ? 12 * 3600e3 : span > 864e5 ? 6 * 3600e3 : 3 * 3600e3;
-  for (let t = Math.ceil(a / step) * step; t < b; t += step) { const dt = new Date(t); out.push({ x: ((t - a) / span) * 100, label: `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:00` }); }
-  return out;
+// Width of the chart: fills the page, but a day is never narrower than DAY_PX, so with a far due date the chart gets wider than the page and scrolls sideways.
+const LAB = 300, DAY_PX = 96, MAX_PX = 12000, TICK_PX = 46, H = 3600e3, DAY = 864e5, ZOOMS = [1, 2, 4, 8];
+const box = ref<HTMLElement>(), boxW = ref(1200), zoom = ref(1);
+const trackPx = computed(() => {
+  const days = (range.value[1] - range.value[0]) / DAY, fit = Math.max(640, boxW.value - LAB - 24);
+  return Math.round(Math.max(fit, Math.min(MAX_PX, days * DAY_PX)) * zoom.value);
 });
+const axis = computed(() => {
+  const [a, b] = range.value, span = b - a, px = trackPx.value / span;
+  const step = [H, 2 * H, 3 * H, 6 * H, 12 * H, DAY, 2 * DAY, 7 * DAY, 14 * DAY].find((s) => s * px >= TICK_PX) || 30 * DAY, byDay = step < DAY;
+  const pos = (t: number) => ((t - a) / span) * 100, p2 = (n: number) => String(n).padStart(2, '0');
+  // Ticks and days start at local midnight, whatever the time zone
+  const midnight = (t: number) => { const d0 = new Date(t); return new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()).getTime(); };
+  const ticks: any[] = [];
+  for (let t = midnight(a); t < b; t += step) { if (t < a) continue; const dt = new Date(t); ticks.push({ x: pos(t), label: byDay ? `${p2(dt.getHours())}:00` : `${dt.getMonth() + 1}/${dt.getDate()}` }); }
+  const groups: any[] = [];
+  for (let d0 = new Date(midnight(a)); d0.getTime() < b;) {
+    if (!byDay) d0 = new Date(d0.getFullYear(), d0.getMonth(), 1);
+    const next = byDay ? new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1) : new Date(d0.getFullYear(), d0.getMonth() + 1, 1);
+    const s0 = Math.max(a, d0.getTime()), e0 = Math.min(b, next.getTime()), w = ((e0 - s0) / span) * 100;
+    groups.push({ x: pos(s0), w, label: (e0 - s0) * px < 40 ? '' : byDay ? `${p2(d0.getMonth() + 1)}-${p2(d0.getDate())}` : `${d0.getFullYear()}-${p2(d0.getMonth() + 1)}` });
+    d0 = next;
+  }
+  return { ticks, groups };
+});
+function toNow(smooth = false) { const el = box.value; if (el) el.scrollTo({ left: Math.max(0, (nowX.value / 100) * trackPx.value - (el.clientWidth - LAB) / 4), behavior: smooth ? 'smooth' : 'auto' }); }
+async function setZoom(dir: number) {
+  const el = box.value, mid = el ? (el.scrollLeft + (el.clientWidth - LAB) / 2) / trackPx.value : 0;          // the time in the middle stays in the middle
+  zoom.value = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom.value) + dir))];
+  await nextTick();
+  if (el) el.scrollLeft = mid * trackPx.value - (el.clientWidth - LAB) / 2;
+}
+let ro: ResizeObserver | null = null;
+watch(box, (el) => { ro?.disconnect(); if (el) { boxW.value = el.clientWidth; ro = new ResizeObserver(() => { boxW.value = el.clientWidth; }); ro.observe(el); nextTick(() => toNow()); } });
+onUnmounted(() => ro?.disconnect());
 const ops = (id: number) => d.value.ops.filter((o: any) => o.work_order === id);
 const bar = (op: any) => { const l = x(op.plan_start), r = x(op.plan_end); return { left: l + '%', width: Math.max(0.6, r - l) + '%' }; };
 const setupW = (op: any) => { const span = T(op.plan_end) - T(op.plan_start); return span > 0 ? Math.min(100, (op.setup_min * 60e3) / span * 100) : 0; };
@@ -155,13 +193,20 @@ onMounted(load);
 .mt-s { margin-top: 10px; } .bdg { margin-left: 6px; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--hm-border); font-size: var(--hm-fs-2xs); color: var(--hm-text-2); }
 .lg { display: inline-flex; align-items: center; gap: 4px; }
-.gantt { overflow-x: auto; padding: 0 12px 12px; }
-.row, .axis { display: flex; align-items: center; min-width: 980px; } .row { height: 30px; border-bottom: 1px solid var(--hm-hairline); }
+.gantt { overflow: auto; max-height: max(360px, calc(100vh - 290px)); padding: 0 12px 12px 0; } .inner { position: relative; }
+.grow { flex: 1; } .zoom { display: inline-flex; } .zoom :deep(.el-button + .el-button) { margin-left: 4px; }
+.row, .axis { display: flex; align-items: center; } .row { height: 30px; border-bottom: 1px solid var(--hm-hairline); }
 .row.wo { background: var(--hm-surface-2); height: 34px; }
-.lab { width: 300px; flex: none; font-size: var(--hm-fs-xs); padding-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
-.lab.op { padding-left: 18px; color: var(--hm-text-2); } .track { position: relative; flex: 1; height: 100%; }
-.axis { height: 28px; border-bottom: 1px solid var(--hm-border); font-size: var(--hm-fs-2xs); color: var(--hm-text-3); } .tick { position: absolute; top: 7px; transform: translateX(-50%); white-space: nowrap; }
-.now { position: absolute; top: 0; color: var(--hm-fault); font-weight: 600; transform: translateX(-50%); }
+.lab { width: 300px; box-sizing: border-box; padding-left: 12px; flex: none; position: sticky; left: 0; z-index: 3; height: 100%; background: var(--hm-surface); border-right: 1px solid var(--hm-hairline); font-size: var(--hm-fs-xs); padding-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.row.wo .lab { background: var(--hm-surface-2); }
+.lab.op { padding-left: 30px; color: var(--hm-text-2); } .track { position: relative; flex: 1; height: 100%; }
+.axis { height: 54px; border-bottom: 1px solid var(--hm-border); font-size: var(--hm-fs-2xs); color: var(--hm-text-3); position: sticky; top: 0; z-index: 4; background: var(--hm-surface); }
+.axis .lab { z-index: 5; }
+.now { position: absolute; top: 1px; line-height: 14px; color: var(--hm-fault); font-weight: 600; transform: translateX(-50%); white-space: nowrap; }
+.grp { position: absolute; top: 16px; height: 18px; line-height: 18px; border-left: 1px solid var(--hm-border); color: var(--hm-text-2); background: var(--hm-surface-2); white-space: nowrap; }
+.grp b { position: sticky; left: 306px; padding: 0 6px; font-weight: 600; }
+.tick { position: absolute; top: 36px; line-height: 16px; padding-left: 4px; border-left: 1px solid var(--hm-border); white-space: nowrap; }
+.lines { position: absolute; top: 54px; bottom: 0; pointer-events: none; z-index: 1; } .lines i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--hm-hairline); } .lines .nowl { background: var(--hm-fault); opacity: .55; }
 .bar { position: absolute; top: 6px; height: 18px; border-radius: 4px; background: var(--hm-primary-soft-2); overflow: hidden; cursor: pointer; }
 .bar.conf { box-shadow: 0 0 0 1px var(--hm-idle); }
 .fill { position: absolute; inset: 0 auto 0 0; background: var(--hm-primary); opacity: .55; }
