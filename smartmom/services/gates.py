@@ -469,7 +469,7 @@ def report_endpoint(body, user):
                         tx.rollback()
             if pre.get('duplicate'):
                 return {'ok': True, **pre}
-        g = crud.guard('report', 'create', {k: v for k, v in body.items() if k not in ('idem_key', 'source', 'station', 'sn', 'mobile')}, user)
+        g = crud.guard('report', 'create', _guard_body(body, user), user)
         if g is not None:
             return {**g, 'pending': True}
     with _lock:
@@ -483,6 +483,21 @@ def report_endpoint(body, user):
             if ex:
                 return {'ok': True, 'id': ex['id'], 'code': ex['code'], 'duplicate': True, 'msg': _tr('重复提交，已忽略')}
             raise
+
+
+def _guard_body(body, user=None):
+    """给校验规则、审批流程看的报工内容：补上工单、工序和报工人（同 submit_report 的取法），规则里写“工单 › 数量”“工序 › 合格”“报工人”才取得到。"""
+    b = {k: v for k, v in body.items() if k not in ('idem_key', 'source', 'station', 'sn', 'mobile')}
+    op = None
+    if str(b.get('wo_op') or '').isdigit():
+        with db.engine.connect() as c:
+            op = db.get(c, 'wo_op', int(b['wo_op']))
+    if op:
+        b['work_order'], b['process'] = op['work_order'], op['process']
+    who_ = b.get('employee') or (user or {}).get('employee') or (op or {}).get('assignee')
+    if who_:
+        b['employee'] = who_
+    return b
 
 
 @router.post('/api/production/report/check')

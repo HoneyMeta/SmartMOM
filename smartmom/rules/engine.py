@@ -27,8 +27,8 @@ def invalidate():
 
 
 def _rules(c):
-    """启用的校验规则和默认值矩阵（3 秒缓存，改规则时清）。"""
-    now = db.clock.now()
+    """启用的校验规则和默认值矩阵（3 秒缓存，改、删规则时清）。用墙上时间：数据时钟在采集停了以后不走，缓存会一直不过期。"""
+    now = db.clock_wall()
     if _cache['at'] is None or (now - _cache['at']).total_seconds() > 3:
         _cache['val'] = _active(c, 'validation_rule')
         _cache['dm'] = _active(c, 'default_matrix')
@@ -54,6 +54,36 @@ def _msg(rule, err=None):
     return m + (_tr('（公式出错：{e}）', e=err) if err else '')
 
 
+def _run(c, vals, entity, op, rec, user) -> list[str]:
+    """这一步要判的规则：“阻止”的抛 400；返回“提醒”的说明。"""
+    warns = []
+    for r in vals:
+        if r['entity'] != entity:
+            continue
+        if r['trigger'] == 'save' and op in ('create', 'update') or (r['trigger'] == 'action' and op == (r.get('action') or '')):
+            ok, err = check_record(c, r, rec, entity, user)
+            if not ok:
+                if r['level'] == 'error':
+                    raise HTTPException(400, _msg(r, err))
+                warns.append(_msg(r, err))
+    return warns
+
+
+def _tell(c, entity, warns, user, rid=None):
+    for w in warns:
+        db.insert(c, 'notice', {'title': w[:190], 'content': _tr('校验规则提醒'), 'to_user': (user or {}).get('username'), 'channel': 'inbox', 'level': 'warn',
+                                'link': f'/e/{entity}' + (f'?id={rid}' if rid else ''), 'source': _tr('校验规则'), 'read': False, 'time': db.clock.now()}, raw=True)
+
+
+def check_saved(c, entity, rid, user):
+    """单据服务（采购、销售、收付款）自己写入、不经过 crud.GUARDS 的：写完、金额算好以后在同一个事务里判“保存时”的规则。系统自动生成的（没有用户）不判。"""
+    if user is None or not sa.inspect(c).has_table('validation_rule'):
+        return
+    vals, _dm = _rules(c)
+    if any(r['entity'] == entity for r in vals):
+        _tell(c, entity, _run(c, vals, entity, 'update', db.get(c, entity, rid), user), user, rid)
+
+
 def guard(entity, op, body, user, row):
     """crud.GUARDS：保存时（create / update）和执行动作前的校验规则；默认值矩阵在新建时补默认值。"""
     if user is None or entity in ('validation_rule', 'formula_def', 'default_matrix', 'rule_run'):
@@ -66,22 +96,10 @@ def guard(entity, op, body, user, row):
         vals, dms = _rules(c)
         if op == 'create':
             apply_defaults(c, entity, body, user, dms)
-        rec = {**(row or {}), **(body or {})}
-        warns = []
-        for r in vals:
-            if r['entity'] != entity:
-                continue
-            if r['trigger'] == 'save' and op in ('create', 'update') or (r['trigger'] == 'action' and op == (r.get('action') or '')):
-                ok, err = check_record(c, r, rec, entity, user)
-                if not ok:
-                    if r['level'] == 'error':
-                        raise HTTPException(400, _msg(r, err))
-                    warns.append(_msg(r, err))
+        warns = _run(c, vals, entity, op, {**(row or {}), **(body or {})}, user)
     if warns:
         with db.engine.begin() as c2:
-            for w in warns:
-                db.insert(c2, 'notice', {'title': w[:190], 'content': _tr('校验规则提醒'), 'to_user': user.get('username'), 'channel': 'inbox', 'level': 'warn',
-                                         'link': f'/e/{entity}', 'source': _tr('校验规则'), 'read': False, 'time': db.clock.now()}, raw=True)
+            _tell(c2, entity, warns, user)
     return None
 
 

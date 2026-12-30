@@ -45,6 +45,7 @@
             <el-form-item :label="$t('common.date')"><el-date-picker v-model="pf[side].date" type="date" value-format="YYYY-MM-DD" style="width: 100%" /></el-form-item>
             <el-form-item :label="$t('common.method')"><el-select v-model="pf[side].method" style="width: 100%"><el-option v-for="(l, k) in METHOD" :key="k" :label="l" :value="k" /></el-select></el-form-item>
             <el-form-item :label="$t('erpArAp.transactionNo')"><el-input v-model="pf[side].bank_ref" /></el-form-item>
+            <CfInputs :entity="side === 'ar' ? 'ar_receipt' : 'ap_payment'" :model-value="pf[side]" class="cfx" @update:model-value="(v: any) => Object.assign(pf[side], v)" />
             <el-button type="primary" :disabled="!pf[side].partner || !pf[side].amount" v-perm:disable="side === 'ar' ? 'finance.ar_receipt.create' : 'finance.ap_payment.create'"
               :data-test="'pay-' + side" @click="pay(side)">{{ $t('erpArAp.recordApply') }}</el-button>
           </el-form>
@@ -106,6 +107,7 @@ import { get, post } from '../api';
 import RefSelect from '../components/RefSelect.vue';
 import { fmtCompact, fmtNum } from '../design/format';
 import { statusTone } from '../erp/docs';
+import CfInputs from '../impl/CfInputs.vue';
 
 const router = useRouter();
 const METHOD: Record<string, string> = { bank: $t('erpArAp.bankTransfer'), acceptance: $t('erpArAp.bankAcceptanceBill'), cash: $t('erpArAp.cash'), other: $t('common.other') };
@@ -125,6 +127,7 @@ async function loadPays() {
 async function pay(side: string) {
   const f = pf[side];
   const body: any = { amount: f.amount, date: f.date, method: f.method, bank_ref: f.bank_ref, [side === 'ar' ? 'customer' : 'supplier']: f.partner };
+  for (const k of Object.keys(f)) if (k.startsWith('x_')) body[k] = f[k];
   const r = await post(side === 'ar' ? '/api/finance/ar_receipts' : '/api/finance/ap_payments', body);
   ElMessage.success($t('erpArAp.recorded0Applied1', [r.code, fmtNum(r.item.applied, 2)])); f.amount = 0; loadPays(); sm.value = await get('/api/finance/summary');
 }
@@ -147,6 +150,7 @@ onMounted(async () => { loadAg(); sm.value = await get('/api/finance/summary'); 
 </script>
 
 <style scoped>
+.cfx { margin: 0 0 16px; }
 .mt { margin-top: var(--hm-gap); }
 .bad { color: var(--hm-fault-ink); }
 .mp { width: calc(150px * var(--hm-scale)); }

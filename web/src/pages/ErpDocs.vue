@@ -24,7 +24,7 @@
         <el-table-column :label="cfg.partner === 'customer' ? $t('common.customer') : $t('common.suppliers')" min-width="180"><template #default="{ row }">{{ row[cfg.partner + '__label'] }}</template></el-table-column>
         <el-table-column :label="$t('common.date')" min-width="110"><template #default="{ row }"><span class="hm-num">{{ row[cfg.date] || '—' }}</span></template></el-table-column>
         <el-table-column :label="$t('common.status')" min-width="110"><template #default="{ row }"><HmTag :tone="statusTone(row.status)">{{ statuses[row.status] || row.status }}</HmTag></template></el-table-column>
-        <el-table-column v-for="k in cfg.list" :key="k" :label="lab(kind, k)" :align="isNum(kind, k) ? 'right' : 'left'" min-width="120">
+        <el-table-column v-for="k in listCols" :key="k" :label="lab(kind, k)" :align="isNum(kind, k) ? 'right' : 'left'" min-width="120">
           <template #default="{ row }"><span :class="{ 'hm-num': isNum(kind, k) }">{{ show(kind, k, row) }}</span></template>
         </el-table-column>
         <el-table-column :label="$t('erpDocs.totalInclTax')" align="right" min-width="130"><template #default="{ row }"><b class="hm-num">{{ fmtNum(row.total, 2) }}</b></template></el-table-column>
@@ -46,8 +46,9 @@
           <el-button v-if="editable" size="small" type="primary" data-test="erp-save" @click="save">{{ $t('common.save') }}</el-button>
         </div>
         <el-form :key="'h' + (doc.id || 'new')" label-position="top" class="head" :disabled="!editable">
-          <el-form-item v-for="k in cfg.head" :key="k" :label="lab(kind, k)" :class="{ wide: ['remark', 'ship_to', 'reason'].includes(k) }">
-            <ErpField v-model="doc[k]" :entity="kind" :name="k" :label="doc[k + '__label']" :form="doc" />
+          <el-form-item v-for="f in heads" :key="f.name" :label="lab(kind, f.name)" :required="f.must" :class="{ wide: ['remark', 'ship_to', 'reason'].includes(f.name) }" :data-field="f.name">
+            <span v-if="f.roRole">{{ show(kind, f.name, doc) }}</span>
+            <ErpField v-else v-model="doc[f.name]" :entity="kind" :name="f.name" :label="doc[f.name + '__label']" :form="doc" />
           </el-form-item>
         </el-form>
 
@@ -58,7 +59,7 @@
         </div>
         <el-table :key="'l' + (doc.id || 'new')" :data="lines" size="small" class="lines" data-test="erp-lines">
           <el-table-column label="#" width="48"><template #default="{ $index }"><span class="hm-num muted">{{ $index + 1 }}</span></template></el-table-column>
-          <el-table-column v-for="c in cfg.lines" :key="c.key" :label="c.label || lab(lineEnt, c.key)" :min-width="c.w || 110" :align="c.num ? 'right' : 'left'">
+          <el-table-column v-for="c in lineCols" :key="c.key" :label="c.label || lab(lineEnt, c.key)" :min-width="c.w || 110" :align="c.num ? 'right' : 'left'">
             <template #default="{ row }">
               <ErpField v-if="editable && c.edit" v-model="row[c.key]" :entity="lineEnt" :name="c.key" :label="row[c.key + '__label']" :form="row" :head="doc" />
               <span v-else-if="c.key === 'insp_record' && row.insp_record" class="link" @click.stop="router.push('/e/insp_record?id=' + row.insp_record)">{{ row.insp_record__label }}</span>
@@ -141,6 +142,7 @@ import RefSelect from '../components/RefSelect.vue';
 import { fmtNum } from '../design/format';
 import ErpField from '../erp/ErpField.vue';
 import { DOCS, enumLabel, field, lineEntity, spec, statusTone } from '../erp/docs';
+import { hiddenFor, layoutGroups, roleRequired } from '../impl/forms';
 import { can, entPerm } from '../perm';
 import '../erp/aiActions';
 
@@ -157,6 +159,13 @@ const owned = computed(() => mode.value?.mode === 'external' && mode.value?.owne
 const canCreate = computed(() => can(entPerm(kind.value, 'create')) && !owned.value && kind.value !== 'purchase_receipt');
 const editable = computed(() => !!doc.value && (!doc.value.id || cfg.value.editable.includes(doc.value.status)) && can(entPerm(kind.value, doc.value.id ? 'update' : 'create')) && !owned.value);
 
+// Custom fields (added in the configuration centre or by the AI development desk) follow the built-in ones; the form config hides / orders / requires fields by role
+const extra = (ent: string) => (spec(ent)?.fields || []).filter((f: any) => f.cf);
+const headFields = computed<any[]>(() => { const f = (k: string) => field(kind.value, k) || { name: k }, last = cfg.value.head.filter((k) => k === 'remark'); return [...cfg.value.head.filter((k) => k !== 'remark').map(f), ...extra(kind.value), ...last.map(f)]; });
+const heads = computed<any[]>(() => layoutGroups(spec(kind.value), headFields.value)
+  .flatMap((g: any) => g.fields).map((f: any) => ({ ...f, must: !f.roRole && ((f.cf && field(kind.value, f.name)?.req) || roleRequired(spec(kind.value), f.name)) })));
+const listCols = computed(() => { const h = hiddenFor(spec(kind.value)); return [...cfg.value.list, ...extra(kind.value).filter((f: any) => f.list).map((f: any) => f.name)].filter((k) => !h.has(k)); });
+const lineCols = computed<any[]>(() => { const h = hiddenFor(spec(lineEnt.value)); return [...cfg.value.lines, ...extra(lineEnt.value).map((f: any) => ({ key: f.name, w: 130, edit: true, num: f.t === 'float' }))].filter((c) => !h.has(c.key)); });
 const lab = (ent: string, k: string) => (k ? field(ent, k)?.label || k : spec(ent)?.label);
 const isNum = (ent: string, k: string) => ['int', 'float'].includes(field(ent, k)?.t);
 function show(ent: string, k: string, r: any) {
@@ -166,6 +175,7 @@ function show(ent: string, k: string, r: any) {
   if (f.t === 'enum') return f.enum?.[r[k]] ?? r[k] ?? '—';
   if (f.t === 'float' || f.t === 'int') return fmtNum(r[k], f.t === 'float' ? 2 : 0);
   if (f.t === 'bool') return r[k] ? $t('common.yes') : $t('common.no');
+  if (f.t === 'file') return r[k]?.name || '—';
   return r[k] ?? '—';
 }
 const rowData = (r: any) => ({ [$t('common.docNo')]: r.code, [$t('erpDocs.businessPartner')]: r[cfg.value.partner + '__label'], [$t('common.status')]: statuses.value[r.status], [$t('erpDocs.totalInclTax')]: r.total, id: r.id });
@@ -208,10 +218,10 @@ function okSchedule() {
 
 async function save() {
   const body: any = {};
-  for (const k of cfg.value.head) body[k] = doc.value[k];
+  for (const f of heads.value) body[f.name] = doc.value[f.name];
   body.lines = lines.value.map((l: any) => {
     const o: any = { id: l.id };
-    for (const c of cfg.value.lines) if (c.edit) o[c.key] = l[c.key];
+    for (const c of lineCols.value) if (c.edit) o[c.key] = l[c.key];
     for (const k of ['so_line', 'po_line', 'delivery_line', 'receipt_line']) if (l[k]) o[k] = l[k];
     if (l.schedule) o.schedule = l.schedule;
     return o;

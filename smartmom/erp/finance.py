@@ -113,10 +113,19 @@ def pay(c, side, body, user):
         raise HTTPException(400, _tr('金额要大于 0'))
     d = as_date(body.get('date')) or today()
     check_open(c, d, _tr('登记收款') if side == 'ar' else _tr('登记付款'))
-    rid = db.insert(c, cfg['pay'], {cfg['partner']: pid, cfg['pay_date']: d, 'amount': amt, 'method': body.get('method') or 'bank',
+    x = db.coerce(cfg['pay'], {k: v for k, v in body.items() if str(k).startswith('x_')})          # 自定义字段
+    rid = db.insert(c, cfg['pay'], {**x, cfg['partner']: pid, cfg['pay_date']: d, 'amount': amt, 'method': body.get('method') or 'bank',
                                     'bank_ref': body.get('bank_ref') or '', 'remark': body.get('remark') or '', 'applied': 0, 'status': 'open'}, raw=True)
     apply(c, side, rid, body.get('applies'), user)
+    core.rule_check(c, cfg['pay'], rid, user)
     return rid
+
+
+def pay_guard(side, body, user):
+    """表单配置 / 自定义字段的必填（登记收付款时）。"""
+    from ..impl import forms
+    cfg = SIDE[side]
+    forms.guard(cfg['pay'], 'create', {**body, cfg['pay_date']: body.get('date') or today()}, user, None)
 
 
 def apply(c, side, pay_id, applies=None, user=None):
@@ -231,6 +240,7 @@ def _bucket(as_of, due):
 # ───────────────── 接口 ─────────────────
 @router.post('/api/finance/ar_receipts')
 def ar_receipt_api(body: dict = Body(...), user=Depends(require('finance.ar_receipt.create'))):
+    pay_guard('ar', body, user)
     with db.engine.begin() as c:
         rid = pay(c, 'ar', body, user)
         return {'ok': True, 'id': rid, 'code': core.code_of(c, 'ar_receipt', rid), 'item': out([db.get(c, 'ar_receipt', rid)])[0]}
@@ -238,6 +248,7 @@ def ar_receipt_api(body: dict = Body(...), user=Depends(require('finance.ar_rece
 
 @router.post('/api/finance/ap_payments')
 def ap_payment_api(body: dict = Body(...), user=Depends(require('finance.ap_payment.create'))):
+    pay_guard('ap', body, user)
     with db.engine.begin() as c:
         rid = pay(c, 'ap', body, user)
         return {'ok': True, 'id': rid, 'code': core.code_of(c, 'ap_payment', rid), 'item': out([db.get(c, 'ap_payment', rid)])[0]}

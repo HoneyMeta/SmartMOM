@@ -83,6 +83,23 @@ def flow_gate(entity, action, record=None, body=None, user=None):
     return f.gate(entity, action, record=record, body=body, user=user) if f else None
 
 
+def form_guard(kind, body, user, row=None):
+    """表单配置（按角色必填 / 只读）和自定义字段的必填：表头一次，明细每行一次。只管人填的单据，系统自动生成的不拦。"""
+    try:
+        from ..impl import cf, forms
+    except Exception:          # noqa: BLE001
+        return
+    forms.guard(kind, 'update' if row else 'create', body, user, row)
+    le = core.DOCS[kind]['line']
+    if user is None or not any(d.get('required') for d in cf.fields(le)):
+        return
+    for i, ln in enumerate(body.get('lines') or [], 1):
+        try:
+            forms.guard(le, 'update' if ln.get('id') else 'create', ln, user, None)
+        except HTTPException as ex:
+            raise HTTPException(400, _tr('第 {v} 行：{ex}', v=i, ex=ex.detail))
+
+
 def _create_doc(kind, body, user):
     with db.engine.begin() as c:
         rid = core.save_doc(c, kind, body, user)
@@ -95,6 +112,7 @@ def doc_create(kind: str, body: dict = Body(...), user=Depends(principal)):
     perms.check(user, perms.entity_perm(kind, 'create'))
     if not perms.in_scope(user, kind, body):
         raise HTTPException(403, _tr('不在你的数据范围内'))
+    form_guard(kind, body, user)
     pending = flow_gate(kind, 'save_doc', body=body, user=user)
     if pending:
         return pending
@@ -114,6 +132,7 @@ def doc_update(kind: str, rid: int, body: dict = Body(...), user=Depends(princip
         h = db.get(c, kind, rid)
         if not h or not perms.in_scope(user, kind, h):
             raise HTTPException(404, _tr('单据不存在'))
+        form_guard(kind, body, user, h)
         core.save_doc(c, kind, body, user, rid)
         return {'ok': True, 'id': rid}
 

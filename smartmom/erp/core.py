@@ -254,7 +254,7 @@ def save_doc(c, ent, body: dict, user, rid: int | None = None, raw_status=False)
     cfg = DOCS[ent]
     e, le = BY_NAME[ent], BY_NAME[cfg['line']]
     ro = {f.name for f in e.fields if f.ro} - ({'status'} if raw_status else set())
-    head = {k: v for k, v in body.items() if k in {f.name for f in e.fields} and k not in ro and k not in ('code',) or (k == 'code' and v and rid is None)}
+    head = {k: v for k, v in body.items() if (k in {f.name for f in e.fields} or str(k).startswith('x_')) and k not in ro and k not in ('code',) or (k == 'code' and v and rid is None)}      # x_… = 自定义字段
     try:
         head = db.coerce(ent, head)
     except ValueError as ex:
@@ -276,7 +276,7 @@ def save_doc(c, ent, body: dict, user, rid: int | None = None, raw_status=False)
         if not isinstance(lines_in, list):
             raise HTTPException(400, _tr('lines 要是列表'))
         for i, ln in enumerate(lines_in):
-            keep = {k: v for k, v in ln.items() if k in {f.name for f in le.fields} and k != cfg['fk'] and not (
+            keep = {k: v for k, v in ln.items() if (k in {f.name for f in le.fields} or str(k).startswith('x_')) and k != cfg['fk'] and not (
                 k in {f.name for f in le.fields if f.ro} and not raw_status)}
             try:
                 d = db.coerce(cfg['line'], keep)
@@ -324,7 +324,15 @@ def save_doc(c, ent, body: dict, user, rid: int | None = None, raw_status=False)
     if after:
         after(c, db.get(c, ent, rid), lines, user, cur is None)
     recalc(c, ent, rid)
+    if not raw_status:
+        rule_check(c, ent, rid, user)
     return rid
+
+
+def rule_check(c, ent, rid, user):
+    """校验规则（流程与规则 → 校验规则，触发时机 = 保存时）：在写入的同一个事务里判，明细和金额已经算好；“阻止”的整张不保存。"""
+    from ..rules import engine
+    engine.check_saved(c, ent, rid, user)
 
 
 def e_status(ent, row):

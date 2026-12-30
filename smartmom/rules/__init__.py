@@ -58,6 +58,12 @@ def _on_save(c, entity, rid, user, op):
     engine.invalidate()
 
 
+def _on_delete(c, entity, row):
+    from . import engine
+    if entity in ('validation_rule', 'default_matrix'):
+        engine.invalidate()
+
+
 def _check_entity(entity, *fields):
     from fastapi import HTTPException
     from ..schema import BY_NAME
@@ -106,6 +112,8 @@ def install(app):
         crud.GUARDS.insert(i, engine.guard)
     if _on_save not in crud.SAVE_HOOKS:
         crud.SAVE_HOOKS.append(_on_save)
+    if _on_delete not in crud.AFTER_DELETE:
+        crud.AFTER_DELETE.append(_on_delete)
     if engine.acting_for not in auth.ACTING_HOOKS:
         auth.ACTING_HOOKS.append(engine.acting_for)
 

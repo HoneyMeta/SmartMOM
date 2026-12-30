@@ -59,6 +59,18 @@ def _dt(v):
     raise FormulaError(_tr('不是日期：{v}', v=v))
 
 
+def _day(v):
+    """参加加减的日期：日期，或者 2026-12-24 这样的文字（表单、试算传来的是文字）；不是日期 → None。"""
+    if isinstance(v, (date, datetime)):
+        return v
+    if isinstance(v, str) and re.match(r'\d{4}-\d{1,2}-\d{1,2}([ T]|$)', v.strip()):
+        try:
+            return _dt(v)
+        except FormulaError:
+            return None
+    return None
+
+
 def _bool(v):
     if isinstance(v, str):
         return v.strip().lower() not in ('', '0', 'false', 'no', 'n', 'off', '否', '假')
@@ -445,6 +457,7 @@ class Ctx:
         self.c = c
         self.user = user or {}
         self.depth = depth
+        self._x = None              # 自定义字段的值（x_…），用到才读
 
     # 字段
     def name(self, n):
@@ -457,9 +470,26 @@ class Ctx:
         lo = n.lower()
         if lo in self.rec:
             return self.rec[lo]
+        if self.entity and self._custom(n):
+            return self._ext().get(n)
         if self.entity and self._has_field(n):
             return None
         raise FormulaError(_tr('没有这个字段：{f}', f=n))
+
+    def _custom(self, n):
+        """自定义字段的定义；不是自定义字段返回 None。"""
+        if not str(n).startswith('x_'):
+            return None
+        from ..impl import cf
+        return cf.field(self.entity, n)
+
+    def _ext(self):
+        if self._x is None:
+            self._x = {}
+            if self.c is not None and self.rec.get('id'):
+                from ..impl import cf
+                self._x = cf.read_one(self.c, self.entity, self.rec['id'])
+        return self._x
 
     def _has_field(self, n):
         from ..schema import BY_NAME
@@ -476,6 +506,10 @@ class Ctx:
                 ch, fk = e.children[0][0], e.children[0][1]
                 t = TABLES[ch]
                 self.lines = [dict(x) for x in self.c.execute(sa.select(t).where(t.c[fk] == self.rec['id']).limit(2000)).mappings()]
+                from ..impl import cf
+                if self.lines and cf.fields(ch):          # 明细上的自定义字段：lines.x_…
+                    ext = cf.read_many(self.c, ch, [x['id'] for x in self.lines])
+                    self.lines = [{**x, **ext.get(x['id'], {})} for x in self.lines]
         return self.lines or []
 
     def attr(self, base, name):
@@ -494,6 +528,10 @@ class Ctx:
             from .. import db
             r = db.get(self.c, f.ref, int(v))
             return (r or {}).get(name)
+        d = self._custom(base) if self.entity else None
+        if d and d.get('ftype') == 'ref' and self.c is not None:
+            from .. import db
+            return (db.get(self.c, d['ref'], int(v)) or {}).get(name)
         raise FormulaError(_tr('{b} 不是引用字段，不能取 .{n}', b=base, n=name))
 
     def call(self, nm, args):
@@ -516,6 +554,11 @@ class Ctx:
             from ..schema import BY_NAME
             e = BY_NAME.get(self.entity)
             f = next((x for x in (e.fields if e else []) if x.name == _str(args[0])), None)
+            d = self._custom(_str(args[0])) if self.entity and not f else None
+            if d:
+                from ..impl import cf
+                v = self.name(_str(args[0]))
+                return cf.enum_of(d).get(str(v), v) if d.get('ftype') == 'enum' else v
             v = self.rec.get(_str(args[0]))
             return _tr((f.enum or {}).get(v, v)) if f and f.enum else v
         if nm == 'F':
@@ -591,17 +634,17 @@ def _ev(n, cx: Ctx):
         if isinstance(n.op, ast.BitAnd):
             return _str(a) + _str(b)
         if isinstance(n.op, ast.Add):
-            if isinstance(a, (date, datetime)) and isinstance(b, (int, float)):
-                return a + timedelta(days=b)
+            if _day(a) and isinstance(b, (int, float)):
+                return _day(a) + timedelta(days=b)
             if isinstance(a, str) or isinstance(b, str):
                 if not (_is_num(a) and _is_num(b)):
                     return _str(a) + _str(b)
             return _num(a, 0) + _num(b, 0)
         if isinstance(n.op, ast.Sub):
-            if isinstance(a, (date, datetime)) and isinstance(b, (date, datetime)):
+            if _day(a) and _day(b):
                 return (_dt(a) - _dt(b)).total_seconds() / 86400
-            if isinstance(a, (date, datetime)) and isinstance(b, (int, float)):
-                return a - timedelta(days=b)
+            if _day(a) and isinstance(b, (int, float)):
+                return _day(a) - timedelta(days=b)
             return _num(a, 0) - _num(b, 0)
         if isinstance(n.op, ast.Mult):
             return _num(a, 0) * _num(b, 0)

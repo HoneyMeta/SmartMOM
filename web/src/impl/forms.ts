@@ -20,6 +20,9 @@ export function layoutGroups(entity: any, fields: any[]) {
   return groups;
 }
 
+/** Is this field marked required for the current user's roles by the form config? */
+export const roleRequired = (entity: any, name: string) => hit(entity?.form?.required?.[name]);
+
 /** Names of the fields the form config hides from the current user's roles. EntityPage leaves them out everywhere:
  *  the form, the list columns, the filters, batch edit and the detail drawer (also its child tables). */
 export function hiddenFor(entity: any): Set<string> {
