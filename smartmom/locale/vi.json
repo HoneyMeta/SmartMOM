@@ -18750,5 +18750,11 @@
 "阿里云短信": "SMS Alibaba Cloud",
 "韩语": "Tiếng Hàn",
 "预防性保养": "Bảo dưỡng phòng ngừa",
-"飞书": "Feishu (Lark)"
+"飞书": "Feishu (Lark)",
+"已派工给 {e}": "Đã giao cho {e}",
+"没有设备 {x}": "Không có thiết bị {x}",
+"按计划派工：{n} / {t} 个任务已派工": "Giao theo kế hoạch: đã giao {n} / {t} nhiệm vụ",
+"没有可用工位": "Không có trạm khả dụng",
+"工位组“{g}”里还没有工位：请在“工位”里给能做这道工序的工位填上这个工位组和设备": "Nhóm trạm “{g}” chưa có trạm nào: vào mục Trạm, gán nhóm này và thiết bị cho các trạm làm được công đoạn này",
+"工序“{p}”没有填工位组，也没有工位能做这道工序：请在“工位”里登记工位，填上工序（或工位组）和设备": "Công đoạn “{p}” chưa có nhóm trạm và cũng chưa có trạm nào làm được: vào mục Trạm, thêm trạm với công đoạn này (hoặc nhóm trạm) và thiết bị"
 }

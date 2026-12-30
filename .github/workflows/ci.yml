@@ -122,6 +122,11 @@ jobs:
         run: |
           python tests/object_picks_check.py
           python tests/operation_log_check.py
+      - name: Planned machines, favourites in groups, rules and custom fields on purchase, sales and payment documents, tool life
+        run: |
+          python tests/schedule_machines_check.py
+          python tests/docs_rules_check.py
+          python tests/tool_life_check.py
 
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
@@ -231,13 +236,17 @@ jobs:
         run: python tests/save_errors_check.py --db pg
       - name: Secret fields on PostgreSQL
         run: python tests/secret_fields_check.py --db pg
-      - name: Creator / last editor, dispatch, pick lists and operation log on PostgreSQL
+      - name: Creator / last editor, dispatch, pick lists, operation log, planned machines, document rules and tool life on PostgreSQL
         env:
           PGPASSWORD: ci
         run: |
           for t in record_stamps dispatch_ops object_picks operation_log; do
             psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
             CHECK_DB=$FC_PG/$t python tests/${t}_check.py
+          done
+          for t in schedule_machines docs_rules tool_life; do
+            psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
+            MOM_DB_URL=$FC_PG/$t python tests/${t}_check.py
           done
 
   replayer-e2e:

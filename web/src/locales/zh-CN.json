@@ -1815,7 +1815,8 @@
   "updatedBy": "最后修改：{0} {1}",
   "moreActs": "更多",
   "newVersion": "新版本号",
-  "newVersionHint": "已有版本：{0}。可以填小版本，如 V2.1"
+  "newVersionHint": "已有版本：{0}。可以填小版本，如 V2.1",
+  "resetWidths": "恢复默认列宽"
  },
  "erpAiActions": {
   "ai": "（AI）",
@@ -2414,7 +2415,12 @@
   "t": "模",
   "whatIfChangeProposals": "假设分析 / 调整建议",
   "workOrder012": "工单 {0} {1}/{2}",
-  "workOrderOperation": "工单 / 工序"
+  "workOrderOperation": "工单 / 工序",
+  "noStation": "没有工位",
+  "s": "位",
+  "toNow": "回到当前",
+  "zoomIn": "放大时间轴",
+  "zoomOut": "缩小时间轴"
  },
  "gauges": {
   "added0": "已新增 {0}",
@@ -10028,5 +10034,56 @@
   "empty": "还没有修改记录",
   "note": "这条记录和它的明细行的新建、修改、删除和动作，最新的在前（来自操作日志）。",
   "more": "只列出最近的 {0} 条，更早的请到「操作日志」里查"
+ },
+ "favs": {
+  "down": "下移",
+  "dragHint": "拖动调整顺序",
+  "empty": "把收藏拖到这里",
+  "groupName": "分组名称",
+  "manage": "整理收藏",
+  "newGroup": "新建分组",
+  "noGroup": "未分组",
+  "note": "拖动调整顺序，也可以分组、改名。改的名字只在自己的收藏里显示，菜单本身不变",
+  "removeGroup": "删除分组（里面的收藏保留）",
+  "sameName": "已经有同名的分组",
+  "up": "上移"
+ },
+ "ruleBuilder": {
+  "add": "加一个条件",
+  "after": "晚于",
+  "all": "全部符合",
+  "and": "并且",
+  "any": "任意一条符合",
+  "before": "早于",
+  "blank": "没有填写",
+  "cannotShow": "现在的公式不能用选字段的方式表示。切换后要重新选条件，原公式会被替换",
+  "contains": "包含",
+  "eq": "等于",
+  "field": "选择字段",
+  "filled": "已填写",
+  "fixed": "固定值",
+  "formulaHint": "结果为“真”就通过。选字段能表达的，不需要写公式。",
+  "ge": "大于或等于",
+  "gt": "大于",
+  "hint": "符合下面的条件才能通过",
+  "in": "是其中之一",
+  "le": "小于或等于",
+  "lineSum": "{0}合计",
+  "lineTotal": "{0}合计",
+  "lt": "小于",
+  "modeFormula": "写公式",
+  "modePick": "选字段",
+  "ne": "不等于",
+  "no": "为“否”",
+  "notAfter": "不晚于",
+  "notBefore": "不早于",
+  "notContains": "不包含",
+  "notin": "不是其中任何一个",
+  "or": "或者",
+  "otherField": "另一个字段",
+  "passWhen": "通过条件：",
+  "pickObject": "先选单据",
+  "unfinished": "第 {0} 个条件还没有填完",
+  "yes": "为“是”"
  }
 }

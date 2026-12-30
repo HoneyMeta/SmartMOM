@@ -1815,7 +1815,8 @@
   "updatedBy": "Last changed by {0} at {1}",
   "moreActs": "More",
   "newVersion": "New version",
-  "newVersionHint": "Existing versions: {0}. A minor version such as V2.1 is fine"
+  "newVersionHint": "Existing versions: {0}. A minor version such as V2.1 is fine",
+  "resetWidths": "Reset column widths"
  },
  "erpAiActions": {
   "ai": " (AI)",
@@ -2414,7 +2415,12 @@
   "t": "T",
   "whatIfChangeProposals": "What-If / Change Proposals",
   "workOrder012": "Work order {0} {1}/{2}",
-  "workOrderOperation": "Work Order / Operation"
+  "workOrderOperation": "Work Order / Operation",
+  "noStation": "No workstation",
+  "s": "S",
+  "toNow": "Now",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out"
  },
  "gauges": {
   "added0": "Added {0}",
@@ -10028,5 +10034,56 @@
   "empty": "No changes recorded yet",
   "note": "Creation, changes, deletion and actions of this record and its lines, newest first (from the operation log).",
   "more": "Only the latest {0} entries are listed. See the operation log for earlier ones."
+ },
+ "favs": {
+  "down": "Move down",
+  "dragHint": "Drag to change the order",
+  "empty": "Drag favorites here",
+  "groupName": "Group name",
+  "manage": "Organize favorites",
+  "newGroup": "New group",
+  "noGroup": "Not in a group",
+  "note": "Drag to change the order, sort into groups or rename. A new name shows only in your own favorites, the menu itself stays the same",
+  "removeGroup": "Delete the group (its favorites stay)",
+  "sameName": "There is already a group with this name",
+  "up": "Move up"
+ },
+ "ruleBuilder": {
+  "add": "Add a condition",
+  "after": "is after",
+  "all": "All of them",
+  "and": "and",
+  "any": "Any of them",
+  "before": "is before",
+  "blank": "is empty",
+  "cannotShow": "This formula cannot be shown as picked fields. If you switch, the conditions are chosen again and replace the formula",
+  "contains": "contains",
+  "eq": "equals",
+  "field": "Choose a field",
+  "filled": "is filled in",
+  "fixed": "Value",
+  "formulaHint": "The record passes when the result is true. No formula is needed for anything that can be picked.",
+  "ge": "is at least",
+  "gt": "is more than",
+  "hint": "The record passes when the conditions below are met",
+  "in": "is one of",
+  "le": "is at most",
+  "lineSum": "Total {0}",
+  "lineTotal": "{0}: totals",
+  "lt": "is less than",
+  "modeFormula": "Formula",
+  "modePick": "Pick fields",
+  "ne": "does not equal",
+  "no": "is no",
+  "notAfter": "is not after",
+  "notBefore": "is not before",
+  "notContains": "does not contain",
+  "notin": "is none of",
+  "or": "or",
+  "otherField": "Field",
+  "passWhen": "Passes when:",
+  "pickObject": "Choose the document first",
+  "unfinished": "Condition {0} is not complete",
+  "yes": "is yes"
  }
 }

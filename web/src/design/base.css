@@ -185,3 +185,11 @@ html.dark .vue-flow__controls { background: var(--hm-surface); border: 1px solid
 html.dark .vue-flow__controls-button { background: var(--hm-surface); border-bottom-color: var(--hm-border); fill: var(--hm-text-2); color: var(--hm-text-2); }
 html.dark .vue-flow__controls-button:hover { background: var(--hm-surface-3); fill: var(--hm-text); color: var(--hm-text); }
 html.dark .vue-flow__minimap { background: var(--hm-surface-2); border: 1px solid var(--hm-border); }
+
+/* Tables: columns can be dragged on every table (tableResize.ts). Element Plus needs "border" for that; unless the page asked for lines, they are not drawn,
+   only a short mark at the edge of each header cell while the pointer is over the header. */
+.el-table--border[data-nolines]::before, .el-table--border[data-nolines]::after, .el-table--border[data-nolines] > .el-table__inner-wrapper::after { display: none; }
+.el-table--border[data-nolines] .el-table__cell { border-right: 0; }
+.el-table--border[data-nolines] .el-table__cell:first-child .cell { padding-left: 12px; }
+.el-table .el-table__header-wrapper thead:hover th.el-table__cell:not(:last-child):not(.el-table-column--selection)::after {
+  content: ''; position: absolute; right: 0; top: 25%; bottom: 25%; width: 1px; background: var(--hm-border-strong); pointer-events: none; }

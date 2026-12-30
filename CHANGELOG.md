@@ -1,5 +1,47 @@
 # Changelog
 
+## 2.0.9 (2026-12-30)
+
+A schedule chart that can be read, columns that can be dragged, and validation rules put together from lists. The first
+start runs one small migration (v5001) by itself. **Back up the database before you upgrade.** No new packages.
+
+### Schedule chart
+
+- The time axis has two lines, the day and the hours. The chart scrolls sideways when the period is long and can be zoomed;
+  dates no longer overlap, and "Now" jumps to the current time.
+- Planned machines are real machines. They are chosen from a list in the work-order operation, or taken from the
+  workstations that can do the operation, by station group or by process. Scheduling keeps the machines you chose; clear the
+  field to leave the choice to scheduling again.
+- An operation without any workstation is still planned, and the chart says what is missing. Before, it showed a made-up
+  machine name such as "P11". The migration clears those names.
+
+### Lists and menu
+
+- Columns of every list can be dragged wider or narrower, and a double-click on the edge fits the longest text. Widths
+  are kept for each user in the browser. "Reset column widths" is in the View menu.
+- Favourites can be dragged into any order, put into groups and given names of their own.
+
+### Validation rules and custom fields
+
+- A rule is put together from lists: field, comparison, value or another field, joined with "and" or "or". The formula is
+  still there for anything more, and rules written before open in the list form when they can be shown that way.
+- Rules also run when purchase, sales, invoice and payment documents are saved, with their lines and amounts. A document
+  that breaks a "block" rule is not saved at all. **Rules that already exist for these documents start to work: look through
+  them after the upgrade.**
+- Rules on production reports can use fields of the work order, the operation and the person who reports.
+- Deleting a rule takes effect at once.
+- Custom fields of these documents, and of their lines, are shown in the form and in the list, and are saved. Fields the
+  form settings make required or read-only for a role are respected there too.
+- Objects, fields and actions in default-value tables, escalation rules and validation rules are drop-downs that follow
+  the chosen object.
+
+### Fixed
+
+- Tool life: with the AI wear estimate switched on, a tool past its piece limit could stay at "OK" or "warning". The piece
+  count now always counts: a warning at 90 %, a change at the limit, whatever the estimate says.
+
+Tests: `schedule_machines_check`, `docs_rules_check` and `tool_life_check` (new, in CI, all three also on PostgreSQL).
+
 ## 2.0.8 (2026-12-29)
 
 Less typing and a tidier audit trail: about 120 more fields are drop-downs, menu items can be marked as favourites, and

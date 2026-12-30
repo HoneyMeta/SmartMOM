@@ -450,7 +450,8 @@ def extend(entities: list):
     add('wo_op', EN('dispatch', _tr('派工状态'), DISPATCH_ST, default='pending'), R('workstation', _tr('工作站'), 'workstation', list=False),
         R('shift', _tr('班次'), 'shift', list=False), R('tooling', _tr('模具'), 'tooling', list=False), DT('sent_at', _tr('下发时间'), list=False),
         DT('accepted_at', _tr('接收时间'), list=False), S('accepted_by', _tr('接收人'), list=False), S('reject_reason', _tr('拒收原因'), list=False),
-        I('qty_terminated', _tr('终止数量'), list=False), B('inserted', _tr('插单'), list=False))
+        I('qty_terminated', _tr('终止数量'), list=False), B('inserted', _tr('插单'), list=False),
+        B('machines_fixed', _tr('指定设备'), list=False, ro=True))
     # 工单工序：工作站（具体工位）、模具排在工位组后面，工单详情的工序表里就能看到、能改；状态、派工状态、派工对象、实际数量 / 时间由派工、开工、报工维护，
     # 表单里不能直接改（改派工对象走"派工 / 撤回派工"，规则见 mes_ext/floor.assign_block）
     for f in by['wo_op'].fields:

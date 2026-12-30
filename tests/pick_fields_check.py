@@ -50,9 +50,9 @@ def fld(ent, name):
 names = [(k, m, *n.split('.')) for (k, m), ns in PICKS.items() for n in ns]
 bad = [n for n in names if fld(n[2], n[3]).t != 'str' or fld(n[2], n[3]).ro or (BY_NAME[n[2]].internal and n[0] != 'lot')]      # 批次：明细表（internal）在主单的表单里填，也算
 ok('1a PICKS 里都是表单能填的文本字段', not bad, bad)
-ok('1b 单位 / 币别 / 角色 / 岗位 / 工序（员工技能，2.0.2）/ 人名 / 检验类型 / 物料 ABC 分类（2.0.3）/ 客户 / 供应商 / 部门 / 渠道 / 工号 / 期间（2.0.4）/ 批次 / 实体 / 状态 / 数据集（2.0.6）/ 全部对象 / 审批流程 / 物料类型 / 结算方式（2.0.8）都有', {k for k, *_ in names} == {'uom', 'currency', 'role', 'post', 'process', 'person', 'insp_type', 'enum:material.abc',
+ok('1b 单位 / 币别 / 角色 / 岗位 / 工序（员工技能，2.0.2）/ 人名 / 检验类型 / 物料 ABC 分类（2.0.3）/ 客户 / 供应商 / 部门 / 渠道 / 工号 / 期间（2.0.4）/ 批次 / 实体 / 状态 / 数据集（2.0.6）/ 全部对象 / 审批流程 / 物料类型 / 结算方式（2.0.8）/ 排产设备 / 所选对象的字段和动作（2.0.9）都有', {k for k, *_ in names} == {'uom', 'currency', 'role', 'post', 'process', 'person', 'insp_type', 'enum:material.abc',
    'customer', 'supplier', 'dept', 'channel', 'empcode', 'period', 'period:month', 'lot', 'entity', 'status', 'dataset', 'dsfield', 'dsnum',
-   'entity:all', 'flow', 'flowname', 'enum:material.mtype', 'enum:customer.pay_type'}, sorted({k for k, *_ in names}))
+   'entity:all', 'flow', 'flowname', 'machine', 'field', 'act', 'enum:material.mtype', 'enum:customer.pay_type'}, sorted({k for k, *_ in names}))
 meta = {e['name']: {f['name']: f for f in e['fields']} for e in i18n.tr_meta(spec_json())}
 ok('1c /api/meta 带 pick 和 many', meta['material']['unit'].get('pick') == 'uom' and meta['sys_user']['roles'].get('pick') == 'role' and meta['sys_user']['roles'].get('many'),
    (meta['material']['unit'], meta['sys_user']['roles']))

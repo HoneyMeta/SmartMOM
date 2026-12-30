@@ -23,6 +23,7 @@ import { initTheme } from './design/theme';
 import { router } from './router';
 import { installTour } from './tour';
 import { installPerm } from './perm';
+import { installTableResize } from './tableResize';
 
 initTheme();          // light / dark mode (design/theme.ts; index.html applies the stored choice before the first paint)
 // Element Plus messages + dayjs (date pickers, relative times) in the UI language
@@ -32,4 +33,5 @@ const app = createApp(App);
 for (const [k, c] of Object.entries(Icons)) app.component(k, c as any);
 setAiRouter(router);
 installTour(router);
+installTableResize();          // before the first table is drawn
 app.use(i18n).use(ElementPlus, { locale: EL_LOCALE }).use(installDesign).use(installPerm).use(router).mount('#app');

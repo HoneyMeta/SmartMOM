@@ -308,18 +308,19 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.8 (2026-12-29)</b></summary>
+<summary><b>Latest release v2.0.9 (2026-12-30)</b></summary>
 
-- Less typing: 119 more text fields are drop-downs, among them the objects of validation rules and default values, station
-  groups, material types of count plans, source documents of warehouse tasks, reasons and scopes. In most of them a new
-  value can still be typed. Data, imports and the API do not change.
-- Fields that store a key show the name in lists and details: objects, options, approval flows.
-- Five more linked drop-downs, for example the bins of a transfer line follow the warehouses in the document header.
-- Audit trail: filter by module, names of the records, and an optional retention period. Older entries are archived
-  before they are removed, and the hash chain can still be verified. By default everything is kept.
-- Favourites: the star next to a menu item puts it at the top of the menu, on any computer you sign in on.
-- Resetting a built-in role asks first and is limited to the admin account. "Copy" copies only the selected text.
-- No migration, no new packages: a 2.0.7 database can be used as it is. Full history in [CHANGELOG.md](CHANGELOG.md).
+- A schedule chart that can be read: the time axis has a line for the day and a line for the hours, scrolls sideways when
+  the period is long and can be zoomed.
+- Planned machines are real machines: choose them from a list in the work-order operation and scheduling keeps them, or
+  leave the field empty and they are taken from the workstations. If there is no workstation, the chart says what is missing.
+- Columns of every list can be dragged; a double-click on the edge fits the text. Widths are kept for each user.
+- Favourites can be sorted by dragging, put into groups and renamed.
+- Validation rules are put together from lists: field, comparison, value or another field. Formulas still work.
+- Rules also run when purchase, sales, invoice and payment documents are saved, and custom fields of these documents and
+  their lines are shown and saved. **Rules that already exist for these documents start to work: check them after the upgrade.**
+- Fixed: with the wear estimate switched on, a tool past its piece limit could go without a change reminder.
+- One small migration that runs at the first start: back up first. No new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 

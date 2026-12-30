@@ -323,7 +323,7 @@ def prefs_put(body: dict = Body(...), user=Depends(current_user)):
              'screen': body.get('screen') if isinstance(body.get('screen'), dict) else None}
     with _lock:
         d = _read_prefs()
-        keep = {k: v for k, v in (d.get(user['username']) or {}).items() if k == 'fav'}          # 收藏的菜单不跟着工作台布局走
+        keep = {k: v for k, v in (d.get(user['username']) or {}).items() if k in ('fav', 'fav_groups')}          # 收藏的菜单不跟着工作台布局走
         d[user['username']] = {**keep, **{k: v for k, v in clean.items() if v is not None}}
         _write_prefs(d)
     return d[user['username']]
@@ -333,28 +333,33 @@ def prefs_put(body: dict = Body(...), user=Depends(current_user)):
 def prefs_reset(user=Depends(current_user)):
     with _lock:
         d = _read_prefs()
-        fav = (d.get(user['username']) or {}).get('fav')
+        keep = {k: v for k, v in (d.get(user['username']) or {}).items() if k in ('fav', 'fav_groups') and v}
         d.pop(user['username'], None)
-        if fav:
-            d[user['username']] = {'fav': fav}
+        if keep:
+            d[user['username']] = keep
         _write_prefs(d)
     return {}
 
 
 @router.put('/api/home/prefs/fav')
 def prefs_fav(body: dict = Body(...), user=Depends(current_user)):
-    """常用菜单收藏：[{p: 菜单路径, l: 菜单名}]，按收藏的先后排，最多 40 个；每个人自己的，换电脑登录也在。"""
+    """常用菜单收藏：fav = [{p: 菜单路径, l: 菜单名, n: 自己起的名字（可空）, g: 分组（可空）}]，groups = [分组名]，都按本人排好的顺序；最多 40 个、12 组。
+    每个人自己的，换电脑登录也在。不传 groups = 分组不变。"""
     fav, seen = [], set()
+    with _lock:
+        old = (_read_prefs().get(user['username']) or {}).get('fav_groups') or []
+    groups = list(dict.fromkeys(str(x).strip()[:30] for x in (body['groups'] if isinstance(body.get('groups'), list) else old) if str(x or '').strip()))[:12]
     for x in body.get('fav') or []:
         p = str((x or {}).get('p') or '')[:300] if isinstance(x, dict) else ''
         if p.startswith('/') and p not in seen:
             seen.add(p)
-            fav.append({'p': p, 'l': str(x.get('l') or '')[:80]})
+            g, n = str(x.get('g') or '').strip()[:30], str(x.get('n') or '').strip()[:40]
+            fav.append({'p': p, 'l': str(x.get('l') or '')[:80], **({'n': n} if n else {}), **({'g': g} if g in groups else {})})
     with _lock:
         d = _read_prefs()
-        d[user['username']] = {**(d.get(user['username']) or {}), 'fav': fav[:40]}
+        d[user['username']] = {**(d.get(user['username']) or {}), 'fav': fav[:40], 'fav_groups': groups}
         _write_prefs(d)
-    return {'fav': fav[:40]}
+    return {'fav': fav[:40], 'fav_groups': groups}
 
 
 # ────────────────────────────── 车间大屏补充数据 ──────────────────────────────

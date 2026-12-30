@@ -188,7 +188,7 @@ def _key_labels(conn, entity, items, fields):
 def pick_options(kind: str, f: str = '', material: int = 0, warehouse: int = 0, location: int = 0, user=Depends(principal)):
     """表单下拉的选项（schema.PICKS）：uom 计量单位（启用的）、currency 币种、post 岗位档案的名称、process 工序的名称（员工的岗位、技能）、
     person 人名（员工和账号的姓名）、insp_type 检验类型；customer / supplier / dept 客户、供应商、组织的名称（编码放在旁边）；
-    channel 站内消息和消息通道的编码、empcode 员工工号；lot 物料有库存的批次（material=，可加 warehouse= / location=；没有库存记录时列物料批次档案）；
+    channel 站内消息和消息通道的编码、empcode 员工工号、machine 工位上的设备；lot 物料有库存的批次（material=，可加 warehouse= / location=；没有库存记录时列物料批次档案）；
     values 开放词表字段的常用值（f=实体.字段，schema.VALUES）；flow / flowname 审批流程的编码 / 名称。
     登录就能取：填单的人不一定有读「计量单位」的权限，这里只给编码和名称；客户、供应商、组织要有那张表的读权限，没有就返回空。角色的选项前端直接用 /api/meta 的 roles。"""
     if kind == 'values':
@@ -243,6 +243,15 @@ def pick_options(kind: str, f: str = '', material: int = 0, warehouse: int = 0, 
             rows = c.execute(sa.select(t.c.code, t.c.name, t.c.ctype).order_by(t.c.id)).all()
         return [{'value': 'inbox', 'label': _tr('站内消息'), 'sub': 'inbox'}] + [{'value': a, 'label': b or a, 'sub': f'{a} · {ct}' if ct else a}
                                                                                for a, b, ct in rows if a and a != 'inbox']
+    if kind == 'machine':         # 排产设备：工位上绑的设备（存设备编码），没绑设备的工位存工位编码；旁边写工位组
+        wt, et = TABLES['workstation'], TABLES['equipment']
+        with db.engine.connect() as c:
+            rows = c.execute(sa.select(wt.c.code, wt.c.name, wt.c.group, et.c.code, et.c.name)
+                             .select_from(wt.outerjoin(et, et.c.id == wt.c.equipment)).order_by(wt.c.group, wt.c.code)).all()
+        seen: dict = {}
+        for wc, wn, g, ec, en in rows:
+            seen.setdefault(ec or wc, (f'{ec or wc} {(en if ec else wn) or ""}'.strip(), g or wc))
+        return [{'value': k, 'label': a, 'sub': b} for k, (a, b) in seen.items()]
     if kind == 'empcode':         # 员工工号（存工号，显示姓名）
         t = TABLES['employee']
         with db.engine.connect() as c:

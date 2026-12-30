@@ -1815,7 +1815,8 @@
   "updatedBy": "Sửa lần cuối bởi {0} lúc {1}",
   "moreActs": "Thêm",
   "newVersion": "Phiên bản mới",
-  "newVersionHint": "Các phiên bản đã có: {0}. Có thể nhập phiên bản nhỏ, ví dụ V2.1"
+  "newVersionHint": "Các phiên bản đã có: {0}. Có thể nhập phiên bản nhỏ, ví dụ V2.1",
+  "resetWidths": "Khôi phục độ rộng cột"
  },
  "erpAiActions": {
   "ai": " (AI)",
@@ -2414,7 +2415,12 @@
   "t": "T",
   "whatIfChangeProposals": "Phân tích giả định / Đề xuất điều chỉnh",
   "workOrder012": "Lệnh sản xuất {0} {1}/{2}",
-  "workOrderOperation": "Lệnh sản xuất / Công đoạn"
+  "workOrderOperation": "Lệnh sản xuất / Công đoạn",
+  "noStation": "Chưa có trạm",
+  "s": "S",
+  "toNow": "Về hiện tại",
+  "zoomIn": "Phóng to trục thời gian",
+  "zoomOut": "Thu nhỏ trục thời gian"
  },
  "gauges": {
   "added0": "Đã thêm mới {0}",
@@ -10028,5 +10034,56 @@
   "empty": "Chưa có thay đổi nào",
   "note": "Tạo mới, sửa, xóa và thao tác của bản ghi này và các dòng chi tiết, mới nhất trước (từ nhật ký thao tác).",
   "more": "Chỉ hiển thị {0} mục gần nhất. Xem các mục cũ hơn trong nhật ký thao tác."
+ },
+ "favs": {
+  "down": "Xuống",
+  "dragHint": "Kéo để đổi thứ tự",
+  "empty": "Kéo mục yêu thích vào đây",
+  "groupName": "Tên nhóm",
+  "manage": "Sắp xếp mục yêu thích",
+  "newGroup": "Thêm nhóm",
+  "noGroup": "Chưa phân nhóm",
+  "note": "Kéo để đổi thứ tự, chia nhóm hoặc đổi tên. Tên mới chỉ hiện trong mục yêu thích của bạn, menu không thay đổi",
+  "removeGroup": "Xóa nhóm (giữ lại các mục bên trong)",
+  "sameName": "Đã có nhóm trùng tên",
+  "up": "Lên"
+ },
+ "ruleBuilder": {
+  "add": "Thêm điều kiện",
+  "after": "sau",
+  "all": "Tất cả",
+  "and": "và",
+  "any": "Bất kỳ điều kiện nào",
+  "before": "trước",
+  "blank": "chưa nhập",
+  "cannotShow": "Công thức hiện tại không thể hiển thị bằng cách chọn trường. Nếu chuyển, cần chọn lại điều kiện và công thức cũ sẽ bị thay thế",
+  "contains": "chứa",
+  "eq": "bằng",
+  "field": "Chọn trường",
+  "filled": "đã nhập",
+  "fixed": "Giá trị",
+  "formulaHint": "Kết quả đúng thì thông qua. Nếu chọn trường là đủ thì không cần viết công thức.",
+  "ge": "lớn hơn hoặc bằng",
+  "gt": "lớn hơn",
+  "hint": "Chỉ được thông qua khi đáp ứng các điều kiện dưới đây",
+  "in": "thuộc một trong",
+  "le": "nhỏ hơn hoặc bằng",
+  "lineSum": "Tổng {0}",
+  "lineTotal": "Tổng {0}",
+  "lt": "nhỏ hơn",
+  "modeFormula": "Viết công thức",
+  "modePick": "Chọn trường",
+  "ne": "khác",
+  "no": "là không",
+  "notAfter": "không muộn hơn",
+  "notBefore": "không sớm hơn",
+  "notContains": "không chứa",
+  "notin": "không thuộc",
+  "or": "hoặc",
+  "otherField": "Trường khác",
+  "passWhen": "Thông qua khi:",
+  "pickObject": "Chọn chứng từ trước",
+  "unfinished": "Điều kiện {0} chưa nhập đủ",
+  "yes": "là có"
  }
 }

@@ -18749,5 +18749,11 @@
 "阿里云短信": "Alibaba Cloud SMS",
 "韩语": "Korean",
 "预防性保养": "Preventive maintenance",
-"飞书": "Feishu (Lark)"
+"飞书": "Feishu (Lark)",
+"已派工给 {e}": "Assigned to {e}",
+"没有设备 {x}": "There is no machine {x}",
+"按计划派工：{n} / {t} 个任务已派工": "Dispatch by plan: {n} / {t} tasks assigned",
+"没有可用工位": "No workstation available",
+"工位组“{g}”里还没有工位：请在“工位”里给能做这道工序的工位填上这个工位组和设备": "Station group \"{g}\" has no workstation yet: under Workstation, set this group and a machine on the stations that can do the operation",
+"工序“{p}”没有填工位组，也没有工位能做这道工序：请在“工位”里登记工位，填上工序（或工位组）和设备": "Operation \"{p}\" has no station group and no workstation can do it: under Workstation, add one with this operation (or a station group) and a machine"
 }

@@ -176,10 +176,11 @@ ok('C3 restoring the default home layout keeps them too', len(SHOME.prefs_get(us
 ok('C4 favourites are per user', not SHOME.prefs_get(user=ADMIN).get('fav'))
 W = os.path.join(ROOT, 'web', 'src')
 side = open(os.path.join(W, 'layout', 'SideNav.vue'), encoding='utf-8').read()
-ok('C5 side menu: star on items, favourites on top, saved on the server', '/api/home/prefs/fav' in side and 'nav-fav' in side and 'toggleFav' in side)
+favts = open(os.path.join(W, 'layout', 'favs.ts'), encoding='utf-8').read()
+ok('C5 side menu: star on items, favourites on top, saved on the server', '/api/home/prefs/fav' in favts and 'nav-fav' in side and 'toggleFav' in side)
 ai = open(os.path.join(W, 'ai', 'index.ts'), encoding='utf-8').read()
 layer = open(os.path.join(W, 'ai', 'AiLayer.vue'), encoding='utf-8').read()
-ok('C6 favourites are never saved over a list that was not loaded; a failed save goes back and says so', 'if (!favLoaded) { ElMessage' in side and 'fav.value = before' in side)
+ok('C6 favourites are never saved over a list that was not loaded; a failed save goes back and says so', 'if (!favs.loaded) return false;' in favts and 'Object.assign(favs, before); return false;' in favts and side.count("$t('sideNav.favFailed')") == 2)
 ok('C7 right-click Copy: the selected text exactly, no "text: / page:" lines', 'if (it.copy) return it.copy;' in ai and 'copy: s.toString().trim()' in layer
    and "`${k}: ${v}`" not in ai.split('function textOf')[1].split('async function copyText')[0])
 ep = open(os.path.join(W, 'pages', 'EntityPage.vue'), encoding='utf-8').read()

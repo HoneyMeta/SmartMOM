@@ -438,6 +438,7 @@ PICKS = {
         'mes_sample.keeper', 'team.leader', 'workshop.manager', 'sd_region.manager', 'sd_team.leader', 'sd_org.manager', 'mdm_exception.handler',
         'wm_misc_in.handover', 'wm_misc_out.handover', 'wm_transfer.handover'],
     ('person', True): ['control_plan.team', 'pfmea.team', 'qms_audit.team'],          # 小组成员 / 审核组员
+    ('machine', True): ['wo_op.machines'],                # 排产设备：工位上绑的设备编码
     ('empcode', False): ['wm_status_conv.inspector'],      # 存工号（检验判定写进来的就是工号），列表里显示姓名
     # 部门 / 客户 / 供应商：下拉给组织、客户、供应商主数据的名称（编码在旁边），没建档的也能直接输入；存的是名称，和以前手填的一样
     ('dept', False): ['asset_accept.dept', 'downtime_reason.dept', 'ecn.dept', 'equipment.dept', 'fixed_asset.dept', 'lab_test.dept', 'npi_stage.dept',
@@ -472,6 +473,8 @@ PICKS = {
     ('flow', False): ['change_type_4m.flow'],               # 审批流程编码（保存时按编码校验），显示流程名称
     ('flowname', False): ['sla_rule.flow'],                 # 审批流程名称（SLA 按“名称包含这段文字”匹配，也能直接输入一段）
     ('status', True): ['sla_rule.status_values'],           # 所选实体状态字段的取值
+    ('field', False): ['default_matrix.field', 'default_matrix.row_field', 'default_matrix.col_field', 'sla_rule.status_field', 'sla_rule.time_field'],     # 所选实体的字段
+    ('act', False): ['validation_rule.action'],             # 所选实体的动作
     ('dataset', False): ['alert_rule.dataset'],             # 报表数据集
     ('dsfield', False): ['alert_rule.group_by'],            # 所选数据集的字段
     ('dsnum', False): ['alert_rule.measure'],               # 所选数据集的数值字段
@@ -760,7 +763,9 @@ for _n, _by in {**LOT_BY, **CASCADE_BY}.items():
     _cols = {x.name for x in BY_NAME[_f.ref].fields} if _f is not None and _f.ref in BY_NAME else set()
     if _f is not None and (_f.pick == 'lot' or (_f.t == 'ref' and all(c.split(':')[-1] in _cols for p, c in _by if p.startswith('=') or c.startswith('same:')))):
         _f.by = _by
-for _n, _by in {'sla_rule.status_values': [['entity', 'entity'], ['status_field', 'field']], 'alert_rule.group_by': [['dataset', 'dataset']],
+for _n, _by in {'default_matrix.field': [['entity', 'entity']], 'default_matrix.row_field': [['entity', 'entity']], 'default_matrix.col_field': [['entity', 'entity']],
+                'sla_rule.status_field': [['entity', 'entity']], 'sla_rule.time_field': [['entity', 'entity']], 'validation_rule.action': [['entity', 'entity']],
+                'sla_rule.status_values': [['entity', 'entity'], ['status_field', 'field']], 'alert_rule.group_by': [['dataset', 'dataset']],
                 'alert_rule.measure': [['dataset', 'dataset']]}.items():
     _f = next((f for f in BY_NAME[_n.split('.')[0]].fields if f.name == _n.split('.')[1]), None) if _n.split('.')[0] in BY_NAME else None
     if _f is not None and _f.pick:

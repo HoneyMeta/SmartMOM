@@ -1815,7 +1815,8 @@
   "updatedBy": "最後修改：{0} {1}",
   "moreActs": "更多",
   "newVersion": "新版本號",
-  "newVersionHint": "已有版本：{0}。可以填小版本，如 V2.1"
+  "newVersionHint": "已有版本：{0}。可以填小版本，如 V2.1",
+  "resetWidths": "恢復預設列寬"
  },
  "erpAiActions": {
   "ai": "（AI）",
@@ -2414,7 +2415,12 @@
   "t": "模",
   "whatIfChangeProposals": "假設分析 / 調整建議",
   "workOrder012": "工單 {0} {1}/{2}",
-  "workOrderOperation": "工單 / 工序"
+  "workOrderOperation": "工單 / 工序",
+  "noStation": "沒有工位",
+  "s": "位",
+  "toNow": "回到當前",
+  "zoomIn": "放大時間軸",
+  "zoomOut": "縮小時間軸"
  },
  "gauges": {
   "added0": "已新增 {0}",
@@ -10028,5 +10034,56 @@
   "empty": "還沒有修改記錄",
   "note": "這條記錄和它的明細行的新建、修改、刪除和動作，最新的在前（來自操作日誌）。",
   "more": "只列出最近的 {0} 條，更早的請到「操作日誌」裡查"
+ },
+ "favs": {
+  "down": "下移",
+  "dragHint": "拖動調整順序",
+  "empty": "把收藏拖到這裡",
+  "groupName": "分組名稱",
+  "manage": "整理收藏",
+  "newGroup": "新建分組",
+  "noGroup": "未分組",
+  "note": "拖動調整順序，也可以分組、改名。改的名字只在自己的收藏裡顯示，選單本身不變",
+  "removeGroup": "刪除分組（裡面的收藏保留）",
+  "sameName": "已經有同名的分組",
+  "up": "上移"
+ },
+ "ruleBuilder": {
+  "add": "加一個條件",
+  "after": "晚於",
+  "all": "全部符合",
+  "and": "並且",
+  "any": "任意一條符合",
+  "before": "早於",
+  "blank": "沒有填寫",
+  "cannotShow": "現在的公式不能用選欄位的方式表示。切換後要重新選條件，原公式會被替換",
+  "contains": "包含",
+  "eq": "等於",
+  "field": "選擇欄位",
+  "filled": "已填寫",
+  "fixed": "固定值",
+  "formulaHint": "結果為“真”就通過。選欄位能表達的，不需要寫公式。",
+  "ge": "大於或等於",
+  "gt": "大於",
+  "hint": "符合下面的條件才能通過",
+  "in": "是其中之一",
+  "le": "小於或等於",
+  "lineSum": "{0}合計",
+  "lineTotal": "{0}合計",
+  "lt": "小於",
+  "modeFormula": "寫公式",
+  "modePick": "選欄位",
+  "ne": "不等於",
+  "no": "為“否”",
+  "notAfter": "不晚於",
+  "notBefore": "不早於",
+  "notContains": "不包含",
+  "notin": "不是其中任何一個",
+  "or": "或者",
+  "otherField": "另一個欄位",
+  "passWhen": "通過條件：",
+  "pickObject": "先選單據",
+  "unfinished": "第 {0} 個條件還沒有填完",
+  "yes": "為“是”"
  }
 }
