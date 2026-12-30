@@ -198,21 +198,24 @@ async function login(body: any) {
 function curOp() { return props.d?.machines?.find((m: any) => m.current)?.current || null; }
 async function openPrecheck(m?: any) {
   const op = m?.current || curOp();
+  pc.workstation = m?.workstation || props.wsCodes[0];
   pc.op = op; pc.explain = ''; pc.r = null; pc.open = true;
   pc.r = await post('/api/mes/precheck', { station: m?.workstation || props.wsCodes[0], wo_op: op?.id, employee: props.empId || emp.value?.id });
 }
 async function explain() { const r = await post(`/api/mes/precheck/${pc.r.id}/explain`, {}); pc.explain = r.text; }
 async function startOp() {
-  try { const r = await call('POST', `/api/e/wo_op/${pc.op.id}/do/start`, { employee: props.empId || emp.value?.id, station: props.wsCodes[0] }, true); ElMessage.success(r.msg); pc.open = false; emit('reload'); }
+  try { const r = await call('POST', `/api/e/wo_op/${pc.op.id}/do/start`, { ...terminalContext(pc.workstation), station: pc.workstation }, true); ElMessage.success(r.msg); pc.open = false; emit('reload'); }
   catch (e: any) { ElMessage.error(e?.message || String(e)); }
 }
 // ---- reject / pause ----
-function openReject(m: any) { Object.assign(rs, { open: true, mode: 'reject', op: m.current, title: m.current.work_order_code, reason: '' }); }
-function openPause(m: any) { Object.assign(rs, { open: true, mode: 'pause', op: m.current, title: '', reason: '', min: 30 }); }
-async function resume(m: any) { const r = await post(`/api/e/wo_op/${m.current.id}/do/resume`, {}); ElMessage.success(r.msg); emit('reload'); }
+const terminalContext = (workstation: string) => ({ source: 'terminal', employee: props.empId || emp.value?.id, workstation });
+function openReject(m: any) { Object.assign(rs, { open: true, workstation: m.workstation, mode: 'reject', op: m.current, title: m.current.work_order_code, reason: '' }); }
+function openPause(m: any) { Object.assign(rs, { open: true, workstation: m.workstation, mode: 'pause', op: m.current, title: '', reason: '', min: 30 }); }
+async function acceptOp(m: any) { const r = await post(`/api/e/wo_op/${m.current.id}/do/accept`, terminalContext(m.workstation)); ElMessage.success(r.msg); emit('reload'); }
+async function resume(m: any) { const r = await post(`/api/e/wo_op/${m.current.id}/do/resume`, terminalContext(m.workstation)); ElMessage.success(r.msg); emit('reload'); }
 async function doReason() {
   const body = rs.mode === 'reject' ? { reason: rs.reason } : { category: rs.reason, expect_min: rs.min };
-  const r = await post(`/api/e/wo_op/${rs.op.id}/do/${rs.mode}`, body); ElMessage.success(r.msg); rs.open = false; emit('reload');
+  const r = await post(`/api/e/wo_op/${rs.op.id}/do/${rs.mode}`, { ...body, ...terminalContext(rs.workstation) }); ElMessage.success(r.msg); rs.open = false; emit('reload');
 }
 // ---- handover ----
 async function openHandover() {
@@ -275,7 +278,7 @@ onMounted(() => {
   beat(); hb = window.setInterval(beat, 60000);
 });
 onUnmounted(() => { clearInterval(hb); stopCam(); console.error = origErr; (document.body.style as any).zoom = ''; });
-defineExpose({ openLogin, openPrecheck, openReject, openPause, resume, openHandover, openMe, openEsop });
+defineExpose({ openLogin, openPrecheck, acceptOp, openReject, openPause, resume, openHandover, openMe, openEsop });
 </script>
 
 <style scoped>

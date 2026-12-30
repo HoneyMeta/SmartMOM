@@ -24,14 +24,15 @@
           </div>
           <div v-if="scan.chk" class="card" :class="scan.chk.blockers.length ? 'warn' : 'info'" data-test="m-check">
             <template v-if="scan.chk.blockers.length">{{ $t('mobile.cannotReport0', [scan.chk.blockers.join($t('common.k764'))]) }}</template>
-            <template v-else>{{ $t('mobile.maxReportable') }} <b class="hm-num">{{ scan.chk.max }}</b> {{ $t('common.pcs') }}<span v-if="scan.chk.fai_required"> {{ $t('mobile.firstArticleReleased') }}</span></template>
+            <template v-else>{{ $t('mobile.maxReportable') }} <b class="hm-num">{{ scan.chk.max }}</b> {{ $t('common.pcs') }}<template v-if="scan.chk.over_pct">{{ $t('station.overAllowed', [scan.chk.over_pct, scan.chk.limit]) }}</template><span v-if="scan.chk.fai_required"> {{ $t('mobile.firstArticleReleased') }}</span></template>
           </div>
+          <button v-if="scan.chk?.need_start" class="btn" :disabled="rp.busy" data-test="m-start" @click="startScan">{{ $t('mesStation.start') }}</button>
           <div class="qty2">
             <div class="q"><label>{{ $t('common.good') }}</label><div class="st"><button @click="rp.good = Math.max(0, rp.good - 1)">−</button><input v-model.number="rp.good" type="number" data-test="m-good" /><button @click="rp.good++">{{ $t('mobile.k4008') }}</button></div></div>
             <div class="q"><label>{{ $t('common.defective') }}</label><div class="st"><button @click="rp.ng = Math.max(0, rp.ng - 1)">−</button><input v-model.number="rp.ng" type="number" /><button @click="rp.ng++">{{ $t('mobile.k4008') }}</button></div></div>
           </div>
           <el-select v-if="rp.ng" v-model="rp.defect" :placeholder="$t('common.defect')" size="large" class="full"><el-option v-for="x in defects" :key="x.id" :label="x.name" :value="x.id" /></el-select>
-          <button class="btn primary" :disabled="rp.busy || !scan.op || rp.good + rp.ng <= 0" data-test="m-report" @click="report">{{ rp.busy ? $t('mobile.submitting') : $t('mobile.report') }}</button>
+          <button class="btn primary" :disabled="rp.busy || !scan.op || scan.chk?.blockers.length > 0 || rp.good + rp.ng <= 0" data-test="m-report" @click="report">{{ rp.busy ? $t('mobile.submitting') : $t('mobile.report') }}</button>
         </template>
         <p v-else-if="!scan.part" class="muted center">{{ $t('mobile.scanAPartCodeOr') }}<br />{{ $t('mobile.barcodeScannerCameraOrPhoto') }}</p>
       </section>
@@ -43,8 +44,9 @@
           <div class="muted">{{ o.station_group }} · <span class="hm-num">{{ o.qty_good || 0 }}/{{ o.qty_plan }}</span> · {{ o.mode === 'auto' ? $t('mobile.machineAutoReporting') : $t('mobile.manualReporting') }}</div>
           <div class="pb"><b :style="{ width: Math.min(100, (o.qty_good || 0) / (o.qty_plan || 1) * 100) + '%' }" /></div>
           <div v-if="o.mode !== 'auto'" class="row mt-s">
-            <el-input-number v-model="o._n" :min="1" size="large" /><span class="grow" />
-            <button class="btn sm primary" :disabled="o._busy" @click="reportOp(o)">{{ $t('mobile.reportGood') }}</button>
+            <el-input-number v-if="!o.need_start" v-model="o._n" :min="1" size="large" /><span class="grow" />
+            <button v-if="o.need_start" class="btn sm primary" :disabled="o._busy" data-test="m-task-start" @click="startTask(o)">{{ $t('mesStation.start') }}</button>
+            <button v-else class="btn sm primary" :disabled="o._busy" data-test="m-task-report" @click="reportOp(o)">{{ $t('mobile.reportGood') }}</button>
           </div>
         </div>
         <HmEmpty v-if="!tasks.length" compact :title="$t('mobile.noPendingTasks')" />
@@ -220,7 +222,7 @@ async function onScan(code: string) {
 }
 async function pickOp(o: any) {
   scan.op = o; scan.chk = null;
-  try { scan.chk = await post('/api/production/report/check', { wo_op: o.id, sn: scan.part?.sn }); } catch { /* */ }
+  try { scan.chk = await post('/api/production/report/check', { wo_op: o.id, sn: scan.part?.sn, source: 'mobile' }); } catch { /* */ }
 }
 async function report() {
   if (rp.busy) return;
@@ -234,6 +236,10 @@ async function reportOp(o: any) {
   o._busy = true;
   try { const r = await submitReport({ wo_op: o.id, qty_good: o._n || 1, source: 'mobile' }, o._key ||= newKey('m')); if (r) { o._key = ''; await loadTab(); } } finally { o._busy = false; }
 }
+// Start an operation (production settings: start before reporting); the start-up check may refuse, the reason is shown
+async function start(id: number) { const r = await post(`/api/e/wo_op/${id}/do/start`, { source: 'mobile' }); ElMessage.success(r.msg); }
+async function startScan() { rp.busy = true; try { await start(scan.op.id); await pickOp(scan.op); } catch { /* shown by api.ts */ } finally { rp.busy = false; } }
+async function startTask(o: any) { o._busy = true; try { await start(o.id); await loadTab(); } catch { /* shown by api.ts */ } finally { o._busy = false; } }
 // ---- Lookup ----
 async function search(q: string) { detail.value = null; found.value = (await get('/api/m/search?q=' + encodeURIComponent(q))).items; if (found.value.length === 1) openFound(found.value[0]); }
 async function openFound(r: any) {

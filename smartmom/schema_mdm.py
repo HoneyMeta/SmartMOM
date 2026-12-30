@@ -572,7 +572,7 @@ FORMS = {
                  ('采购视图', ['buy_group', 'default_supplier', 'buy_lead_days', 'moq', 'buy_unit', 'buy_rate', 'supply_mode', 'pref_grade', 'pref_scope', 'ban_reason', 'limit_cond']),
                  ('库存视图', ['stock_unit', 'abc', 'reorder_point', 'max_stock', 'min_stock', 'storage_cond', 'gross_kg', 'net_kg', 'weight_unit', 'volume', 'volume_unit',
                            'barcode', 'min_pack', 'box_qty', 'lot_ctrl', 'sn_ctrl']),
-                 ('生产视图', ['prod_workshop', 'issue_mode', 'backflush_at', 'key_part', 'over_receipt_pct']),
+                 ('生产视图', ['prod_workshop', 'issue_mode', 'backflush_at', 'key_part', 'over_report_pct', 'over_receipt_pct']),
                  ('销售视图', ['product_category', 'sales_unit', 'price_base', 'delivery_days', 'sales_moq', 'pack_spec']),
                  ('计划视图', ['plan_strategy', 'lot_rule', 'fixed_lead_days', 'planner']),
                  ('质量视图', ['insp_mode', 'insp_std', 'insp_stage', 'insp_plan', 'insp_cycle', 'exempt_until', 'recheck_days', 'expiry_warn_days', 'docs_req', 'emergency_release']),

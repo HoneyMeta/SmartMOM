@@ -148,6 +148,7 @@ call('no rule any more', 'POST', '/api/e/material', dict(code='SM-X1', name='oth
 
 # ── a rule of production reports reads the operation, the work order and the person ──
 W = auth.user_by_name('operator')
+call('report without a start', 'PUT', '/api/production/report_rules', {'require_start': False})          # "start before reporting" has its own suite (report_rules_check)
 w, a, b = order(10)
 new('employee', code='SM-E1', name='Rule person')
 vr = call('report rule', 'POST', '/api/e/validation_rule', dict(name='At most half of the plan at once', entity='report', expression='qty_good <= wo_op.qty_plan * 0.5 and NOT(ISBLANK(employee)) and work_order.qty >= 10', trigger='save', level='error', message='half at most'))['id']

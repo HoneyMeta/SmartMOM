@@ -1,13 +1,13 @@
 """车间执行：派工、开工预校验、客户遏制、生产计划、工单变更、工序流转与流转卡、生产批次、用料清单、入库 / 退料申请。
 
-派工状态（工单工序 dispatch）：待派工 → 已下发 → 已接收 →（开工）；可拒收（退回计划员）、暂停 / 恢复、终止剩余。开工先跑预校验，
+派工状态（工单工序 dispatch）：待派工 → 已派工 → 已接收 →（开工）；可拒收（退回计划员）、暂停 / 恢复、终止剩余。开工先跑预校验，
 未通过的不能开工（班长可以豁免，记在开工预检里）。
 
 接口：
   GET  /api/mes/dispatch/list?day=&status=&dispatch=&group=        任务派工列表
   POST /api/mes/dispatch/auto {day, ids?}                          按计划派工：技能有效、当天排了班、负荷最少的人
   GET  /api/mes/dispatch/recommend?wo_op=                          推荐派工对象（带理由）
-  POST /api/mes/dispatch/send {ids, assignee?}                     批量下发
+  POST /api/mes/dispatch/send {ids, assignee?}                     批量派工
   POST /api/mes/dispatch/cancel {ids}                              撤回派工（回到待派工）
   POST /api/mes/dispatch/insert {wo_op | work_order}               插单：优先级 1 并重新排产
   POST /api/mes/precheck {wo_op?, station, employee?, equipment?}  开工预校验（4 个子系统 + 客户遏制），记一条开工预检
@@ -35,6 +35,7 @@ from ..auth import current_user
 from ..crud import action, attach_labels, label_of, out
 from ..schema import TABLES
 from ..schema_mes_ext import CHECK_RESULT, DISPATCH_ST, PAUSE_CAT, REJECT_REASON
+from ..services import op_rules, report_rules
 from .common import (FW_COMMA, ai_text, current_shift, dt_of, emit, employee_of, fnum, need, notify, notify_employee, now, raise_andon, saved, shift_window,
                      to_date, today, who)
 
@@ -103,9 +104,10 @@ def dispatch_list(day: str = '', status: str = '', dispatch: str = '', group: st
         cond.append(ot.c.status.in_(status.split(',')))
     else:
         cond.append(ot.c.status != 'done')
+    state = []          # 派工状态单独放：各状态的个数不受当前选中的状态影响
     if dispatch:
         ds = dispatch.split(',')
-        cond.append(sa.or_(ot.c.dispatch.in_(ds), ot.c.dispatch.is_(None)) if 'pending' in ds else ot.c.dispatch.in_(ds))
+        state.append(sa.or_(ot.c.dispatch.in_(ds), ot.c.dispatch.is_(None)) if 'pending' in ds else ot.c.dispatch.in_(ds))
     if group:
         cond.append(ot.c.station_group == group)
     d = to_date(day)
@@ -127,7 +129,10 @@ def dispatch_list(day: str = '', status: str = '', dispatch: str = '', group: st
                                ot.c.process.in_(sa.select(pt.c.id).where(has(pt.c.name))),
                                ot.c.assignee.in_(sa.select(et.c.id).where(has(et.c.code, et.c.name)))))
         rows = [dict(r) for r in c.execute(sa.select(ot, wt.c.code.label('wo_code'), wt.c.product.label('product_id'), wt.c.priority.label('priority'))
-                                          .join(wt, wt.c.id == ot.c.work_order).where(*cond).order_by(wt.c.priority, ot.c.plan_start, ot.c.seq).limit(500)).mappings()]
+                                          .join(wt, wt.c.id == ot.c.work_order).where(*cond, *state).order_by(wt.c.priority, ot.c.plan_start, ot.c.seq).limit(500)).mappings()]
+        counts = defaultdict(int)
+        for k, n in c.execute(sa.select(ot.c.dispatch, sa.func.count()).join(wt, wt.c.id == ot.c.work_order).where(*cond).group_by(ot.c.dispatch)):
+            counts[k or 'pending'] += n
         attach_labels(c, 'wo_op', rows)
         prods = {m['id']: f"{m['code']} {m['name']}" for m in db.rows(c, 'material', TABLES['material'].c.id.in_({r['product_id'] for r in rows} or {-1}))}
         procs = {p['id']: p['name'] for p in db.rows(c, 'process')}
@@ -139,28 +144,25 @@ def dispatch_list(day: str = '', status: str = '', dispatch: str = '', group: st
             r['hours'] = round((r['plan_end'] - r['plan_start']).total_seconds() / 3600, 2) if r['plan_start'] and r['plan_end'] else None
             r['conflict'] = bool(r.get('conflicts'))
             res.append(r)
-        counts = defaultdict(int)
-        for r in res:
-            counts[r['dispatch']] += 1
-            if r['conflict']:
-                counts['conflict'] += 1
-    return {'items': out(res), 'counts': dict(counts)}
+        counts['conflict'] = sum(r['conflict'] for r in res)
+        owner_only = report_rules.rules(c)['require_owner']
+    return {'items': out(res), 'counts': dict(counts), 'owner_only': owner_only}
 
 
-ASSIGNABLE = (None, 'pending', 'rejected')        # 只有这几种派工状态可以派工 / 改派；已下发、已接收的要先撤回，已开工的不能改派
+ASSIGNABLE = (None, 'pending', 'rejected')        # 只有这几种派工状态可以派工 / 改派；已派工、已接收的要先撤回，或用“改派”换人
 
 
 def assign_block(c, op):
-    """不能派工的原因（能派工返回 None）。工单详情、任务派工、批量下发、按计划派工、接口都走这一条规则。"""
+    """不能派工的原因（能派工返回 None）。任务派工、批量派工、按计划派工、接口都走这一条规则。"""
     if op['status'] == 'done':
         return _tr('工序已完成')
-    if op['status'] == 'running' or op.get('act_start'):
-        return _tr('工序已开工，不能再派工或改派')
     d = op.get('dispatch') or None
+    if op_started(op) and op.get('assignee') and d != 'rejected':          # 没派过人的（设备自动报工开的工）、被拒收的，开工后照样能派
+        return _tr('工序已开工，换人请用“改派”')
     if d not in ASSIGNABLE:
         e = db.get(c, 'employee', op['assignee']) if op.get('assignee') else None
         who_ = f"{e['code']} {e['name']}" if e else _tr('（未指定）')
-        return _tr('工序已派给 {e}（{s}），要改派请先撤回派工', e=who_, s=_tr(DISPATCH_ST.get(d, d)))
+        return _tr('工序已派给 {e}（{s}），换人请用“改派”，或先撤回派工', e=who_, s=_tr(DISPATCH_ST.get(d, d)))
     wo = db.get(c, 'work_order', op['work_order'])
     if wo and wo['status'] not in ('released', 'in_progress'):
         return _tr('工单不是已下达 / 生产中，不能派工')
@@ -168,24 +170,32 @@ def assign_block(c, op):
 
 
 def recall_block(op):
-    """不能撤回派工的原因（能撤回返回 None）：只撤回已下发 / 已接收、还没开工的。"""
+    """不能撤回派工的原因（能撤回返回 None）：只撤回已派工 / 已接收、还没开工的。"""
     if op['status'] in ('running', 'done') or op.get('act_start'):
-        return _tr('工序已开工，不能撤回派工')
+        return _tr('工序已开工，不能撤回派工；换人请用“改派”')
     if (op.get('dispatch') or 'pending') not in ('sent', 'accepted'):
-        return _tr('这个工序还没有下发，不用撤回')
+        return _tr('这个工序还没有派工，不用撤回')
     return None
 
 
 def _send(c, op, assignee, user):
+    op = op_rules.lock_op(c, op['id'])
     b = assign_block(c, op)
     if b:
         raise HTTPException(409, b)
     a = int(assignee) if assignee else op['assignee']
-    need(a, _tr('请选择派工对象'))
+    need(a and db.get(c, 'employee', a), _tr('请选择派工对象'))
     s = current_shift(c, op['plan_start'] or now())
-    db.update(c, 'wo_op', op['id'], {'assignee': a, 'dispatch': 'sent', 'sent_at': now(), 'shift': op.get('shift') or (s['id'] if s else None),
-                                     'status': 'ready' if op['status'] == 'waiting' and op['seq'] == _first_seq(c, op) else op['status']}, raw=True)
     wo = db.get(c, 'work_order', op['work_order'])
+    if op_started(op):          # 已经在做的不用再接收、开工，派给谁就由谁接着做
+        db.update(c, 'wo_op', op['id'], {'assignee': a, 'dispatch': 'accepted', 'sent_at': now(), 'shift': op.get('shift') or (s['id'] if s else None),
+                                         'accepted_by': None, 'accepted_at': None, 'reject_reason': None}, raw=True)
+        notify_employee(c, a, _tr('新派工任务：{wo}-{seq}', wo=wo['code'], seq=op['seq']), _tr('接着做：已完成 {a} / {b}', a=op['qty_good'] or 0, b=op['qty_plan'] or 0),
+                        link='/station', source=_tr('任务派工'))
+        return
+    db.update(c, 'wo_op', op['id'], {'assignee': a, 'dispatch': 'sent', 'sent_at': now(), 'shift': op.get('shift') or (s['id'] if s else None),
+                                     'accepted_by': None, 'accepted_at': None, 'reject_reason': None,
+                                     'status': 'ready' if op['status'] == 'waiting' and op['seq'] == _first_seq(c, op) else op['status']}, raw=True)
     notify_employee(c, a, _tr('新派工任务：{wo}-{seq}', wo=wo['code'], seq=op['seq']), _tr('计划数量 {n}', n=op['qty_plan']), link='/station', source=_tr('任务派工'))
 
 
@@ -197,23 +207,24 @@ def _first_seq(c, op):
 @action('wo_op', 'send')
 def _op_send(c, op, body, user):
     _send(c, op, body.get('assignee'), user)
-    return {'msg': _tr('已下发')}
+    return {'msg': _tr('已派工')}
 
 
 @action('wo_op', 'dispatch')
 def _op_dispatch(c, op, body, user):
-    """派工 = 指定人员并下发到工位终端（和任务派工页的"派工"一样）。"""
+    """派工 = 指定人员，任务同时出现在他的手机页面和工位终端上（和任务派工页的"派工"一样）。"""
     need(body.get('assignee') or op.get('assignee'), _tr('请选择派工对象'))
     _send(c, op, body.get('assignee'), user)
     e = db.get(c, 'employee', db.get(c, 'wo_op', op['id'])['assignee'])
-    return {'msg': _tr('已派工给 {e} 并下发', e=f"{e['code']} {e['name']}" if e else '')}
+    return {'msg': _tr('已派工给 {e}', e=f"{e['code']} {e['name']}" if e else '')}
 
 
 def _recall(c, op):
     b = recall_block(op)
     if b:
         raise HTTPException(409, b)
-    db.update(c, 'wo_op', op['id'], {'dispatch': 'pending', 'sent_at': None, 'accepted_at': None, 'accepted_by': None}, raw=True)
+    # 连“派工给”一起清空：撤回之后这道工序谁都没派；原来派给谁在操作日志里查
+    db.update(c, 'wo_op', op['id'], {'dispatch': 'pending', 'assignee': None, 'sent_at': None, 'accepted_at': None, 'accepted_by': None}, raw=True)
 
 
 @action('wo_op', 'recall')
@@ -222,19 +233,53 @@ def _op_recall(c, op, body, user):
     return {'msg': _tr('已撤回派工，可以重新派工')}
 
 
+@action('wo_op', 'reassign')
+def _op_reassign(c, op, body, user):
+    """改派：还没开工的 = 撤回再派给新的人；已经开工的（换班、请假）直接换人，开工时间和已报数量不变，之后由新的人报工。"""
+    op = op_rules.lock_op(c, op['id'])
+    wo = db.get(c, 'work_order', op['work_order'])
+    a = employee_of(c, body.get('assignee'))
+    need(a, _tr('请选择派工对象'))
+    need(op.get('assignee') and op['status'] != 'done' and op.get('dispatch') in ('sent', 'accepted', 'paused'), _tr('这个工序没有派出去的任务，请直接派工'), 409)
+    need(a['id'] != op['assignee'], _tr('这个工序已经派给 {n}', n=a['name']), 409)
+    if not op_started(op):
+        if op['dispatch'] == 'paused':          # 还没开工就暂停的：暂停记录照旧，换人以后由新的人恢复
+            db.update(c, 'wo_op', op['id'], {'assignee': a['id']}, raw=True)
+        else:
+            _recall(c, op)
+            _send(c, op, a['id'], user)
+    else:
+        need(wo and wo['status'] in ('released', 'in_progress'), _tr('工单不是已下达 / 生产中，不能派工'), 409)
+        db.update(c, 'wo_op', op['id'], {'assignee': a['id']}, raw=True)
+        notify_employee(c, a['id'], _tr('新派工任务：{wo}-{seq}', wo=wo['code'], seq=op['seq']), _tr('接着做：已完成 {a} / {b}', a=op['qty_good'] or 0, b=op['qty_plan'] or 0),
+                        link='/station', source=_tr('任务派工'))
+    return {'msg': _tr('已改派给 {e}', e=f"{a['code']} {a['name']}")}
+
+
+def _by(c, op, user):
+    """接收人、开工人：代操作的写明代谁。"""
+    if not op_rules.on_behalf(op, user):
+        return who(user)
+    e = db.get(c, 'employee', op['assignee'])
+    return _tr('{a}（代 {b}）', a=who(user), b=e['name'] if e else '')
+
+
 @action('wo_op', 'accept')
 def _op_accept(c, op, body, user):
+    op = op_rules.check_action(c, op, 'accept', body, user)
     need(op['status'] not in ('running', 'done') and not op.get('act_start'), _tr('工序已开工'))
-    need((op.get('dispatch') or 'pending') in ('sent', 'pending'), _tr('这个任务不是"已下发"状态'))
-    db.update(c, 'wo_op', op['id'], {'dispatch': 'accepted', 'accepted_at': now(), 'accepted_by': who(user),
-                                     'assignee': op['assignee'] or user.get('employee')}, raw=True)
+    need(op.get('dispatch') == 'sent' and op.get('assignee'), _tr('还没有派工的工序不用接收，请先派工'), 409)
+    db.update(c, 'wo_op', op['id'], {'dispatch': 'accepted', 'accepted_at': now(), 'accepted_by': _by(c, op, user)}, raw=True)
     return {'msg': _tr('已接收')}
 
 
 @action('wo_op', 'reject')
 def _op_reject(c, op, body, user):
+    op = op_rules.check_action(c, op, 'reject', body, user)
     reason = body.get('reason') or ''
-    need(reason, _tr('请选择拒收原因'))
+    need(reason in REJECT_REASON, _tr('请选择拒收原因'))
+    need(op.get('assignee'), _tr('还没有派工的工序不用拒收'), 409)
+    need(not op_started(op) and op.get('dispatch') == 'sent', _tr('任务状态已变化，请刷新任务列表'), 409)
     text = _tr('{r}：{n}', r=_tr(REJECT_REASON.get(reason, reason)), n=body['note']) if body.get('note') else _tr(REJECT_REASON.get(reason, reason))
     wo = db.get(c, 'work_order', op['work_order'])
     db.update(c, 'wo_op', op['id'], {'dispatch': 'rejected', 'reject_reason': text[:190]}, raw=True)
@@ -259,6 +304,7 @@ def _op_equipment(c, op):
 @action('wo_op', 'start')
 def _op_start(c, op, body, user):
     need(op['status'] != 'done', _tr('工序已完成'))
+    op = op_rules.check_action(c, op, 'start', body, user)
     eq = _op_equipment(c, op)
     emp = employee_of(c, body.get('employee') or op['assignee'] or user.get('employee'))
     rec = precheck(c, op, emp, eq, body.get('station') or (eq['code'] if eq else op['station_group']), user)
@@ -267,6 +313,7 @@ def _op_start(c, op, body, user):
             raise HTTPException(409, _tr('开工预校验未通过：{x}', x=rec['explain']))
         db.update(c, 'start_check', rec['id'], {'result': 'waived', 'waived_by': who(user)}, raw=True)
     vals = {'status': 'running', 'dispatch': 'accepted', 'act_start': op['act_start'] or now(), 'accepted_at': op.get('accepted_at') or now(),
+            'accepted_by': op.get('accepted_by') or _by(c, op, user),
             'assignee': op['assignee'] or (emp['id'] if emp else None)}
     db.update(c, 'wo_op', op['id'], vals, raw=True)
     wo = db.get(c, 'work_order', op['work_order'])
@@ -279,6 +326,7 @@ def _op_start(c, op, body, user):
 def _op_pause(c, op, body, user):
     cat = body.get('category') or 'plan_change'
     need(cat in PAUSE_CAT, _tr('请选择暂停原因'))
+    op = op_rules.check_action(c, op, 'pause', body, user)
     eq = _op_equipment(c, op)
     wo = db.get(c, 'work_order', op['work_order'])
     andon = None
@@ -320,6 +368,7 @@ def _pause_resume(c, p, body, user):
 
 @action('wo_op', 'terminate')
 def _op_terminate(c, op, body, user):
+    op = op_rules.check_action(c, op, 'terminate', body, user)
     rem = max(0, (op['qty_plan'] or 0) - (op['qty_good'] or 0))
     db.update(c, 'wo_op', op['id'], {'status': 'done', 'dispatch': 'terminated', 'qty_terminated': rem, 'act_end': now()}, raw=True)
     ot = TABLES['wo_op']
@@ -489,23 +538,42 @@ def op_deleted(c, entity, cur):
 WO_ST_TEXT = {'completed': '已完工', 'closed': '已关闭', 'cancelled': '已取消', 'draft': '草稿', 'released': '已下达', 'in_progress': '生产中'}
 
 
+def _visible(user, ops):
+    """只派自己数据范围内的工序。"""
+    return [o for o in ops if perms.in_scope(user, 'wo_op', o)]
+
+
+def _dispatch_many(c, ops, body, user, auto):
+    """一次派多个：指定了人就都派给他；没指定的，已经选好人的派给选好的人，其余派给推荐的第一名（技能、当班、在手任务）。"""
+    skipped, locked, sent = [], [], []
+    for op in ops:
+        oid = op['id']
+        op = op_rules.lock_op(c, oid)
+        if assign_block(c, op):          # 已派工 / 已接收 / 有人在做的不再派（不覆盖已派的人）
+            locked.append(oid)
+            continue
+        refused = op['assignee'] if op.get('dispatch') == 'rejected' else None          # 拒收过的不再派回给同一个人
+        a = (None if auto else body.get('assignee')) or (None if refused else op['assignee'])
+        if not a:
+            a = next((r['employee'] for r in recommend(c, op, None) if r['employee'] != refused), None)
+        if not a:
+            skipped.append(oid)
+            continue
+        _send(c, op, a, user)
+        sent.append(oid)
+    msg = _tr('按计划派工：{n} / {t} 个任务已派工', n=len(sent), t=len(ops)) if auto else _tr('已派工 {n} 个任务', n=len(sent))
+    if skipped:
+        msg += _tr('，{k} 个没有可推荐的人，请单独派工', k=len(skipped))
+    if locked:
+        msg += _tr('，{k} 个已派工 / 已开工的没有重复派工', k=len(locked))
+    return {'ok': True, 'sent': len(sent), 'total': len(ops), 'skipped': skipped, 'locked': locked, 'msg': msg}
+
+
 @router.post('/api/mes/dispatch/send')
 def dispatch_send(body: dict = Body(...), user=Depends(perms.require(P_DISPATCH))):
-    n, skipped, locked = 0, [], []
+    ot = TABLES['wo_op']
     with db.engine.begin() as c:
-        for i in body.get('ids') or []:
-            op = db.get(c, 'wo_op', int(i))
-            if not op or not (body.get('assignee') or op['assignee']):
-                skipped.append(i)
-                continue
-            if assign_block(c, op):          # 已下发 / 已接收 / 已开工的不再下发（不覆盖已派的人）
-                locked.append(i)
-                continue
-            _send(c, op, body.get('assignee'), user)
-            n += 1
-    return {'ok': True, 'sent': n, 'skipped': skipped, 'locked': locked,
-            'msg': _tr('已下发 {n} 个任务', n=n) + (_tr('，{k} 个没有派工对象未下发', k=len(skipped)) if skipped else '')
-            + (_tr('，{k} 个已派工 / 已开工的没有重复下发', k=len(locked)) if locked else '')}
+        return _dispatch_many(c, _visible(user, db.rows(c, 'wo_op', ot.c.id.in_([int(x) for x in body.get('ids') or []]), order=ot.c.id)), body, user, False)
 
 
 @router.post('/api/mes/dispatch/cancel')
@@ -529,10 +597,9 @@ def dispatch_cancel(body: dict = Body(...), user=Depends(perms.require(P_DISPATC
 
 @router.post('/api/mes/dispatch/auto')
 def dispatch_auto(body: dict = Body(default={}), user=Depends(perms.require(P_DISPATCH))):
-    """按计划派工：选定日期里计划开始的、还没下发的任务，推荐第一名直接派工并下发。"""
+    """按计划派工：选定日期里计划开始的、还没派工的任务，直接派给推荐的第一名。"""
     d = to_date(body.get('day')) or today()
     ot, wt = TABLES['wo_op'], TABLES['work_order']
-    done = []
     with db.engine.begin() as c:
         q = sa.select(ot).join(wt, wt.c.id == ot.c.work_order).where(wt.c.status.in_(('released', 'in_progress')) & (ot.c.status != 'done')
                                                                     & sa.or_(ot.c.dispatch.is_(None), ot.c.dispatch.in_(('pending', 'rejected'))))
@@ -541,16 +608,7 @@ def dispatch_auto(body: dict = Body(default={}), user=Depends(perms.require(P_DI
         else:
             q = q.where((ot.c.plan_start >= dt_of(d)) & (ot.c.plan_start < dt_of(d) + timedelta(days=1)))
         ops = [dict(r) for r in c.execute(q.order_by(wt.c.priority, ot.c.plan_start)).mappings()]
-        for op in ops:
-            a = op['assignee']
-            if not a:
-                rec = recommend(c, op, 1)
-                a = rec[0]['employee'] if rec else None
-            if not a:
-                continue
-            _send(c, op, a, user)
-            done.append(op['id'])
-    return {'ok': True, 'sent': len(done), 'total': len(ops), 'msg': _tr('按计划派工：{n} / {t} 个任务已派工下发', n=len(done), t=len(ops))}
+        return _dispatch_many(c, _visible(user, ops), body, user, True)
 
 
 @router.post('/api/mes/dispatch/insert')
@@ -637,7 +695,7 @@ def precheck(c, op, emp, eq, station, user=None, template=None, record=True) -> 
         items.append(_item('route', 'PLM', st, _tr('；').join(det)))
     # ③ 设备
     if eq:
-        st, det = 'pass', [f"{eq['code']} {eq['status'] or '—'}"]
+        st, det = 'pass', [f"{eq['code']} {eq['status'] or ''}".strip()]
         if eq['status'] == 'down':
             st = 'fail'
         elif eq['status'] in ('offline', None):

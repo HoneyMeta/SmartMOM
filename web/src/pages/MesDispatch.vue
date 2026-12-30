@@ -10,7 +10,7 @@
       <el-input v-model="q" :placeholder="$t('mesDispatch.search')" clearable style="width: 180px" @change="load" />
       <template #right>
         <el-button v-if="can('production.wo_op.dispatch')" data-test="dp-auto" @click="auto">{{ $t('mesDispatch.byPlan') }}</el-button>
-        <el-button v-if="can('production.wo_op.dispatch')" type="primary" :disabled="!sel.length" data-test="dp-send" @click="sendSel">{{ $t('mesDispatch.batchSend', [sel.length]) }}</el-button>
+        <el-button v-if="can('production.wo_op.dispatch')" type="primary" :disabled="!sel.length" data-test="dp-send" @click="openBatch">{{ $t('mesDispatch.batchSend', [sel.length]) }}</el-button>
       </template>
     </HmToolbar>
     <div v-if="counts.conflict" class="conf mt"><el-icon><WarningFilled /></el-icon>{{ $t('mesDispatch.conflicts', [counts.conflict]) }}</div>
@@ -44,13 +44,24 @@
       </el-table>
     </HmCard>
 
-    <el-dialog v-model="asg.open" :title="$t('mesDispatch.assignTitle', [asg.row?.wo_code, asg.row?.seq])" width="min(560px, 96vw)" data-test="dp-assign-dlg">
+    <el-dialog v-model="asg.open" :title="$t(asg.mode === 'reassign' ? 'mesDispatch.reassignTitle' : 'mesDispatch.assignTitle', [asg.row?.wo_code, asg.row?.seq])" width="min(560px, 96vw)" data-test="dp-assign-dlg">
+      <p v-if="asg.mode === 'reassign'" class="now" data-test="dp-now">{{ $t(started(asg.row) ? 'mesDispatch.reassignStarted' : 'mesDispatch.reassignHint', [asg.row?.assignee__label]) }}</p>
       <p class="muted">{{ $t('mesDispatch.recommendHint') }}</p>
-      <div v-for="r in asg.rec" :key="r.employee" class="rec" :class="{ on: asg.emp === r.employee }" @click="asg.emp = r.employee">
+      <button type="button" v-for="r in asg.rec" :key="r.employee" class="rec" :class="{ on: asg.emp === r.employee }" :disabled="asg.mode === 'reassign' && r.employee === asg.row?.assignee" @click="asg.emp = r.employee">
         <b>{{ r.code }} {{ r.name }}</b><span class="muted">{{ r.why }}</span>
-      </div>
-      <el-select v-model="asg.emp" filterable style="width:100%; margin-top: 8px" :placeholder="$t('mesDispatch.orPick')"><el-option v-for="e in emps" :key="e.id" :label="`${e.code} ${e.name}`" :value="e.id" /></el-select>
-      <template #footer><el-button @click="asg.open = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :disabled="!asg.emp" data-test="dp-assign-ok" @click="doAssign">{{ $t('mesDispatch.assignSend') }}</el-button></template>
+      </button>
+      <el-select v-model="asg.emp" :loading="asg.loading" filterable style="width:100%; margin-top: 8px" :placeholder="$t('mesDispatch.orPick')"><el-option v-for="e in emps" :key="e.id" :label="`${e.code} ${e.name}`" :value="e.id" /></el-select>
+      <template #footer><el-button @click="asg.open = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :disabled="!canAssign" :loading="asg.sending" data-test="dp-assign-ok" @click="doAssign">{{ $t(asg.mode === 'reassign' ? 'mesDispatch.reassign' : 'mesDispatch.assign') }}</el-button></template>
+    </el-dialog>
+
+    <!-- Several tasks at once: everybody gets what suits them, or all of them go to one person -->
+    <el-dialog v-model="bat.open" :title="$t('mesDispatch.batchTitle', [bat.ids.length])" width="min(520px, 96vw)" data-test="dp-batch-dlg">
+      <el-radio-group v-model="bat.mode" class="bat">
+        <el-radio value="rec" data-test="dp-batch-rec">{{ $t('mesDispatch.batchRec') }}<div class="muted">{{ $t('mesDispatch.batchRecNote') }}</div></el-radio>
+        <el-radio value="one" data-test="dp-batch-one">{{ $t('mesDispatch.batchOne') }}</el-radio>
+      </el-radio-group>
+      <el-select v-if="bat.mode === 'one'" v-model="bat.emp" filterable style="width:100%; margin-top: 8px" :placeholder="$t('mesDispatch.pickEmployee')" data-test="dp-batch-emp"><el-option v-for="e in emps" :key="e.id" :label="`${e.code} ${e.name}`" :value="e.id" /></el-select>
+      <template #footer><el-button @click="bat.open = false">{{ $t('common.cancel') }}</el-button><el-button type="primary" :disabled="bat.mode === 'one' && !bat.emp" :loading="bat.busy" data-test="dp-batch-ok" @click="sendSel">{{ $t('mesDispatch.assign') }}</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="ps.open" :title="ps.mode === 'reject' ? $t('mesDispatch.reject') : $t('mesDispatch.pause')" width="min(520px, 96vw)" data-test="dp-reason-dlg">
@@ -66,7 +77,7 @@
 import { $t } from '../i18n';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { call, ent, get, post } from '../api';
 import { actPerm, can } from '../perm';
 import { pillPx, widest } from '../tableWidth';
@@ -77,38 +88,49 @@ const DS: Record<string, string> = { pending: $t('mesDispatch.dsPending'), sent:
 const DT: Record<string, string> = { pending: 'warn', sent: 'info', accepted: 'ok', rejected: 'bad', paused: 'warn', terminated: 'neutral' };
 const OS: Record<string, string> = { waiting: $t('common.waitingToStart'), ready: $t('common.readyToStart'), running: $t('common.inProgress'), done: $t('common.done') };
 const rows = ref<any[]>([]), counts = ref<any>({}), sel = ref<any[]>([]), ds = ref(''), day = ref(''), q = ref(''), emps = ref<any[]>([]);
-const asg = reactive<any>({ open: false, row: null, rec: [], emp: null });
+const ownerOnly = ref(true);          // reporting settings: assigned tasks are accepted, started and reported by the assignee only
+const asg = reactive<any>({ open: false, mode: 'assign', row: null, rec: [], emp: null, loading: false, sending: false });
+const canAssign = computed(() => !asg.loading && !asg.sending && !!asg.emp && !(asg.mode === 'reassign' && asg.emp === asg.row?.assignee));
+let assignRequest = 0;
+function dispatchResult(r: any) {
+  if (r.skipped?.length || r.locked?.length) ElMessage.warning(r.msg);
+  else ElMessage.success(r.msg || $t('common.completed'));
+}
 const ps = reactive<any>({ open: false, mode: 'pause', row: null, reason: '', min: 30, note: '' });
 const enumOf = (e: string, f: string) => ent(e)?.action_forms?.[f]?.[0]?.enum || {};
 const reasons = computed(() => enumOf('wo_op', 'reject'));
 const pauses = computed(() => enumOf('wo_op', 'pause'));
 
-// Row buttons: three fixed places (assign or accept / start / pause or resume) + More. Same rules as the server (mes_ext/floor.py)
-const started = (r: any) => ['running', 'done'].includes(r.status) || !!r.act_start;
+// Row buttons: dispatch work only. Accepting, rejecting and starting belong to the operator (terminal, phone); somebody with the permission to act for
+// operators (everybody, when the settings do not reserve assigned tasks for the assignee) finds them under More. Three fixed places (assign or reassign / withdraw / pause or resume) + More. Same rules as the server (mes_ext/floor.py)
+const started = (r: any) => ['running', 'done'].includes(r?.status) || !!r?.act_start;
+const behalf = computed(() => !ownerOnly.value || can('execution.op.on_behalf'));
 const why = (act: string, ok: boolean, r: any) => (!can(actPerm('wo_op', act)) ? $t('perm.noPermission') : ok ? '' : started(r) && r.dispatch !== 'paused' && r.dispatch !== 'terminated' ? OS.running : DS[r.dispatch] || '');
 function ops(r: any) {
-  const d = r.dispatch, open = ['pending', 'rejected'].includes(d), taken = ['sent', 'accepted'].includes(d);
+  const d = r.dispatch, open = ['pending', 'rejected'].includes(d), out = !!r.assignee && ['sent', 'accepted', 'paused'].includes(d);
   return [
-    taken ? { slot: 1, key: 'accept', label: $t('mesDispatch.accept'), why: why('accept', d === 'sent' && !started(r), r), run: () => act(r, 'accept') }
-      : { slot: 1, key: 'assign', label: $t('mesDispatch.assign'), why: why('send', open && !started(r), r), run: () => openAssign(r) },
-    { slot: 2, key: 'start', label: $t('mesDispatch.start'), why: why('start', ['pending', 'sent', 'accepted'].includes(d) && r.status !== 'running', r), run: () => start(r) },
+    out ? { slot: 1, key: 'reassign', label: $t('mesDispatch.reassign'), why: why('dispatch', r.status !== 'done', r), run: () => openAssign(r, 'reassign') }
+      : { slot: 1, key: 'assign', label: $t('mesDispatch.assign'), why: why('dispatch', open && r.status !== 'done' && (!started(r) || !r.assignee || d === 'rejected'), r), run: () => openAssign(r) },
+    { slot: 2, key: 'cancel', label: $t('mesDispatch.cancel'), why: why('dispatch', ['sent', 'accepted'].includes(d) && !started(r), r), run: () => recall(r) },
     d === 'paused' ? { slot: 3, key: 'resume', label: $t('mesDispatch.resume'), why: why('resume', true, r), run: () => act(r, 'resume') }
-      : { slot: 3, key: 'pause', label: $t('mesDispatch.pause'), why: why('pause', d !== 'terminated', r), run: () => openPause(r) },
+      : { slot: 3, key: 'pause', label: $t('mesDispatch.pause'), why: why('pause', started(r) && r.status !== 'done' && d === 'accepted', r), run: () => openPause(r) },
   ];
 }
 function menu(r: any) {
-  const taken = ['sent', 'accepted'].includes(r.dispatch) && !started(r);
-  return [
+  const d = r.dispatch, items = [
     { key: 'edit', label: $t('mesDispatch.adjust'), why: '' },
     { key: 'insert', label: $t('mesDispatch.insert'), why: can('production.work_order.update') ? '' : $t('perm.noPermission') },
-    { key: 'reject', label: $t('mesDispatch.reject'), why: why('reject', taken, r) },
-    { key: 'cancel', label: $t('mesDispatch.cancel'), why: why('dispatch', taken, r) },
-    { key: 'terminate', label: $t('mesDispatch.terminate'), why: why('terminate', r.dispatch !== 'terminated' && r.status !== 'done', r) },
+    { key: 'terminate', label: $t('mesDispatch.terminate'), why: why('terminate', d !== 'terminated' && r.status !== 'done', r) },
   ];
+  if (behalf.value) items.push(
+    { key: 'accept', label: $t('mesDispatch.acceptFor'), why: why('accept', d === 'sent' && !started(r), r) },
+    { key: 'reject', label: $t('mesDispatch.rejectFor'), why: why('reject', d === 'sent' && !started(r), r) },
+    { key: 'start', label: $t('mesDispatch.startFor'), why: why('start', ['sent', 'accepted'].includes(d) && r.status !== 'running', r) });
+  return items;
 }
 // Column widths follow the longest label of each place (languages, large screens)
 const T = (...k: string[]) => Math.ceil(widest(k.map((x) => $t('mesDispatch.' + x)))) + 4;
-const slots = computed(() => [T('assign', 'accept'), T('start'), T('pause', 'resume'), Math.ceil(widest([$t('common.more')])) + 24]);
+const slots = computed(() => [T('assign', 'reassign'), T('cancel'), T('pause', 'resume'), Math.ceil(widest([$t('common.more')])) + 24]);
 const opsCols = computed(() => slots.value.map((w) => w + 'px').join(' ')), opsW = computed(() => Math.max(150, slots.value.reduce((a, b) => a + b, 0) + 3 * 14 + 24));
 const stW = computed(() => Math.max(80, pillPx([...Object.values(OS), $t('mesDispatch.conflict')], false) + 20)), dsW = computed(() => Math.max(84, pillPx(Object.values(DS), false) + 20));
 
@@ -118,7 +140,7 @@ async function load() {
   if (day.value) qs.set('day', day.value);
   if (q.value) qs.set('q', q.value);
   const r = await get('/api/mes/dispatch/list?' + qs);
-  rows.value = r.items; counts.value = r.counts;
+  rows.value = r.items; counts.value = r.counts; ownerOnly.value = r.owner_only;
 }
 async function act(row: any, a: string, body: any = {}) {
   const r = await post(`/api/e/wo_op/${row.id}/do/${a}`, body); ElMessage.success(r.msg || $t('common.completed')); load();
@@ -130,12 +152,28 @@ async function start(row: any) {
     await act(row, 'start', { force: true });
   }
 }
-async function openAssign(row: any) {
-  Object.assign(asg, { open: true, row, rec: [], emp: row.assignee || null });
-  asg.rec = (await get('/api/mes/dispatch/recommend?wo_op=' + row.id)).items;
-  if (!asg.emp && asg.rec[0]) asg.emp = asg.rec[0].employee;
+async function recall(row: any) {
+  await ElMessageBox.confirm($t('mesDispatch.recallConfirm', [row.assignee__label]), `${row.wo_code}-${row.seq}`);
+  await act(row, 'recall');
 }
-async function doAssign() { await act(asg.row, 'send', { assignee: asg.emp }); asg.open = false; }
+async function openAssign(row: any, mode = 'assign') {
+  const request = ++assignRequest;
+  Object.assign(asg, { open: true, mode, row, rec: [], emp: null, loading: true });
+  try {
+    const r = await get('/api/mes/dispatch/recommend?wo_op=' + row.id);
+    if (request !== assignRequest) return;
+    asg.rec = r.items;
+    const refused = row.dispatch === 'rejected';          // do not offer the task again to the person who has just rejected it
+    const free = (e: any) => !((mode === 'reassign' || refused) && e.employee === row.assignee);
+    asg.emp = (mode === 'assign' && !refused && row.assignee) || asg.rec.find(free)?.employee || null;
+  } finally { if (request === assignRequest) asg.loading = false; }
+}
+async function doAssign() {
+  if (!canAssign.value) return;
+  asg.sending = true;
+  try { await act(asg.row, asg.mode === 'reassign' ? 'reassign' : 'dispatch', { assignee: asg.emp }); asg.open = false; }
+  finally { asg.sending = false; }
+}
 function openPause(row: any) { Object.assign(ps, { open: true, mode: 'pause', row, reason: '', min: 30, note: '' }); }
 async function doReason() {
   if (ps.mode === 'reject') await act(ps.row, 'reject', { reason: ps.reason, note: ps.note });
@@ -146,12 +184,20 @@ async function more(row: any, c: string) {
   if (c === 'edit') router.push(`/e/wo_op?id=${row.id}`);
   else if (c === 'insert') { const r = await post('/api/mes/dispatch/insert', { wo_op: row.id }); ElMessage.success(r.msg); load(); }
   else if (c === 'reject') Object.assign(ps, { open: true, mode: 'reject', row, reason: '', note: '' });
-  else if (c === 'cancel') { const r = await post('/api/mes/dispatch/cancel', { ids: [row.id] }); ElMessage.success(r.msg); load(); }
+  else if (c === 'accept') await act(row, 'accept');
+  else if (c === 'start') await start(row);
   else if (c === 'terminate') { await ElMessageBox.confirm($t('mesDispatch.terminateConfirm', [(row.qty_plan || 0) - (row.qty_good || 0)]), row.wo_code); await act(row, 'terminate', {}); }
 }
-async function sendSel() { const r = await post('/api/mes/dispatch/send', { ids: sel.value.map((x) => x.id) }); ElMessage.success(r.msg); load(); }
-async function auto() { const r = await post('/api/mes/dispatch/auto', { day: day.value || undefined, ids: sel.value.length ? sel.value.map((x) => x.id) : undefined }); ElMessage.success(r.msg); load(); }
-onMounted(async () => { emps.value = (await get('/api/station/options')).employees; load(); });
+const bat = reactive<any>({ open: false, mode: 'rec', emp: null, ids: [], busy: false });
+function openBatch() { Object.assign(bat, { open: true, mode: 'rec', emp: null, ids: sel.value.map((x) => x.id), busy: false }); }
+async function sendSel() {
+  bat.busy = true;
+  try { const r = await post('/api/mes/dispatch/send', { ids: bat.ids, assignee: bat.mode === 'one' ? bat.emp : undefined }); dispatchResult(r); bat.open = false; load(); }
+  finally { bat.busy = false; }
+}
+async function auto() { const r = await post('/api/mes/dispatch/auto', { day: day.value || undefined, ids: sel.value.length ? sel.value.map((x) => x.id) : undefined }); dispatchResult(r); load(); }
+const route = useRoute();
+onMounted(async () => { if (route.query.q) q.value = String(route.query.q); emps.value = (await get('/api/station/options')).employees; load(); });
 </script>
 
 <style scoped>
@@ -160,10 +206,12 @@ onMounted(async () => { emps.value = (await get('/api/station/options')).employe
 .ins { margin-left: 4px; }
 .ops { display: grid; column-gap: 14px; align-items: center; justify-items: start; }
 .ops > * { line-height: 1; } .ops :deep(.el-button) { margin: 0; padding: 2px 0; }
-.rec { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-sm); margin-bottom: 6px; cursor: pointer; }
+.rec { display: flex; flex-direction: column; width: 100%; padding: 8px 10px; background: none; color: inherit; font: inherit; text-align: start; border: 1px solid var(--hm-border); border-radius: var(--hm-r-sm); margin-bottom: 6px; cursor: pointer; }
+.rec:disabled { opacity: .5; cursor: not-allowed; }
 .rec.on { border-color: var(--hm-primary); background: var(--hm-primary-soft); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { border: 1px solid var(--hm-border-strong); background: var(--hm-surface); border-radius: var(--hm-r-pill); padding: 8px 14px; font: inherit; cursor: pointer; }
 .chip.on { border-color: var(--hm-primary); background: var(--hm-primary-soft); color: var(--hm-primary); }
-.muted { color: var(--hm-text-3); }
+.bat { display: grid; gap: 10px; } .bat :deep(.el-radio) { height: auto; align-items: flex-start; white-space: normal; margin: 0; } .bat .muted { font-size: 12px; margin-top: 2px; }
+.muted { color: var(--hm-text-3); } .now { margin: 0 0 6px; }
 </style>

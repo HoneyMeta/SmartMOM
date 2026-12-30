@@ -47,11 +47,13 @@
               <div class="cw"><b class="hm-mono">{{ m.current.work_order_code }}</b><span>{{ m.current.seq }} {{ m.current.process_name }}</span></div>
               <div class="pb"><b :style="{ width: Math.min(100, (m.current.qty_good / (m.current.qty_plan || 1)) * 100) + '%' }" /></div>
               <div class="muted hm-num">{{ m.current.qty_good }} / {{ m.current.qty_plan }} · {{ (m.current.product || '').split(' ')[0] }}</div>
-              <div class="mes-acts" data-test="mc-mes-acts">
-                <button v-if="m.current.status !== 'running'" class="sm2 pri" data-test="mc-start" @click="ms?.openPrecheck(m)">{{ $t('mesStation.start') }}</button>
-                <button v-if="m.current.dispatch === 'paused'" class="sm2 pri" @click="ms?.resume(m)">{{ $t('mesStation.resume') }}</button>
-                <button v-else class="sm2" data-test="mc-pause" @click="ms?.openPause(m)">{{ $t('mesStation.pause') }}</button>
-                <button v-if="m.current.status !== 'running'" class="sm2" data-test="mc-reject" @click="ms?.openReject(m)">{{ $t('mesStation.reject') }}</button>
+              <div v-if="others(m)" class="muted" data-test="mc-other">{{ $t('mesStation.givenTo', [m.current.assignee_name]) }}</div>
+              <div v-else class="mes-acts" data-test="mc-mes-acts">
+                <button v-if="can1(m, 'accept')" class="sm2 pri" data-test="mc-accept" @click="ms?.acceptOp(m)">{{ $t('mesStation.acceptTask') }}</button>
+                <button v-if="can1(m, 'start')" class="sm2 pri" data-test="mc-start" @click="ms?.openPrecheck(m)">{{ $t('mesStation.start') }}</button>
+                <button v-if="can1(m, 'resume')" class="sm2 pri" data-test="mc-resume" @click="ms?.resume(m)">{{ $t('mesStation.resume') }}</button>
+                <button v-if="can1(m, 'pause')" class="sm2" data-test="mc-pause" @click="ms?.openPause(m)">{{ $t('mesStation.pause') }}</button>
+                <button v-if="can1(m, 'reject')" class="sm2" data-test="mc-reject" @click="ms?.openReject(m)">{{ $t('mesStation.reject') }}</button>
               </div>
               <div v-if="m.current.fai_required" class="fai" :class="m.current.fai_ok ? 'ok' : 'no'" data-test="mc-fai">
                 <el-icon><component :is="m.current.fai_ok ? 'CircleCheckFilled' : 'WarningFilled'" /></el-icon>
@@ -123,12 +125,15 @@
     <el-dialog v-model="rp.open" :title="$t('mobile.report')" width="min(640px, 96vw)" class="tdlg" append-to-body data-test="report-dlg">
       <div class="mpick">
         <button v-for="m in d?.machines.filter((x: any) => x.current) || []" :key="m.workstation" class="pk" :class="{ on: rp.m === m }" @click="selectM(m)">
-          <b class="hm-mono">{{ m.equipment?.code }}</b><span>{{ m.current.work_order_code }} · {{ m.current.process_name }}</span>
+          <b class="hm-mono">{{ m.equipment?.code || m.workstation }}</b><span>{{ m.current.work_order_code }} · {{ m.current.process_name }}</span>
+        </button>
+        <button v-for="x in more" :key="'x' + x.current.id" class="pk" :class="{ on: rp.m?.current?.id === x.current.id }" data-test="report-extra" @click="selectM(x)">
+          <b class="hm-mono">{{ x.current.work_order_code }}</b><span>{{ x.current.process_name }} · {{ $t('station.planReachedLeft', [x.left]) }}</span>
         </button>
       </div>
       <div v-if="rp.chk" class="chk" :class="{ bad: rp.chk.blockers.length }" data-test="report-check">
         <template v-if="rp.chk.blockers.length">{{ $t('mobile.cannotReport0', [rp.chk.blockers.join($t('common.k764'))]) }}</template>
-        <template v-else>{{ $t('station.maxReportableNow') }} <b class="hm-num">{{ rp.chk.max }}</b> {{ $t('station.pcsPlanShortBy0', [rp.chk.max_plan]) }}<template v-if="rp.chk.max_seq !== null">{{ $t('station.n0AvailableFromThePrevious', [rp.chk.max_seq]) }}</template>{{ $t('common.k386') }}</template>
+        <template v-else>{{ $t('station.maxReportableNow') }} <b class="hm-num">{{ rp.chk.max }}</b> {{ $t('station.pcsPlanShortBy0', [rp.chk.plan_left ?? rp.chk.max_plan]) }}<template v-if="rp.chk.over_pct">{{ $t('station.overAllowed', [rp.chk.over_pct, rp.chk.limit]) }}</template><template v-if="rp.chk.max_seq !== null">{{ $t('station.n0AvailableFromThePrevious', [rp.chk.max_seq]) }}</template>{{ $t('common.k386') }}</template>
       </div>
       <div class="qty">
         <div class="q"><label>{{ $t('common.good') }}</label><div class="st"><button @click="rp.good = Math.max(0, rp.good - 1)">−</button><input v-model.number="rp.good" type="number" min="0" data-test="report-good" /><button @click="rp.good++">{{ $t('mobile.k4008') }}</button></div></div>
@@ -138,7 +143,7 @@
       <CfInputs ref="cfRef" v-model="rp.cf" entity="report" big />
       <template #footer>
         <button class="big" @click="rp.open = false">{{ $t('common.cancel') }}</button>
-        <button class="big primary" :disabled="rp.busy || !rp.m || rp.good + rp.ng <= 0" data-test="report-submit" @click="doReport">{{ rp.busy ? $t('mobile.submitting') : $t('station.submitReport') }}</button>
+        <button class="big primary" :disabled="rp.busy || !rp.m || !rp.chk || rp.chk.blockers.length > 0 || rp.good + rp.ng <= 0" data-test="report-submit" @click="doReport">{{ rp.busy ? $t('mobile.submitting') : $t('station.submitReport') }}</button>
       </template>
     </el-dialog>
 
@@ -229,6 +234,17 @@ const byLine = computed(() => {
   for (const w of opts.value?.workstations || []) (g[w.line__label?.split(' ').slice(1).join(' ') || $t('common.other')] ||= []).push(w);
   return g;
 });
+// What the person at the terminal can do with the current task of a machine (same rules as the server: services/op_rules.py). A task given to somebody
+// else is only shown (unless the reporting settings leave assigned tasks open to everybody); tasks nobody was given can be started by whoever is on duty
+const others = (m: any) => d.value?.owner_only && !!m.current?.assignee && m.current.assignee !== empId.value;
+function can1(m: any, act: string) {
+  const c = m.current, d = c.dispatch || 'pending', begun = c.status === 'running' && !!c.act_start;
+  const ok: Record<string, boolean> = { accept: d === 'sent' && !begun, reject: d === 'sent' && !begun, resume: d === 'paused', pause: begun && d !== 'paused',
+    start: !begun && ['accepted', 'pending'].includes(d) };
+  return ok[act];
+}
+// Operations that reached the planned quantity and may still go over it (production settings), as entries of the machine picker in the report dialog
+const more = computed(() => (d.value?.extra || []).map((x: any) => ({ workstation: x.workstation, equipment: x.equipment, left: x.left, current: x })));
 const dueAll = computed(() => (d.value?.machines || []).flatMap((m: any) => m.maint_due));
 function toggle(c: string) { pick.value = pick.value.includes(c) ? pick.value.filter((x) => x !== c) : [...pick.value, c]; }
 function go() { wsCodes.value = [...pick.value]; write(K_WS, wsCodes.value.join(',')); router.replace({ query: { ws: wsCodes.value.join(',') } }); load(); }
@@ -252,21 +268,26 @@ async function clock(action: string) {
 }
 async function selectM(m: any) {
   rp.m = m; rp.chk = null;
-  try { rp.chk = await post('/api/production/report/check', { wo_op: m.current.id }); } catch { /* */ }
+  try {
+    const chk = await post('/api/production/report/check', { wo_op: m.current.id, source: 'terminal', employee: empId.value,
+      workstation: m.workstation, equipment: m.equipment?.id });
+    if (rp.m?.current?.id === m.current.id && rp.m?.workstation === m.workstation) rp.chk = chk;
+  } catch { /* API displays the reason. Failed checks keep reporting disabled. */ }
 }
 function openReport(m?: any) {
   Object.assign(rp, { open: true, good: 1, ng: 0, defect: null, busy: false, key: newKey('term'), chk: null, m: null, cf: {} });
-  const first = m || d.value?.machines.find((x: any) => x.current);
+  const ms_ = (d.value?.machines || []).filter((x: any) => x.current);
+  const first = m || ms_.find((x: any) => !others(x) && x.current.status === 'running') || ms_.find((x: any) => !others(x)) || ms_[0] || more.value[0];
   if (first) selectM(first);
 }
 async function doReport() {
-  if (rp.busy) return;               // Double click: the second is ignored; network retries reuse the same idempotency key
+  if (rp.busy || !rp.chk || rp.chk.blockers.length) return;               // Double click: the second is ignored; network retries reuse the same idempotency key
   const miss = cfRef.value?.missing() || [];
   if (miss.length) { ElMessage.warning($t('common.required') + miss.join($t('common.k42'))); return; }
   rp.busy = true;
   try {
     const r = await submitReport({ wo_op: rp.m.current.id, qty_good: rp.good, qty_ng: rp.ng, defect: rp.defect, equipment: rp.m.equipment?.id, source: 'terminal',
-      employee: empId.value || undefined, station: rp.m.equipment?.code, ...rp.cf }, rp.key);
+      employee: empId.value || undefined, station: rp.m.equipment?.code, workstation: rp.m.workstation, ...rp.cf }, rp.key);
     if (r) { rp.open = false; await load(); }
   } finally { rp.busy = false; }
 }

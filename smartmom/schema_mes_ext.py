@@ -14,8 +14,8 @@ MODULES = {'生产执行': 'mes', '人员排班': 'roster', '现场防错': 'err
 
 # 默认角色在这些模块里的写权限（perms.DEFAULT_ROLES 合并；迁移 v0700 给已有库的内置角色补上）。所有人仍有 *.read。
 ROLE_GRANTS = {
-    'planner': ['mes.*', 'roster.shift_plan.*', 'roster.shift_plan_team.*', 'roster.shift_roster.*', 'roster.station_auth.read'],
-    'leader': ['mes.*', 'roster.*', 'errorproof.*', 'andonx.*', 'box.*', 'esop.esop_read.*', 'quality.mes_sample.*', 'mes.board.*'],
+    'planner': ['mes.*', 'execution.report.correct', 'roster.shift_plan.*', 'roster.shift_plan_team.*', 'roster.shift_roster.*', 'roster.station_auth.read'],
+    'leader': ['mes.*', 'execution.report.correct', 'roster.*', 'errorproof.*', 'andonx.*', 'box.*', 'esop.esop_read.*', 'quality.mes_sample.*', 'mes.board.*'],
     'operator': ['mes.op_pause.*', 'mes.process_transfer.create', 'mes.process_transfer.post', 'mes.process_transfer.receive', 'mes.wms_request.create',
                  'mes.wms_request.submit', 'mes.feed.scan', 'roster.shift_handover.*', 'roster.handover_item.*', 'errorproof.start_check.create',
                  'errorproof.ep_device.verify', 'errorproof.ep_device.fail', 'box.box.load', 'box.box.unload', 'box.box.move', 'esop.esop_read.*'],
@@ -31,7 +31,7 @@ ROSTER_KIND = {'work': '上班', 'rest': '休息', 'duty': '值班', 'overtime':
 PAUSE_CAT = {'plan_change': '计划 · 换模', 'plan_maint': '计划 · 保养', 'wait_mat': '非计划 · 等料', 'people': '非计划 · 人员', 'abn_eq': '异常 · 设备',
              'abn_q': '异常 · 质量'}
 REJECT_REASON = {'mold': '模具未到位', 'equipment': '设备异常', 'material': '物料未齐套', 'doc': '工艺资料缺失', 'people': '人员不足', 'plan': '计划有误'}
-DISPATCH_ST = {'pending': '待派工', 'sent': '已下发', 'accepted': '已接收', 'rejected': '已拒收', 'paused': '已暂停', 'terminated': '已终止'}
+DISPATCH_ST = {'pending': '待派工', 'sent': '已派工', 'accepted': '已接收', 'rejected': '已拒收', 'paused': '已暂停', 'terminated': '已终止'}
 CHECK_RESULT = {'pass': '通过', 'warn': '警告·可继续', 'fail': '异常·停机', 'waived': '班长豁免'}
 FEED_RESULT = {'ok': '匹配', 'wrong': '拦截 · 料号不符', 'expired': '拦截 · 效期', 'uncert': '拦截 · 认证', 'hold': '拦截 · 冻结批次',
                'nolot': '拦截 · 批次不存在'}
@@ -341,7 +341,7 @@ ENTITIES_MES = [
 
 # 已有实体补的动作（/api/e/<实体>/<id>/do/<动作>）
 EXTRA_ACTIONS = {
-    'wo_op': {'send': '下发', 'recall': '撤回派工', 'accept': '接收', 'reject': '拒收', 'start': '开工', 'pause': '暂停', 'resume': '恢复', 'terminate': '终止剩余'},
+    'wo_op': {'send': '批量派工', 'recall': '撤回派工', 'reassign': '改派', 'accept': '接收', 'reject': '拒收', 'start': '开工', 'pause': '暂停', 'resume': '恢复', 'terminate': '终止剩余'},
     'skill': {'renew': '续证培训', 'renew_done': '培训完成'},
     'workstation': {'print_label': '标签打印'},
     'work_order': {'flowcard': '工序流转卡'},
@@ -372,8 +372,8 @@ LIFECYCLE = {
     'terminal_code': ('status', {'void': ['new'], 'regen': ['new', 'void', 'used']}),
     'terminal_version': ('status', {'push': ['draft', 'current', 'partial', 'archived'], 'rollback': ['archived', 'partial']}),
     'badge_card': ('status', {'lost': ['active'], 'reissue': ['active', 'lost', 'expired']}),
-    'wo_op': ('dispatch', {'dispatch': ['pending', None, 'rejected'], 'send': ['pending', None, 'rejected'], 'recall': ['sent', 'accepted'], 'accept': ['sent'],
-                           'reject': ['sent', 'pending', None], 'start': ['accepted', 'sent', 'pending', None],
+    'wo_op': ('dispatch', {'dispatch': ['pending', None, 'rejected'], 'send': ['pending', None, 'rejected'], 'recall': ['sent', 'accepted'],
+                           'reassign': ['sent', 'accepted', 'paused'], 'accept': ['sent'], 'reject': ['sent'], 'start': ['accepted', 'sent', 'pending', None],
                            'pause': ['accepted', 'sent', 'pending', None], 'resume': ['paused'], 'terminate': ['accepted', 'sent', 'pending', 'paused', None]}),
 }
 ACTION_FORMS = {
@@ -416,6 +416,7 @@ ACTION_FORMS = {
     'wo_op.pause': [{'name': 'category', 'label': '暂停原因', 't': 'enum', 'enum': PAUSE_CAT}, {'name': 'expect_min', 'label': '预计时长 min', 'default': '30'},
                     {'name': 'note', 'label': '说明'}],
     'wo_op.terminate': [{'name': 'note', 'label': '原因'}],
+    'wo_op.reassign': [{'name': 'assignee', 'label': '派工给', 't': 'ref', 'ref': 'employee'}],
     'wo_op.send': [{'name': 'assignee', 'label': '派工给', 't': 'ref', 'ref': 'employee'}],
 }
 
@@ -438,7 +439,8 @@ def extend(entities: list):
     add('workstation', R('workshop', _tr('所属车间'), 'workshop', list=False), R('category', _tr('所属类别'), 'ws_category'),
         B('limit_time', _tr('是否限制作业时长'), list=False), I('limit_min', _tr('作业时长 min'), list=False), S('tags', _tr('工站标签'), list=False))
     # 物料：分类（P902）
-    add('material', R('category', _tr('物料分类'), 'material_category', list=False))
+    add('material', R('category', _tr('物料分类'), 'material_category', list=False),
+        N('over_report_pct', _tr('允许超产 %'), list=False, hint=_tr('报工合格数最多比计划多百分之几；空 = 按“报工设置”，0 = 不允许')))
     # 工装 / 模具：类型、品牌、型号、库存 / 可用数量、保养类型、下次保养日期（L430 / L431）
     add('tooling', R('tooling_type', _tr('工装类型'), 'tooling_type', list=False), S('brand', _tr('品牌'), list=False), S('model', _tr('型号'), list=False),
         I('stock_qty', _tr('库存数量'), list=False), I('avail_qty', _tr('可用数量'), list=False), D('next_maint_date', _tr('下次保养日期'), list=False))
@@ -446,9 +448,9 @@ def extend(entities: list):
     add('skill', S('cert_name', _tr('证书 / 资质')), S('cert_no', _tr('证书编号')), D('cert_date', _tr('发证日期'), list=False), S('issuer', _tr('发证机构'), list=False),
         B('iatf', _tr('IATF 多技能'), list=False), EN('training', _tr('续证培训'), dict(TRAINING), default='none', ro=True),
         D('training_date', _tr('培训日期'), list=False))
-    # 工单工序：派工状态、工作站、班次、模具、下发 / 接收、拒收原因、终止数量、插单（P864 / P1106 / P1107）
+    # 工单工序：派工状态、工作站、班次、模具、派工 / 接收、拒收原因、终止数量、插单（P864 / P1106 / P1107）
     add('wo_op', EN('dispatch', _tr('派工状态'), DISPATCH_ST, default='pending'), R('workstation', _tr('工作站'), 'workstation', list=False),
-        R('shift', _tr('班次'), 'shift', list=False), R('tooling', _tr('模具'), 'tooling', list=False), DT('sent_at', _tr('下发时间'), list=False),
+        R('shift', _tr('班次'), 'shift', list=False), R('tooling', _tr('模具'), 'tooling', list=False), DT('sent_at', _tr('派工时间'), list=False),
         DT('accepted_at', _tr('接收时间'), list=False), S('accepted_by', _tr('接收人'), list=False), S('reject_reason', _tr('拒收原因'), list=False),
         I('qty_terminated', _tr('终止数量'), list=False), B('inserted', _tr('插单'), list=False),
         B('machines_fixed', _tr('指定设备'), list=False, ro=True))
@@ -458,7 +460,7 @@ def extend(entities: list):
         if f.name in ('workstation', 'tooling'):
             f.list = True
         if f.name in ('status', 'dispatch', 'assignee', 'qty_good', 'qty_ng', 'act_start', 'act_end', 'sent_at', 'accepted_at', 'accepted_by', 'reject_reason',
-                      'qty_terminated', 'conflicts'):
+                      'qty_terminated', 'conflicts', 'machines_fixed'):
             f.ro = True
     _first = ['work_order', 'seq', 'process', 'station_group', 'workstation', 'tooling', 'qty_plan', 'qty_good', 'qty_ng', 'status', 'dispatch', 'assignee']
     by['wo_op'].fields.sort(key=lambda f: _first.index(f.name) if f.name in _first else len(_first))

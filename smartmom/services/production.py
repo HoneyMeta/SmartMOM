@@ -119,8 +119,12 @@ def my_tasks(user=Depends(current_user)):
         procs = {p['id']: p for p in db.rows(c, 'process')}
         modes = {(s['route'], s['seq']): s['report_mode'] for s in db.rows(c, 'route_step')}
         wos = {w['id']: w for w in db.rows(c, 'work_order', wot.c.id.in_({o['work_order'] for o in ops}))} if ops else {}
+        from .op_rules import started
+        from .report_rules import rules
+        first = rules(c)['require_start']
         for o in ops:
             wo = wos.get(o['work_order'], {})
+            o['need_start'] = first and not started(o)          # 报工设置：要先开工，手机上先给“开工”
             o['mode'] = modes.get((wo.get('route'), o['seq']), 'auto')
             o['process_name'] = procs.get(o['process'], {}).get('name')
     return out(ops)
