@@ -1,5 +1,57 @@
 # Changelog
 
+## 2.0.10 (2026-12-31)
+
+Reporting settings on a page of their own, tasks that can be handed to another person, and corrections of production reports
+that leave a trace. The first start runs one small migration (v5002) by itself. **Back up the database before you upgrade.**
+No new packages.
+
+### Reporting Settings (new page, Manufacturing Execution)
+
+- **Assigned tasks belong to the assignee**: an operation assigned to somebody is accepted, started and reported by that
+  person only. Others need a permission to do it for them, and the record then names both.
+- **Start the operation first**: nothing can be reported until the operation has been started, so every operation has an actual
+  start time. Starting runs the start-up check (qualification, machine, material). The phone page has a Start button for it.
+- **Clock in first** (off by default).
+- **Overproduction allowed**: how many percent the good quantity may go beyond the plan (0 by default). A material can have its own
+  percentage. The terminal, the phone and the server use the same limit. An operation still cannot report more than the
+  previous one passed on.
+- **After an upgrade reporting works as before.** The first two settings are on in a new installation; the migration switches
+  them off in a database that already has production reports. Switch them on when you are ready. Reports made by machines are
+  not affected.
+
+### Dispatch
+
+- Assigning and sending are one step. **Reassign** hands a task to another person, also when it has already been started:
+  what has been reported stays, the new person reports the rest.
+- Several tasks at once: as recommended (skill, shift, open tasks) or all to one person. A task somebody rejected is not
+  offered to the same person again.
+- Withdrawing a task clears the person it was assigned to.
+- An operation nobody was assigned to can still be assigned after a machine has started it. Before, it could not be assigned
+  any more.
+- The number next to each state no longer changes with the state you have picked.
+- Work order details show operations and reports for reading, with links to Task Dispatch and Production Reports.
+
+### Production reports
+
+- **Correct quantities** is a button in the list and in the details. A reason is required, and the old value stays in the
+  history. A report that is counted in an operation can no longer be deleted: correct it to 0.
+- Correcting needs its own permission, and so does entering earlier work with its real start and end. The built-in planner
+  and team leader roles get it, and so do roles you made that could change reports before. **An API client that changes
+  reports has to send `reason` from now on.**
+- The person who made a report and the person who entered it are two columns. The list can be searched and can show all
+  reports of one work order.
+- A paused, rejected or terminated operation does not take reports.
+- `POST /api/e/report` and the assistant now report like the page does: same checks, and the quantity counts towards the
+  operation. Before, they only wrote a record.
+
+### Closing work orders
+
+- The closing list also shows orders that reached the planned quantity by manual reports ("Production complete"). Before,
+  only orders completed by machine data were listed.
+
+Tests: `report_rules_check` (new, in CI, also on PostgreSQL).
+
 ## 2.0.9 (2026-12-30)
 
 A schedule chart that can be read, columns that can be dragged, and validation rules put together from lists. The first

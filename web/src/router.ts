@@ -118,6 +118,7 @@ export const router = createRouter({
         { path: 'mes/terminals', component: P('MesTerminals') },
         { path: 'mes/login-policy', component: P('MesLoginPolicy') },
         { path: 'mes/settings', component: P('MesSettings') },
+        { path: 'mes/report-rules', component: P('ReportRules') },
         { path: 'mes/lots', component: P('MesLots') },
         { path: 'mes/materials', component: P('MesMaterials') },
         { path: 'bp/q/:qkey', component: P('BpQuery'), props: true },          // base-platform report queries (smartmom/bp/queries.py)

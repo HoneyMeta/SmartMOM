@@ -127,6 +127,8 @@ jobs:
           python tests/schedule_machines_check.py
           python tests/docs_rules_check.py
           python tests/tool_life_check.py
+      - name: Reporting settings, reassigned tasks, corrected reports, shared terminal
+        run: python tests/report_rules_check.py
 
       - name: Implementation tools (import, industry templates, custom fields, approval flows, reports)
         run: python tests/impl_check.py
@@ -244,7 +246,7 @@ jobs:
             psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
             CHECK_DB=$FC_PG/$t python tests/${t}_check.py
           done
-          for t in schedule_machines docs_rules tool_life; do
+          for t in schedule_machines docs_rules tool_life report_rules; do
             psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
             MOM_DB_URL=$FC_PG/$t python tests/${t}_check.py
           done

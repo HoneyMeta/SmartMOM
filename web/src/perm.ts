@@ -42,7 +42,7 @@ export function entPerm(entity: string, op: string) {
 }
 
 // Actions for which another permission of the same object is enough too (same table as ACT_PERM in smartmom/crud.py): whoever may dispatch may recall
-const ACT_PERM: Record<string, string> = { 'wo_op.recall': 'dispatch' };
+const ACT_PERM: Record<string, string> = { 'wo_op.recall': 'dispatch', 'wo_op.reassign': 'dispatch' };
 /** Permission(s) for an action of an entity, any one suffices: can(actPerm('wo_op', 'recall')). */
 export function actPerm(entity: string, act: string): string[] {
   const alt = ACT_PERM[`${entity}.${act}`];

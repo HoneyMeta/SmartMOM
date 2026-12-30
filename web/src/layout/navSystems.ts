@@ -485,6 +485,7 @@ export const SYSTEMS: SysDef[] = [
     ]),
     g('mes_mo', $t('navSys.g_mes_mo'), 'FolderOpened', [
       c('/mes/dispatch'),
+      c('/mes/report-rules'),
       c('/mes/command'),
       c('/e/process_transfer'),
       c('/e/work_order?f_status=completed', $t('navSys.p_bp_wo_close')),

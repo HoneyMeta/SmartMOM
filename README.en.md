@@ -308,18 +308,19 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.9 (2026-12-30)</b></summary>
+<summary><b>Latest release v2.0.10 (2026-12-31)</b></summary>
 
-- A schedule chart that can be read: the time axis has a line for the day and a line for the hours, scrolls sideways when
-  the period is long and can be zoomed.
-- Planned machines are real machines: choose them from a list in the work-order operation and scheduling keeps them, or
-  leave the field empty and they are taken from the workstations. If there is no workstation, the chart says what is missing.
-- Columns of every list can be dragged; a double-click on the edge fits the text. Widths are kept for each user.
-- Favourites can be sorted by dragging, put into groups and renamed.
-- Validation rules are put together from lists: field, comparison, value or another field. Formulas still work.
-- Rules also run when purchase, sales, invoice and payment documents are saved, and custom fields of these documents and
-  their lines are shown and saved. **Rules that already exist for these documents start to work: check them after the upgrade.**
-- Fixed: with the wear estimate switched on, a tool past its piece limit could go without a change reminder.
+- New page Reporting Settings: assigned tasks are accepted, started and reported by the assignee only; start before
+  reporting; clock in before reporting; how many percent may be produced over the plan (a material can have its own).
+  The desktop, the workstation terminal and the phone follow the same rules.
+- **After an upgrade reporting works as before**: the first two settings are on in a new installation and off in a database
+  that already has production reports. Switch them on when you are ready. Reports made by machines are not affected.
+- Assigning a task is one step. Reassign hands it to another person, also after it was started: the quantity reported stays.
+  Several tasks can be assigned as recommended or all to one person.
+- Production reports have a Correct quantities button. A reason is required and the old value stays in the history. A counted
+  report cannot be deleted any more: correct it to 0. **An API client that changes reports has to send `reason`.**
+- Correcting, and entering earlier work with its real times, needs its own permission; planners and team leaders have it.
+- The closing list of work orders also shows orders finished by manual reports.
 - One small migration that runs at the first start: back up first. No new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
