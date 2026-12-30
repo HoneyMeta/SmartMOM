@@ -29,6 +29,7 @@ EXT_COLS = None             # fn(实体) -> [(键, 中文名, 取值函数(行))
 HIDDEN = None               # fn(实体, 用户) -> {字段名}：表单配置里对这个用户的角色隐藏的字段，导出 CSV 时不出这些列（impl/forms.py 挂上）
 LABEL_HOOKS: list = []      # fn(conn, 实体, 行列表)：补 <字段>__label；会遮盖 / 去掉字段的钩子标 fn.masks = True（修改记录的旧值、新值也过一遍，见 _mask_rows）
 GUARDS: list = []           # fn(实体, 操作, 请求体, 用户, 当前行|None) -> None 继续 | dict 直接作为响应返回（如"已提交审批"）；可抛 HTTPException
+CREATORS: dict = {}         # 实体 -> fn(请求体, 用户) -> 响应：新建要走专门流程的实体（报工记录 = 正式报工：检查报工规则、累加到工序），通用新增接口直接交给它
 SAVE_HOOKS: list = []       # fn(conn, 实体, id, 用户, 'create'|'update')：通用接口新增 / 修改之后（在 HOOKS 的 after_save 之后，同一事务）
 BEFORE_UPDATE: list = []    # fn(conn, 实体, 改前的行, 要写的字段, 用户)：通用接口修改写库之前（同一事务；可抛 HTTPException 拦下，也可往字段里补值一起写），
 #                             如不合格品改成关闭时回写数量
@@ -404,7 +405,7 @@ def guard(entity, op, body, user, row=None):
 
 
 # 有这个动作的权限，或者有右边这个动作的权限就能做：能派工的人就能撤回派工（任务派工页的撤回也只要派工权限；以前建的角色不用逐个补勾）
-ACT_PERM = {('wo_op', 'recall'): 'dispatch'}
+ACT_PERM = {('wo_op', 'recall'): 'dispatch', ('wo_op', 'reassign'): 'dispatch'}
 
 
 def _need(user, entity, op):
@@ -708,6 +709,8 @@ def create(entity: str, body: dict = Body(...), user=Depends(principal), request
     _need(user, entity, 'create')
     body = _drop_masked(entity, body)
     _scoped(user, entity, body, write=True)
+    if entity in CREATORS:
+        return CREATORS[entity](body, user)
     g = guard(entity, 'create', body, user)
     if g is not None:
         return g

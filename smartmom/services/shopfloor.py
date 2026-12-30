@@ -105,11 +105,23 @@ def reports_grouped(day: str = '', frm: str = '', to: str = '', hours: float = 0
 
 
 @router.get('/api/reports/list')
-def reports_list(day: str = '', frm: str = '', to: str = '', hours: float = 0, work_order: int = 0, wo_op: int = 0, equipment: int = 0, source: str = '',
+def reports_list(day: str = '', frm: str = '', to: str = '', hours: float = 0, work_order: int = 0, wo_op: int = 0, equipment: int = 0, source: str = '', q: str = '',
                  page: int = 1, size: int = 50, user=Depends(current_user)):
-    a, b = _range(day or None, frm, to, hours or None)
+    """报工明细。q：报工单号、工单、工序、设备、报工人、登记人。只给工单（不给时间）= 这张工单的全部报工。"""
     rt = TABLES['report']
-    cond = [rt.c.start >= a, rt.c.start < b]
+    if work_order and not (day or frm or to or hours):
+        cond = []
+    else:
+        a, b = _range(day or None, frm, to, hours or None)
+        cond = [rt.c.start >= a, rt.c.start < b]
+    if q.strip():
+        like = f'%{q.strip()}%'
+        ors = [rt.c.code.ilike(like), rt.c.created_by.ilike(like)]
+        for col, table, names in (('work_order', 'work_order', ('code',)), ('process', 'process', ('code', 'name')), ('equipment', 'equipment', ('code', 'name')),
+                                  ('employee', 'employee', ('code', 'name'))):
+            t = TABLES[table]
+            ors.append(rt.c[col].in_(sa.select(t.c.id).where(sa.or_(*[t.c[n].ilike(like) for n in names]))))
+        cond.append(sa.or_(*ors))
     for col, v in (('work_order', work_order), ('wo_op', wo_op), ('equipment', equipment)):
         if v:
             cond.append(rt.c[col] == v)
@@ -121,8 +133,13 @@ def reports_list(day: str = '', frm: str = '', to: str = '', hours: float = 0, w
         if page > 1:
             rows = [dict(r) for r in c.execute(sa.select(rt).where(*cond).order_by(rt.c.start.desc(), rt.c.id.desc()).limit(size).offset((page - 1) * size)).mappings()]
         attach_labels(c, 'report', rows)
+        for r in rows:
+            r['by'] = r.get('created_by__label') or r.get('created_by')          # 登记人：谁在系统里报的（报工人可以是另一个人）
+        wt = TABLES['work_order']
+        wst = dict(c.execute(sa.select(wt.c.id, wt.c.status).where(wt.c.id.in_({r['work_order'] for r in rows if r['work_order']}))).all()) if rows else {}
     for r in rows:
         r['source_text'] = source_text(r)
+        r['wo_status'] = wst.get(r['work_order'])          # 工单完工 / 关闭 / 取消的，数量不能再更正
     return {'total': total, 'items': out(rows)}
 
 
@@ -216,7 +233,7 @@ def report_detail(rid: int, user=Depends(current_user)):
     item['source_text'] = source_text(r)
     return {'item': item, 'work_order': out([wo])[0] if wo else None, 'op': out([op])[0] if op else None,
             'equipment': {'id': eq['id'], 'code': eq['code'], 'name': eq['name'], 'etype': eq['etype'], 'status': eq['status']} if eq else None,
-            'operator': {'reported_by': r.get('employee__label'), 'on_duty': ops_on,
+            'operator': {'reported_by': r.get('employee__label'), 'entered_by': r.get('created_by__label') or r.get('created_by'), 'on_duty': ops_on,
                          'text': r.get('employee__label') or (_tr('、').join(o['name'] for o in ops_on) + _tr('（看机）') if ops_on else (_tr('设备自动采集，无人工录入') if r['source'] == 'auto' else '—'))},
             'entered_at': db.jsonable(r['created_at']), 'updated_at': db.jsonable(r['updated_at']), 'parts': parts[:100], 'parts_total': len(parts), 'casting': casting,
             'instruction': ins, 'fai': fai}
@@ -290,7 +307,10 @@ def station_view(ws: str, employee: int = 0, user=Depends(current_user)):
         rt, nt, opt, wot = TABLES['report'], TABLES['ncr'], TABLES['wo_op'], TABLES['work_order']
         al = TABLES['alarm']
         groups = set()
-        machines = []
+        machines, here, extra = [], [], []
+        from .op_rules import station_ops
+        open_wo = wot.c.status.in_(('released', 'in_progress'))
+        mine = opt.c.assignee == emp['id'] if emp else sa.false()
         procs = {p['id']: p for p in db.rows(c, 'process')}
         for w in wss:
             eq = db.get(c, 'equipment', w['equipment']) if w['equipment'] else None
@@ -303,9 +323,14 @@ def station_view(ws: str, employee: int = 0, user=Depends(current_user)):
             alarm = c.execute(sa.select(al.c.msg, al.c.start).where((al.c.equipment == (eq['id'] if eq else -1)) & al.c.end.is_(None)).limit(1)).first()
             st = TABLES['equip_state']
             since = c.execute(sa.select(st.c.start).where((st.c.equipment == (eq['id'] if eq else -1)) & st.c.end.is_(None)).order_by(st.c.id.desc()).limit(1)).scalar()
-            cur = c.execute(sa.select(opt).join(wot, wot.c.id == opt.c.work_order).where((opt.c.station_group == g) & opt.c.status.in_(('running', 'ready'))
-                                                                                          & wot.c.status.in_(('released', 'in_progress')))
-                            .order_by(sa.case((opt.c.status == 'running', 0), else_=1), wot.c.priority, opt.c.plan_start).limit(1)).mappings().first()
+            at_ws = station_ops(w, eq['code'] if eq else None)
+            here.append(at_ws)
+            extra += [x for x in _still_open(c, at_ws & open_wo, emp, now, w, eq) if x['id'] not in {y['id'] for y in extra}]
+            # 这台设备现在的任务：先是派给上岗人本人的，再是没派工的，最后才是派给别人的（只能看，不能替别人开工报工）；同样的情况下已开工的在前
+            cur = c.execute(sa.select(opt).join(wot, wot.c.id == opt.c.work_order).where(
+                at_ws & opt.c.status.in_(('running', 'ready')) & open_wo & sa.func.coalesce(opt.c.dispatch, 'pending').notin_(('rejected', 'terminated')))
+                .order_by(sa.case((mine, 0), (opt.c.assignee.is_(None), 1), else_=2 if emp else 1), sa.case((opt.c.status == 'running', 0), else_=1),
+                          wot.c.priority, opt.c.plan_start, opt.c.id).limit(1)).mappings().first()
             cur_d = None
             if cur:
                 cur = dict(cur)
@@ -316,7 +341,7 @@ def station_view(ws: str, employee: int = 0, user=Depends(current_user)):
                 ok, last = fai_status(c, cur) if need else (True, None)
                 cur_d = {**out([cur])[0], 'work_order_code': wo['code'], 'product': wo.get('product__label'), 'product_id': wo['product'], 'route': wo['route'],
                          'process_name': (procs.get(cur['process']) or {}).get('name'), 'fai_required': need, 'fai_ok': ok, 'fai': out([last])[0] if last else None,
-                         'due': db.jsonable(wo['due'])}
+                         'due': db.jsonable(wo['due']), 'assignee_name': (db.get(c, 'employee', cur['assignee']) or {}).get('name') if cur['assignee'] else None}
             tools = [tooling_view(t) for t in db.rows(c, 'tooling', equipment=eq['id'])] if eq else []
             mt = TABLES['maint_plan']
             due = db.rows(c, 'maint_plan', sa.or_(mt.c.next_due.is_(None), mt.c.next_due <= now.date()), equipment=eq['id']) if eq else []
@@ -326,7 +351,7 @@ def station_view(ws: str, employee: int = 0, user=Depends(current_user)):
                              'ng_today': int(good[1] or 0), 'ncr_today': ncr, 'current': cur_d, 'tooling': tools, 'maint_due': out(due)})
         # 今天的任务：这些工位组今天计划内或在做的工序
         tasks = [dict(r) for r in c.execute(sa.select(opt).join(wot, wot.c.id == opt.c.work_order).where(
-            opt.c.station_group.in_(groups) & wot.c.status.in_(('released', 'in_progress')) & (opt.c.status != 'done')
+            sa.or_(*here) & open_wo & (opt.c.status != 'done')
             & sa.or_(opt.c.status == 'running', sa.and_(opt.c.plan_start < d1, sa.or_(opt.c.plan_end.is_(None), opt.c.plan_end >= d0)), opt.c.plan_start.is_(None)))
             .order_by(wot.c.priority, opt.c.plan_start).limit(30)).mappings()]
         attach_labels(c, 'wo_op', tasks)
@@ -335,6 +360,8 @@ def station_view(ws: str, employee: int = 0, user=Depends(current_user)):
             t['work_order_code'] = (t.get('work_order__label') or '').split(' ')[0]
         main = next((m['current'] for m in machines if m['current']), None)
         ins = instruction_for(c, main['product_id'], main['process'], main['station_group'], main['route'], main['seq']) if main else None
+        from .report_rules import rules
+        owner_only = rules(c)['require_owner']
         shift = None
         from .gates import current_shift_id
         sid = current_shift_id(c, now)
@@ -342,7 +369,33 @@ def station_view(ws: str, employee: int = 0, user=Depends(current_user)):
             s = db.get(c, 'shift', sid)
             shift = {'id': s['id'], 'code': s['code'], 'name': s['name'], 'start': s['start'], 'end': s['end']}
     return {'now': db.jsonable(now), 'shift': shift, 'employee': {'id': emp['id'], 'code': emp['code'], 'name': emp['name']} if emp else None,
-            'attendance': out(att)[0] if att else None, 'machines': machines, 'tasks': out(tasks), 'instruction': ins}
+            'attendance': out(att)[0] if att else None, 'machines': machines, 'tasks': out(tasks), 'extra': extra, 'instruction': ins, 'owner_only': owner_only}
+
+
+def _still_open(c, cond, emp, now, ws, eq):
+    """合格数到了计划、按报工设置还能多做的工序（24 小时内完成的，本人的或没派工的）：工位终端报工时可以选它接着报。"""
+    from . import report_rules
+    mt, opt, wot = TABLES['material'], TABLES['wo_op'], TABLES['work_order']
+    pct = report_rules.rules(c)['over_pct']
+    if not pct and not c.execute(sa.select(mt.c.id).where(mt.c.over_report_pct > 0).limit(1)).first():
+        return []
+    own = sa.or_(opt.c.assignee.is_(None), opt.c.assignee == emp['id']) if emp else opt.c.assignee.is_(None)
+    rows = [dict(r) for r in c.execute(sa.select(opt, wot.c.code.label('wo_code'), wot.c.product.label('product')).join(wot, wot.c.id == opt.c.work_order).where(
+        cond & (opt.c.status == 'done') & (sa.func.coalesce(opt.c.dispatch, 'pending') != 'terminated') & (opt.c.act_end >= now - timedelta(hours=24)) & own)
+        .order_by(opt.c.act_end.desc()).limit(20)).mappings()]
+    res = []
+    for o in rows:
+        limit = report_rules.op_limit(c, o, {'product': o['product']}, pct)
+        prev = db.rows(c, 'wo_op', opt.c.seq < o['seq'], order=opt.c.seq.desc(), limit=1, work_order=o['work_order'])
+        left = limit - (o['qty_good'] or 0)
+        if prev:
+            left = min(left, (prev[0]['qty_good'] or 0) - (o['qty_good'] or 0) - (o['qty_ng'] or 0))
+        if left > 0:
+            attach_labels(c, 'wo_op', [o])
+            res.append({'id': o['id'], 'seq': o['seq'], 'work_order': o['work_order'], 'work_order_code': o['wo_code'], 'process': o['process'],
+                        'process_name': (o.get('process__label') or '').split(' ', 1)[-1], 'qty_plan': o['qty_plan'], 'qty_good': o['qty_good'], 'left': left,
+                        'workstation': ws['code'], 'equipment': {'id': eq['id'], 'code': eq['code']} if eq else None})
+    return res[:5]
 
 
 @router.post('/api/station/clock')

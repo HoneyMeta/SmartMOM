@@ -126,6 +126,8 @@ s, r, _ = post(f'/api/e/work_order/{wid}/do/release')
 ok('新工单下达（SGH-520，10 件）', s == 200, r.get('msg'))
 ops = sorted(get(f'/api/e/work_order/{wid}')['children']['wo_op'], key=lambda o: o['seq'])
 o1, o2, o3 = ops[0], ops[1], ops[2]
+RR = get('/api/production/report_rules').get('rules') or {}
+put('/api/production/report_rules', {'require_start': False})          # 这里看数量和首检闸门，不看开工（先开工再报工由 report_rules_check 查）；最后还原
 k = 'test-' + uuid.uuid4().hex
 s1, r1, _ = post('/api/production/report', {'wo_op': o1['id'], 'qty_good': 2, 'idem_key': k}, OP)
 s2, r2, _ = post('/api/production/report', {'wo_op': o1['id'], 'qty_good': 2, 'idem_key': k}, OP)
@@ -361,6 +363,7 @@ ok('PWA：manifest + service worker', s == 200 and json.loads(mf)['start_url'].s
    (hd2.get('content-type') or hd2.get('Content-Type') or ''))
 
 post(f'/api/e/work_order/{wid}/do/close')
+put('/api/production/report_rules', {'require_start': RR.get('require_start', True)})
 bad = [n for n, g in results if not g]
 print(f"\n{len(results) - len(bad)}/{len(results)} 通过", ('；失败：' + '、'.join(bad)) if bad else '')
 sys.exit(1 if bad else 0)

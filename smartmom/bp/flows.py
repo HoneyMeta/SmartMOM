@@ -41,6 +41,14 @@ def work_products(t):
     return t.c.mtype.in_(('semi', 'fg'))
 
 
+@view('work_order', 'finished', '生产完成 / 已完工')
+def work_finished(t):
+    """工单关单页：已完工的，加上人工报工做满计划数、还没有关单的（列表上显示“生产完成”，状态仍是生产中）。口径同 progress_labels。"""
+    ot = TABLES['wo_op']
+    last = sa.select(ot.c.qty_good).where(ot.c.work_order == t.c.id).order_by(ot.c.seq.desc(), ot.c.id.desc()).limit(1).scalar_subquery()
+    return sa.or_(t.c.status == 'completed', t.c.status.in_(('released', 'in_progress')) & (t.c.qty > 0) & sa.or_(t.c.qty_done >= t.c.qty, last >= t.c.qty))
+
+
 def progress_labels(c, entity, items):
     """crud.LABEL_HOOKS：工单列表、详情、看板、驾驶舱的“完工”和生产入库同一个口径（completed_qty）——人工、扫码、终端报工的工单取最后一道工序的合格累计。
     只改查询结果，库里的设备计数不动。production_complete = 数量已经做够、工单还没关。"""

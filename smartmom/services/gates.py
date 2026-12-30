@@ -1,12 +1,13 @@
 """质量与报工闸门：
 
 1. 报工幂等：客户端每次"提交意图"生成一个 idem_key（双击、网络重试都带同一个），服务端 report.idem_key 唯一；重复的直接返回第一次的结果，不重复计数。
-2. 超报：本工序累计合格不能超过计划数（setting report_over_pct 可放宽）。
+2. 超报：本工序累计合格不能超过计划数；“报工设置”里允许超产的，不能超过计划 × (1 + 允许超产 %)（report_rules.op_limit）。
 3. 跳序：上道工序没报工不能报本道；本道累计（合格+不良）不能超过上道转来的合格数。
 4. 首检：工艺步骤勾了"首检放行"的工序，没有已放行的首检单就不能量产报工。
 5. 批次冻结：冻结中的批次/炉次，零件不能报工、不能出库（出入库单的出库/移库会被拦下）。
 6. 返修复检：返修完成 → 复检（生成检验单），复检合格才能关 NCR（quality._ncr_close 检查）；报工登记的不良关闭时按处置结果回写工序 / 工单数量（quality.ncr_post）。
-7. 报工更正：通用页面 / 助手里改报工记录的数量、删除报工记录，同一事务里同步工序累计和这条报工登记的不合格品并记审计；工单已完工 / 关闭时不能改（report_change）。
+7. 报工更正：改报工记录的数量要有“报工更正、补报”权限并写原因，同一事务里同步工序累计和这条报工登记的不合格品并记审计；有数量的报工记录不能删除，
+   报错了改成 0；工单已完工 / 关闭时不能改（report_change）。
 """
 from ..i18n import _tr
 import threading
@@ -15,11 +16,12 @@ from datetime import timedelta
 import sqlalchemy as sa
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 
-from .. import audit, crud, db, idem
+from .. import audit, crud, db, idem, perms
 from ..auth import current_user, require_write
 from ..crud import ACTIONS, HOOKS, action, attach_labels, out
-from ..db import clock
+from ..db import clock, parse_dt
 from ..schema import TABLES
+from . import op_rules, report_rules
 
 router = APIRouter()
 _lock = threading.Lock()          # 单进程：报工串行处理，检查和累加之间不会被并发请求插队
@@ -369,12 +371,15 @@ def submit_report(c, body, user):
     # 冻结先查：冻结批次的零件不管有没有工单、工单什么状态，都应该明确说"冻结"（以前没关联工单的冻结件报的是"没有关联工单"）
     if body.get('sn'):
         check_lot_out(c, sn=str(body['sn']).strip(), what=_tr('报工'))
-    op = _resolve_op(c, body)
+    op = op_rules.lock_op(c, _resolve_op(c, body)['id'])
     wo = db.get(c, 'work_order', op['work_order'])
     proc = db.get(c, 'process', op['process']) or {}
     pname = f"{op['seq']} {proc.get('name', '')}"
     if wo['status'] not in ('released', 'in_progress'):
         raise Gate('status', _tr('工单 {code} 当前是“{get}”，不能报工', code=wo['code'], get={'draft': _tr('草稿'), 'completed': _tr('已完工'), 'closed': _tr('已关闭'), 'cancelled': _tr('已取消')}.get(wo['status'], wo['status'])))
+    reason = op_rules.report_block(c, op, wo, user, body)
+    if reason:
+        raise Gate('dispatch', reason)
     try:
         g, n = int(body.get('qty_good') or 0), int(body.get('qty_ng') or 0)
     except (TypeError, ValueError):
@@ -394,32 +399,35 @@ def submit_report(c, body, user):
             left = max(0, pgood - done_here)
             raise Gate('sequence', _tr('超过上道转来的数量：上道 {seq} {get} 合格 {pgood} 件，{pname} 已报 {done_here} 件，本次 {v} 件，最多还能报 {left} 件', seq=p['seq'], get=pp.get('name', ''), pgood=pgood, pname=pname, done_here=done_here, v=g + n, left=left), max=left)
     # 超计划
-    over = float(db.setting(c, 'report_over_pct', 0) or 0)
-    limit = int((op['qty_plan'] or 0) * (1 + over / 100))
+    pct = report_rules.pct_of(c, wo['product'])
+    limit = report_rules.limit_of(op['qty_plan'], pct)
     if (op['qty_good'] or 0) + g > limit:
         left = max(0, limit - (op['qty_good'] or 0))
-        raise Gate('over', _tr('超出计划数量：{code} {pname} 计划 {qty_plan} 件，已报合格 {v} 件，本次 {g} 件，最多还能报 {left} 件', code=wo['code'], pname=pname, qty_plan=op['qty_plan'], v=op['qty_good'] or 0, g=g, left=left), max=left)
+        raise Gate('over', _tr('超出计划数量：{code} {pname} 计划 {qty_plan} 件，已报合格 {v} 件，本次 {g} 件，最多还能报 {left} 件', code=wo['code'], pname=pname, qty_plan=op['qty_plan'], v=op['qty_good'] or 0, g=g, left=left)
+                   + (_tr('（允许超产 {n}%）', n=f'{pct:g}') if pct else ''), max=left)
     # 首检
     check_fai(c, op)
     for g_ in REPORT_GATES:          # 其它模块的报工闸门（如 ECN 停工：services/exec_doc.report_gate）
         g_(c, wo, op, body)
     # 落库：先占住幂等键
     now = clock.now()
+    start, end = _backfill_time(body, now) if op_rules.backfill(user, body) else (now, now)
     src = body.get('source') if body.get('source') in SOURCES else ('mobile' if body.get('sn') or body.get('mobile') else 'manual')
     eq = int(body['equipment']) if body.get('equipment') else None
     try:
         xt = cf_pack('report', body)          # M3 自定义字段（如模穴号 x_cavity）
     except ValueError as ex:
         raise HTTPException(400, str(ex))
-    rid = db.insert(c, 'report', {'work_order': op['work_order'], 'wo_op': op['id'], 'process': op['process'], 'employee': body.get('employee') or user.get('employee'),
-                                  'equipment': eq, 'qty_good': g, 'qty_ng': n, 'defect': body.get('defect') or None, 'start': now, 'end': now, 'source': src,
-                                  'remark': body.get('remark'), 'idem_key': key, 'shift': current_shift_id(c, now), 'ext': xt}, raw=True)
+    rid = db.insert(c, 'report', {'work_order': op['work_order'], 'wo_op': op['id'], 'process': op['process'],
+                                  'employee': body.get('employee') or user.get('employee') or op.get('assignee'),
+                                  'equipment': eq, 'qty_good': g, 'qty_ng': n, 'defect': body.get('defect') or None, 'start': start, 'end': end, 'source': src,
+                                  'remark': body.get('remark'), 'idem_key': key, 'shift': current_shift_id(c, start), 'ext': xt}, raw=True)
     opt = TABLES['wo_op']
     c.execute(opt.update().where(opt.c.id == op['id']).values(qty_good=sa.func.coalesce(opt.c.qty_good, 0) + g, qty_ng=sa.func.coalesce(opt.c.qty_ng, 0) + n,
-                                                              act_start=sa.func.coalesce(opt.c.act_start, now), status='running', updated_at=now))
+                                                              act_start=min(op['act_start'] or start, start), status='running', updated_at=now))
     op2 = db.get(c, 'wo_op', op['id'])
     if (op2['qty_good'] or 0) >= (op2['qty_plan'] or 0):
-        c.execute(opt.update().where(opt.c.id == op['id']).values(status='done', act_end=now))
+        c.execute(opt.update().where(opt.c.id == op['id']).values(status='done', act_end=max(op['act_end'] or end, end)))
     nxt = db.rows(c, 'wo_op', opt.c.seq > op['seq'], order=opt.c.seq, limit=1, work_order=op['work_order'])
     if nxt and nxt[0]['status'] == 'waiting':
         db.update(c, 'wo_op', nxt[0]['id'], {'status': 'ready'}, raw=True)
@@ -431,6 +439,18 @@ def submit_report(c, body, user):
                              'disposition': 'pending', 'status': 'open', 'report': rid}, raw=True)      # 关闭时按处置结果回写这条报工的工序（quality.ncr_post）
     r = db.get(c, 'report', rid)
     return {'id': rid, 'code': r['code'], 'duplicate': False, 'msg': _tr('已报工 {code}：{code2} {pname} 合格 {g}', code=r['code'], code2=wo['code'], pname=pname, g=g) + (_tr('，不良 {n}', n=n) if n else '')}
+
+
+def _backfill_time(body, now):
+    """补报填的开工、完工时间（完工不填 = 现在）。"""
+    a, b = parse_dt(body.get('start')), parse_dt(body['end']) if body.get('end') else now
+    if not a or not b:
+        raise HTTPException(400, _tr('开工、完工时间的格式不对'))
+    if a > b:
+        raise HTTPException(400, _tr('开工时间不能晚于完工时间'))
+    if b > now + timedelta(minutes=5):
+        raise HTTPException(400, _tr('完工时间不能晚于现在'))
+    return a, min(b, now)
 
 
 def current_shift_id(c, now):
@@ -506,17 +526,21 @@ def report_check(body: dict = Body(...), user=Depends(current_user)):
     with db.engine.connect() as c:
         op = _resolve_op(c, body)
         wo = db.get(c, 'work_order', op['work_order'])
+        reason = op_rules.report_block(c, op, wo, user, body)
+        need_start = report_rules.rules(c)['require_start'] and not op_rules.started(op) and not op_rules.backfill(user, body)
         prev = db.rows(c, 'wo_op', TABLES['wo_op'].c.seq < op['seq'], order=TABLES['wo_op'].c.seq.desc(), limit=1, work_order=op['work_order'])
         done_here = (op['qty_good'] or 0) + (op['qty_ng'] or 0)
         max_seq = (max(0, (prev[0]['qty_good'] or 0) - done_here)) if prev else None
-        max_plan = max(0, (op['qty_plan'] or 0) - (op['qty_good'] or 0))
+        pct = report_rules.pct_of(c, wo['product'])
+        limit = report_rules.limit_of(op['qty_plan'], pct)
+        max_plan = max(0, limit - (op['qty_good'] or 0))
         need = fai_required(c, op)
         ok, last = fai_status(c, op) if need else (True, None)
-        p = db.get(c, 'part', sn=body['sn']) if body.get('sn') else None
+        p = db.get(c, 'part', sn=str(body['sn']).strip()) if body.get('sn') else None
         hold = lot_held(c, p['heat']) if p and p['status'] == 'hold' else None
-    blockers = []
-    if wo['status'] not in ('released', 'in_progress'):
-        blockers.append(_tr('工单状态不能报工'))
+    blockers = [reason] if reason else []
+    if max_plan == 0 and not reason:
+        blockers.append(_tr('已达到计划数量') + (_tr('（允许超产 {n}%）', n=f'{pct:g}') if pct else ''))
     if max_seq == 0:
         blockers.append(_tr('上道工序没有可转入的数量'))
     if need and not ok:
@@ -524,6 +548,7 @@ def report_check(body: dict = Body(...), user=Depends(current_user)):
     if hold:
         blockers.append(_tr('批次 {lot} 已冻结', lot=hold['lot']))
     return {'wo_op': op['id'], 'work_order': wo['code'], 'max': min(x for x in (max_seq, max_plan) if x is not None), 'max_plan': max_plan, 'max_seq': max_seq,
+            'qty_plan': op['qty_plan'], 'plan_left': max(0, (op['qty_plan'] or 0) - (op['qty_good'] or 0)), 'limit': limit, 'over_pct': pct, 'need_start': need_start,
             'fai_required': need, 'fai_ok': ok, 'fai': out([last])[0] if last else None, 'hold': out([hold])[0] if hold else None, 'blockers': blockers}
 
 
@@ -540,8 +565,8 @@ except ImportError:
 
 
 # ---------------- 报工更正（2.0.2） ----------------
-# 报工记录在通用页面（/e/report，“数量有误在这里更正”）和助手里能改数量、能删；以前只改了这条记录，工序累计（合格 / 不良）不跟着变，
-# 这条报工登记的不合格品数量也不变。现在改数量 / 删除时同一事务里：
+# 报工记录能通过通用接口（PUT /api/e/report/{id}；报工记录页上是“更正数量”）和助手改数量；以前只改了这条记录，工序累计（合格 / 不良）不跟着变，
+# 这条报工登记的不合格品数量也不变。要有“报工更正、补报”权限并写原因；有数量的记录不能删除，只能改成 0，谁什么时候报过多少一直查得到。改数量时同一事务里：
 #   - 工单已完工 / 已关闭 / 已取消 → 不能改、不能删；
 #   - 工序累计按差额同步（改完不能是负数；合格改大不能超计划、合计改大不能超过上道转来的；合格改小不能少于下道已经报的）；
 #   - 人工报工的不良变了：这条报工登记的不合格品还没处置 → 数量跟着改（改成 0 就关闭）；已经处置 → 不能再改不良数；
@@ -559,8 +584,8 @@ def _n(v):
         return 0
 
 
-def report_change(c, r, good, ng, user=None, how='update'):
-    """把报工 r 的数量改成 good / ng（删除 = 0 / 0），同步工序累计和登记的不合格品，记审计；不允许时抛 Gate / HTTPException。"""
+def report_change(c, r, good, ng, user=None, how='update', reason=None):
+    """把报工 r 的数量改成 good / ng（删除 = 0 / 0），同步工序累计和登记的不合格品，记审计（reason：更正原因）；不允许时抛 Gate / HTTPException。"""
     g0, n0 = _n(r.get('qty_good')), _n(r.get('qty_ng'))
     dg, dn = good - g0, ng - n0
     op = db.get(c, 'wo_op', r['wo_op']) if r.get('wo_op') else None
@@ -579,8 +604,7 @@ def report_change(c, r, good, ng, user=None, how='update'):
         raise Gate('sequence', _tr('改完后 {pname} 的累计会变成负数（合格 {g}，不良 {n}），请核对这条报工', pname=pname, g=g1, n=n1))
     opt = TABLES['wo_op']
     if dg > 0:
-        over = float(db.setting(c, 'report_over_pct', 0) or 0)
-        limit = int((op['qty_plan'] or 0) * (1 + over / 100))
+        limit = report_rules.op_limit(c, op, wo)
         if g1 > limit:
             raise Gate('over', _tr('超出计划数量：{code} {pname} 计划 {qty_plan} 件，改完合格累计 {g} 件，最多 {limit} 件', code=wo['code'], pname=pname,
                                    qty_plan=op['qty_plan'], g=g1, limit=limit), max=limit)
@@ -628,7 +652,8 @@ def report_change(c, r, good, ng, user=None, how='update'):
             db.update(c, 'wo_op', nxt[0]['id'], {'status': 'ready'}, raw=True)
     audit.audit(c, 'report_correct' if how == 'update' else 'report_delete', 'report', r['id'], diff={'qty_good': [g0, good], 'qty_ng': [n0, ng]},
                 detail={'action': _tr('报工更正') if how == 'update' else _tr('删除报工'), 'report': r['code'], 'work_order': wo['code'] if wo else None,
-                        'wo_op': op['id'], 'op': pname, 'op_qty_good': [og, g1], 'op_qty_ng': [on, n1], **({'ncr': ncr_note} if ncr_note else {})}, user=user)
+                        'wo_op': op['id'], 'op': pname, 'op_qty_good': [og, g1], 'op_qty_ng': [on, n1], **({'ncr': ncr_note} if ncr_note else {}),
+                        **({'reason': reason} if reason else {})}, user=user)
     return {'op_qty_good': g1, 'op_qty_ng': n1}
 
 
@@ -645,14 +670,27 @@ def _report_qty(data, row, k):
 
 
 def _report_before_update(c, entity, row, data, user):
-    """crud.BEFORE_UPDATE：通用接口 / 助手改报工记录。"""
+    """crud.BEFORE_UPDATE：通用接口 / 助手改报工记录。请求里的 reason（更正原因）不是报工记录的字段，取出来只记进审计。"""
     if entity != 'report':
         return
+    reason = str(data.pop('reason', None) or '').strip()[:200] or None
     if row.get('qty_good') or row.get('qty_ng'):
         for k in ('work_order', 'wo_op'):
             if k in data and _n(data[k]) != _n(row.get(k)):
                 raise Gate('sequence', _tr('报工记录的工单、工序不能改（数量已经计入原来的工序）；报错了把这条的数量改成 0，再在正确的工序上报工'))
-    report_change(c, row, _report_qty(data, row, 'qty_good'), _report_qty(data, row, 'qty_ng'), user, 'update')
+    good, ng = _report_qty(data, row, 'qty_good'), _report_qty(data, row, 'qty_ng')
+    if user is not None and not reason and (good, ng) != (_n(row.get('qty_good')), _n(row.get('qty_ng'))):
+        raise HTTPException(400, _tr('请填写更正原因'))
+    report_change(c, row, good, ng, user, 'update', reason)
+
+
+def _report_guard(entity, op, body, user, row=None):
+    """crud.GUARDS：报工记录只有带“报工更正、补报”权限的人能改；有数量的不能删除。"""
+    if entity != 'report' or op not in ('update', 'delete') or user is None:
+        return
+    perms.check(user, report_rules.P_CORRECT)
+    if op == 'delete' and row and (row.get('qty_good') or row.get('qty_ng')):
+        raise Gate('status', _tr('报工记录 {code} 已计入工序数量，不能删除；报错了请用“更正数量”改成 0 并写明原因', code=row['code']))
 
 
 def _report_before_delete(c, entity, row):
@@ -661,7 +699,10 @@ def _report_before_delete(c, entity, row):
         report_change(c, row, 0, 0, None, 'delete')
 
 
+crud.CREATORS['report'] = report_endpoint          # POST /api/e/report 就是报工：同样的规则、闸门、审批和工序累计（以前只写一条记录，工序数量不变）
 if _report_before_update not in crud.BEFORE_UPDATE:
     crud.BEFORE_UPDATE.append(_report_before_update)
 if _report_before_delete not in crud.DELETE_HOOKS:
     crud.DELETE_HOOKS.append(_report_before_delete)
+if _report_guard not in crud.GUARDS:
+    crud.GUARDS.insert(0, _report_guard)

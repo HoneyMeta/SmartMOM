@@ -495,6 +495,8 @@ ok('E8 签名密码错 → 403（不批准）', s == 403 and one('ecn', eid)['st
 s, r, _ = do('ecn', eid, 'approve', {'esign': SIG})
 ok('E9 电子签名批准 → 实施中', s == 200 and one('ecn', eid)['status'] == 'implementing', msg(r))
 op1 = sorted(get(f'/api/e/work_order/{wid2}')['children']['wo_op'], key=lambda x: x['seq'])[0]
+RR = get('/api/production/report_rules').get('rules') or {}
+put('/api/production/report_rules', {'require_start': False})          # 这里看 ECN 闸门，不看开工；看完还原
 s, r, h = post('/api/production/report', {'wo_op': op1['id'], 'qty_good': 1, 'idem_key': 'x-' + uuid.uuid4().hex}, OP)
 ok('E10 ECN 停工的在制工单不能报工（X-Gate: ecn）', s == 409 and h.get('x-gate') == 'ecn' and 'ECN' in detail(r), detail(r))
 s, r, _ = do('ecn', eid, 'effective', {})
@@ -517,6 +519,7 @@ ok('G7 旧版控制计划作废、新版生效', one('control_plan', cpid)['stat
 xw = next(w for w in get(f'/api/ecn/{eid}/full')['work_orders'] if w['work_order'] == wid2)
 do('ecn_wo', xw['id'], 'unblock', {'note': '按新版本继续'})
 s, r, h = post('/api/production/report', {'wo_op': op1['id'], 'qty_good': 1, 'idem_key': 'x-' + uuid.uuid4().hex}, OP)
+put('/api/production/report_rules', {'require_start': RR.get('require_start', True)})
 ok('E15 解除停工后不再被 ECN 闸门拦', h.get('x-gate') != 'ecn', f"{s} {detail(r) if s != 200 else r.get('msg')}")
 do('work_order', wid2, 'close')
 

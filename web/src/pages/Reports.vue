@@ -5,11 +5,12 @@
       <el-button v-if="can(entPerm('report', 'create'))" type="primary" data-test="rep-manual" @click="openManual"><el-icon><Plus /></el-icon>{{ $t('reports.manualReport') }}</el-button>
     </HmPageHead>
     <HmToolbar>
-      <el-select v-model="range" style="width: 130px" data-test="rep-range"><el-option v-for="r in RANGES" :key="r.v" :label="r.l" :value="r.v" /></el-select>
+      <el-select v-if="!wo.id" v-model="range" style="width: 130px" data-test="rep-range"><el-option v-for="r in RANGES" :key="r.v" :label="r.l" :value="r.v" /></el-select>
       <el-select v-model="src" style="width: 170px" :placeholder="$t('reports.allSources')" clearable data-test="rep-src">
         <el-option :label="$t('reports.machineAutoAggregated')" value="auto" /><el-option :label="$t('reports.manualScanTerminal')" value="manual,mobile,scan,terminal" />
       </el-select>
-      <el-input v-model="kw" :placeholder="$t('reports.workOrderOperationEquipmentReporter')" clearable style="width: 220px" @keyup.enter="load"><template #prefix><el-icon><Search /></el-icon></template></el-input>
+      <el-input v-model="kw" :placeholder="$t('reports.workOrderOperationEquipmentReporter')" clearable style="width: 220px" data-test="rep-kw" @keyup.enter="search" @clear="search"><template #prefix><el-icon><Search /></el-icon></template></el-input>
+      <el-tag v-if="wo.id" closable disable-transitions data-test="rep-wo-only" @close="clearWo">{{ $t('reports.onlyWorkOrder', [wo.code || '#' + wo.id]) }}</el-tag>
       <template #right>
         <el-button @click="load"><el-icon><Refresh /></el-icon></el-button>
         <el-button @click="exportCsv"><el-icon><Download /></el-icon>{{ $t('common.export') }}</el-button>
@@ -70,7 +71,11 @@
         <el-table-column :label="$t('reports.timeSlot')" width="170"><template #default="{ row }"><span class="hm-num small">{{ fmtTime(row.start) }} – {{ fmtTime(row.end, 'time') }}</span></template></el-table-column>
         <el-table-column :label="$t('common.source')" width="190"><template #default="{ row }"><HmTag :tone="row.source === 'auto' ? 'neutral' : 'primary'">{{ row.source_text }}</HmTag></template></el-table-column>
         <el-table-column prop="employee__label" :label="$t('reports.reportedBy')" width="110"><template #default="{ row }">{{ row.employee__label || (row.source === 'auto' ? $t('common.equipment') : '—') }}</template></el-table-column>
+        <el-table-column prop="by" :label="$t('reports.enteredBy')" width="110" show-overflow-tooltip><template #default="{ row }">{{ row.by || '—' }}</template></el-table-column>
         <el-table-column v-for="f in cfCols" :key="f.name" :label="f.label" min-width="90" :data-test="'rep-cf-' + f.name"><template #default="{ row }">{{ cfText(f, row) }}</template></el-table-column>
+        <el-table-column v-if="canFix()" label="" width="100" align="center"><template #default="{ row }">
+          <span :title="fixLocked(row.wo_status) ? $t('reports.correctLocked') : ''"><el-button link type="primary" size="small" :disabled="fixLocked(row.wo_status)" data-test="rep-fix" @click.stop="openFix(row, row.wo_status)">{{ $t('reports.correctQty') }}</el-button></span>
+        </template></el-table-column>
       </el-table>
       <div class="pg"><el-pagination v-model:current-page="page" :page-size="50" :total="total" layout="total, prev, pager, next" @current-change="loadList" /></div>
     </HmCard>
@@ -79,10 +84,19 @@
     <el-dialog v-model="man.open" :title="$t('reports.manualReport')" width="min(560px, 96vw)" append-to-body data-test="rep-manual-dlg">
       <el-form label-width="96px">
         <el-form-item :label="$t('common.operation')" required>
-          <el-select v-model="man.wo_op" filterable style="width:100%" data-test="rep-manual-op"><el-option v-for="o in man.ops" :key="o.id" :value="o.id" :label="`${o.work_order__label} · ${o.seq} ${o.process__label || ''}`" /></el-select></el-form-item>
+          <el-select v-model="man.wo_op" filterable style="width:100%" data-test="rep-manual-op"><el-option v-for="o in man.ops" :key="o.id" :value="o.id" :label="opLabel(o)" :disabled="notMine(o)" /></el-select>
+          <div v-if="manOp" class="muted small fh"><template v-if="manOp.assignee">{{ $t('mesStation.givenTo', [manOp.assignee__label || '']) }} · </template>{{ manOp.act_start ? $t('reports.manualStarted', [String(manOp.act_start).slice(5, 16)]) : $t('reports.manualNotStarted') }}</div></el-form-item>
+        <el-form-item :label="$t('reports.reportedBy')" required>
+          <RefSelect v-if="anyone" :key="'e' + man.n" v-model="man.employee" entity="employee" :label="man.empLabel" data-test="rep-manual-emp" />
+          <span v-else data-test="rep-manual-me">{{ man.empLabel || $t('reports.noEmployeeBound') }}</span></el-form-item>
         <el-form-item :label="$t('common.good')"><el-input-number v-model="man.good" :min="0" data-test="rep-manual-good" /></el-form-item>
         <el-form-item :label="$t('common.defective')"><el-input-number v-model="man.ng" :min="0" data-test="rep-manual-ng" /></el-form-item>
         <el-form-item v-if="man.ng" :label="$t('common.defect')"><el-select v-model="man.defect" clearable style="width:100%"><el-option v-for="x in man.defects" :key="x.id" :value="x.id" :label="`${x.code} ${x.name}`" /></el-select></el-form-item>
+        <template v-if="canCorrect && manOp">
+          <el-form-item :label="$t('reports.backfillStart')"><el-date-picker v-model="man.start" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" style="width:100%" data-test="rep-manual-start" /></el-form-item>
+          <el-form-item :label="$t('reports.backfillEnd')"><el-date-picker v-model="man.end" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" :placeholder="$t('reports.backfillNow')" style="width:100%" data-test="rep-manual-end" />
+            <div class="muted small fh">{{ $t('reports.backfillHint') }}</div></el-form-item>
+        </template>
       </el-form>
       <CfInputs ref="manCf" v-model="man.cf" entity="report" />
       <template #footer><el-button @click="man.open = false">{{ $t('common.cancel') }}</el-button>
@@ -97,9 +111,27 @@
         <el-table-column :label="$t('common.good')" width="70" align="right"><template #default="{ row }"><span class="hm-num">{{ row.qty_good }}</span></template></el-table-column>
         <el-table-column :label="$t('common.defective')" width="70" align="right"><template #default="{ row }"><span class="hm-num" :class="{ bad: row.qty_ng }">{{ row.qty_ng }}</span></template></el-table-column>
         <el-table-column :label="$t('common.source')" width="180"><template #default="{ row }">{{ row.source_text }}</template></el-table-column>
-        <el-table-column label="" width="70"><template #default><el-button link type="primary" size="small">{{ $t('common.details2') }}</el-button></template></el-table-column>
+        <el-table-column label="" :width="canFix() ? 160 : 70"><template #default="{ row }"><el-button link type="primary" size="small">{{ $t('common.details2') }}</el-button>
+          <span v-if="canFix()" :title="fixLocked(row.wo_status) ? $t('reports.correctLocked') : ''"><el-button link type="primary" size="small" :disabled="fixLocked(row.wo_status)" data-test="rep-fix" @click.stop="openFix(row, row.wo_status)">{{ $t('reports.correctQty') }}</el-button></span>
+        </template></el-table-column>
       </el-table>
     </el-drawer>
+
+    <!-- Correct the quantities of a report (PUT /api/e/report/{id}: the server keeps the operation totals and the report's pending NCR in step, audits
+         the change with the reason, and refuses with a 409 reason when the work order is completed / closed / cancelled or a total would break the rules) -->
+    <el-dialog v-model="fix.open" :title="$t('reports.correctQtyTitle', [fix.code])" width="min(520px, 96vw)" append-to-body data-test="rep-fix-dlg">
+      <p class="muted small">{{ fix.what }}</p>
+      <p class="small" data-test="rep-fix-now">{{ $t('reports.correctNow', [fix.g0, fix.n0]) }}</p>
+      <el-form label-width="96px" class="mt-s">
+        <el-form-item :label="$t('common.good')"><el-input-number v-model="fix.good" :min="0" :precision="0" data-test="rep-fix-good" /></el-form-item>
+        <el-form-item :label="$t('common.defective')"><el-input-number v-model="fix.ng" :min="0" :precision="0" data-test="rep-fix-ng" /></el-form-item>
+        <el-form-item :label="$t('reports.correctReason')" required>
+          <el-input v-model="fix.reason" type="textarea" :rows="2" maxlength="200" :placeholder="$t('reports.correctReasonPh')" data-test="rep-fix-reason" /></el-form-item>
+      </el-form>
+      <p class="muted small">{{ $t('reports.correctNote') }}</p>
+      <template #footer><el-button @click="fix.open = false">{{ $t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="fix.busy" :disabled="!fixReady" data-test="rep-fix-submit" @click="submitFix">{{ $t('common.ok') }}</el-button></template>
+    </el-dialog>
 
     <!-- Detail -->
     <el-drawer v-model="detOpen" :title="det ? $t('reports.productionReport0', [det.item.code]) : $t('reports.productionReportDetails')" size="min(860px, 96vw)" destroy-on-close data-test="rep-detail">
@@ -108,6 +140,9 @@
           <HmTag :tone="det.item.source === 'auto' ? 'neutral' : 'primary'" data-test="rep-source">{{ det.item.source_text }}</HmTag>
           <HmTag v-if="det.fai" :tone="det.fai.ok ? 'ok' : 'warn'">{{ det.fai.ok ? $t('reports.firstArticleReleased') : $t('bizkit.firstArticleNotReleased') }}</HmTag>
           <span class="grow" />
+          <span v-if="canFix()" :title="fixLocked(det.work_order?.status) ? $t('reports.correctLocked') : ''"><el-button size="small" :disabled="fixLocked(det.work_order?.status)" data-test="rep-fix-detail"
+            @click="openFix(det.item, det.work_order?.status)">{{ $t('reports.correctQty') }}</el-button></span>
+          <RecordHistory entity="report" :id="det.item.id" :title="det.item.code" />
           <el-button size="small" v-if="det.work_order" @click="router.push('/e/work_order?id=' + det.work_order.id)">{{ $t('common.workOrder') }}</el-button>
           <el-button size="small" v-if="det.parts.length" @click="router.push('/trace?sn=' + det.parts[0].sn)">{{ $t('common.trace') }}</el-button>
         </div>
@@ -119,7 +154,8 @@
           <el-descriptions-item :label="$t('common.quantity')"><b class="hm-num">{{ $t('reports.good0', [det.item.qty_good]) }}</b> · <span :class="{ bad: det.item.qty_ng }">{{ $t('reports.defective0', [det.item.qty_ng]) }}</span></el-descriptions-item>
           <el-descriptions-item :label="$t('reports.productionPeriod')"><span class="hm-num">{{ det.item.start }} – {{ fmtTime(det.item.end, 'time') }}</span></el-descriptions-item>
           <el-descriptions-item :label="$t('reports.enteredAt')"><span class="hm-num">{{ det.entered_at }}</span><span v-if="det.updated_at !== det.entered_at" class="muted small">{{ $t('reports.lastAdded0', [fmtTime(det.updated_at, 'time')]) }}</span></el-descriptions-item>
-          <el-descriptions-item :label="$t('common.operator')" data-test="rep-operator">{{ det.operator.text }}</el-descriptions-item>
+          <el-descriptions-item :label="$t('reports.reportedBy')" data-test="rep-operator">{{ det.operator.text }}</el-descriptions-item>
+          <el-descriptions-item :label="$t('reports.enteredBy')" data-test="rep-entered-by">{{ det.operator.entered_by || '—' }}</el-descriptions-item>
           <el-descriptions-item v-for="f in cfCols" :key="f.name" :label="f.label">{{ cfText(f, det.item) }}</el-descriptions-item>
         </el-descriptions>
 
@@ -154,9 +190,11 @@ import { $t } from '../i18n';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { askAi, registerAiActions } from '../ai';
-import { ent, get, tok } from '../api';
+import { ent, get, put, session, tok } from '../api';
 import { newKey, submitReport } from '../components/biz/bizkit';
 import CfInputs from '../impl/CfInputs.vue';
+import RecordHistory from '../components/RecordHistory.vue';
+import RefSelect from '../components/RefSelect.vue';
 import { can, entPerm } from '../perm';
 import { ElMessage } from 'element-plus';
 import InstructionPanel from '../components/biz/InstructionPanel.vue';
@@ -165,7 +203,7 @@ import { fmtNum, fmtTime } from '../design';
 const router = useRouter(), route = useRoute();
 const RANGES = [{ v: 'today', l: $t('common.today') }, { v: '24', l: $t('coplan.last24H') }, { v: '72', l: $t('reports.last3Days') }, { v: '168', l: $t('reports.last7Days') }];
 const WST: Record<string, string> = { released: $t('common.released'), in_progress: $t('common.inProduction'), completed: $t('gantt.completed'), closed: $t('common.off') };
-const mode = ref<'group' | 'list'>((route.query.mode as any) || 'group'), range = ref('24'), src = ref(''), kw = ref('');
+const mode = ref<'group' | 'list'>((route.query.mode as any) || 'group'), range = ref('24'), src = ref(''), kw = ref(String(route.query.q || ''));
 const g = ref<any>(null), loading = ref(false), list = ref<any[]>([]), total = ref(0), page = ref(1);
 const opened = ref(new Set<string>()), interval = ref(60);
 const recOpen = ref(false), recs = ref<any[]>([]), recTitle = ref(''), recNote = ref('');
@@ -177,7 +215,10 @@ const qs = () => {
   if (src.value) p.set('source', src.value);
   return p;
 };
-const rangeText = computed(() => RANGES.find((r) => r.v === range.value)?.l);
+// Reports of one work order (from its detail page): all of them, whatever the time range says
+const wo = reactive<{ id: number; code: string }>({ id: Number(route.query.f_work_order) || 0, code: '' });
+function clearWo() { wo.id = 0; wo.code = ''; page.value = 1; load(); }
+const rangeText = computed(() => (wo.id ? undefined : RANGES.find((r) => r.v === range.value)?.l));
 const autoN = computed(() => (g.value?.groups || []).reduce((a: number, w: any) => a + w.ops.reduce((b: number, o: any) => b + o.devices.reduce((c: number, d: any) => c + (d.sources.auto || 0), 0), 0), 0));
 const manualN = computed(() => (g.value?.total.records || 0) - autoN.value);
 const key = (o: any) => String(o.wo_op);
@@ -188,6 +229,7 @@ async function load() {
   loading.value = true;
   try {
     const p = qs(); if (kw.value) p.set('q', kw.value);
+    if (wo.id) { p.delete('day'); p.set('hours', '876000'); p.set('work_order', String(wo.id)); }
     g.value = await get('/api/reports/grouped?' + p);
     const ivs = g.value.groups.flatMap((w: any) => w.ops.flatMap((o: any) => o.devices.map((d: any) => d.interval_min))).filter(Boolean);
     if (ivs.length) interval.value = ivs[0];
@@ -195,12 +237,17 @@ async function load() {
     if (mode.value === 'list') await loadList();
   } finally { loading.value = false; }
 }
+function search() { page.value = 1; load(); }
 async function loadList() {
-  const p = qs(); p.set('page', String(page.value)); p.set('size', '50');
+  const p = qs(); p.set('page', String(page.value)); p.set('size', '50'); if (kw.value.trim()) p.set('q', kw.value.trim());
+  if (wo.id) { p.delete('day'); p.delete('hours'); p.set('work_order', String(wo.id)); }
   const r = await get('/api/reports/list?' + p);
   list.value = r.items; total.value = r.total;
+  if (wo.id && !wo.code) wo.code = r.items[0]?.work_order__label || (await get('/api/e/work_order/' + wo.id, true).catch(() => null))?.item?.code || '';
 }
+let lastRec: any[] = [];
 async function openRecords(w: any, o: any, d: any) {
+  lastRec = [w, o, d];
   const p = qs(); p.set('wo_op', String(o.wo_op)); if (d.equipment) p.set('equipment', String(d.equipment)); p.set('size', '200');
   const r = await get('/api/reports/list?' + p);
   recs.value = d.equipment ? r.items : r.items.filter((x: any) => !x.equipment && x.source === Object.keys(d.sources)[0]);
@@ -215,9 +262,23 @@ const cfCols = computed(() => (ent('report')?.fields || []).filter((f: any) => f
 const cfText = (f: any, r: any) => { const v = r?.[f.name]; if (v === null || v === undefined || v === '') return '—'; return f.t === 'ref' ? r[f.name + '__label'] || v : f.enum?.[v] || v; };
 const man = reactive<any>({ open: false, ops: [], defects: [], wo_op: null, good: 0, ng: 0, defect: null, cf: {}, busy: false, key: '' });
 const manCf = ref<any>(null);
+// Correct reports, report for somebody else, enter work done earlier: a permission of its own (execution.report.correct)
+const canCorrect = can('execution.report.correct');
+const manOp = computed(() => man.ops.find((o: any) => o.id === man.wo_op));
+// Reporting settings: is an assigned operation reported by its assignee only? Without that rule, or with the permission above, anybody can be picked as the reporter
+const ownerOnly = ref(true), anyone = computed(() => canCorrect || !ownerOnly.value);
+const notMine = (o: any) => !anyone.value && !!o.assignee && o.assignee !== session.user?.employee;
+const emp0 = () => (session.user?.employee ? { employee: session.user.employee, empLabel: session.user?.name || '' } : { employee: null, empLabel: '' });
+watch(() => man.wo_op, () => {          // the assignee is the reporter to start with
+  if (anyone.value) Object.assign(man, manOp.value?.assignee ? { employee: manOp.value.assignee, empLabel: manOp.value.assignee__label || '' } : emp0(), { n: (man.n || 0) + 1 });
+});
+const opLabel = (o: any) => `${o.work_order__label} · ${o.seq} ${o.process__label || ''}` + (notMine(o) ? ` (${$t('mesStation.givenTo', [o.assignee__label || ''])})` : '');
 async function openManual() {
-  Object.assign(man, { open: true, wo_op: null, good: 0, ng: 0, defect: null, cf: {}, busy: false, key: newKey('rep') });
-  man.ops = (await get('/api/e/wo_op?size=200')).items.filter((o: any) => ['ready', 'running'].includes(o.status));
+  Object.assign(man, { open: true, wo_op: null, good: 0, ng: 0, defect: null, cf: {}, busy: false, key: newKey('rep'), n: (man.n || 0) + 1, start: null, end: null,
+    ...emp0() });
+  const [run, ready, rr] = await Promise.all([...['running', 'ready'].map((st) => get(`/api/e/wo_op?size=200&f_status=${st}`)), get('/api/production/report_rules')]);          // operations that can be reported
+  ownerOnly.value = rr.rules.require_owner;
+  man.ops = [...run.items, ...ready.items].sort((a: any, b: any) => +notMine(a) - +notMine(b));
   if (man.ops.length === 1) man.wo_op = man.ops[0].id;
   if (!man.defects.length) man.defects = (await get('/api/e/defect_code?size=50&sort=code')).items;
 }
@@ -226,9 +287,35 @@ async function submitManual() {
   if (miss.length) { ElMessage.warning($t('common.required') + miss.join($t('common.k42'))); return; }
   man.busy = true;
   try {
-    const r = await submitReport({ wo_op: man.wo_op, qty_good: man.good, qty_ng: man.ng, defect: man.defect, source: 'manual', ...man.cf }, man.key);
+    const r = await submitReport({ wo_op: man.wo_op, qty_good: man.good, qty_ng: man.ng, defect: man.defect, source: 'manual',
+      ...(anyone.value ? { employee: man.employee || undefined } : {}), ...(canCorrect && man.start ? { start: man.start, end: man.end || undefined } : {}), ...man.cf }, man.key);
     if (r) { man.open = false; await load(); }
   } finally { man.busy = false; }
+}
+
+// Correct quantities: for users who may update reports; not on a completed / closed / cancelled work order (the server refuses those too)
+const canFix = () => can(entPerm('report', 'update')) && canCorrect;
+const fixLocked = (st?: string) => ['completed', 'closed', 'cancelled'].includes(st || '');
+const fix = reactive<any>({ open: false, id: 0, code: '', what: '', g0: 0, n0: 0, good: 0, ng: 0, reason: '', busy: false });
+const fixReady = computed(() => !!fix.reason.trim() && (fix.good !== fix.g0 || fix.ng !== fix.n0));
+function openFix(r: any, st?: string) {
+  if (fixLocked(st)) return;
+  const g0 = r.qty_good || 0, n0 = r.qty_ng || 0;
+  Object.assign(fix, { open: true, id: r.id, code: r.code, what: [r.work_order__label, r.process__label].filter(Boolean).join(' · '), g0, n0, good: g0, ng: n0, reason: '', busy: false });
+}
+async function submitFix() {
+  fix.busy = true;
+  try {
+    await put(`/api/e/report/${fix.id}`, { qty_good: fix.good ?? 0, qty_ng: fix.ng ?? 0, reason: fix.reason.trim() });
+  } catch {
+    fix.busy = false;          // refused: api.ts shows the server's reason as it is; the dialog stays open
+    return;
+  }
+  fix.open = false; fix.busy = false;
+  ElMessage.success($t('reports.correctDone', [fix.good ?? 0, fix.ng ?? 0]));
+  await load();
+  if (recOpen.value && lastRec.length) await openRecords(lastRec[0], lastRec[1], lastRec[2]);
+  if (detOpen.value && det.value?.item?.id === fix.id) await openDetail({ id: fix.id });
 }
 
 const off = registerAiActions('row', [
@@ -260,7 +347,7 @@ onMounted(async () => { await load(); if (route.query.id) openDetail({ id: route
 .muted { color: var(--hm-text-3); } .small { font-size: var(--hm-fs-2xs); }
 .pg { display: flex; justify-content: flex-end; padding: 8px 12px; }
 .dhead { display: flex; gap: 8px; align-items: center; }
-.mt-s { margin-top: 12px; }
+.mt-s { margin-top: 12px; } .fh { line-height: 1.5; width: 100%; }
 .cast { display: flex; flex-wrap: wrap; gap: 8px; }
 .ch { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--hm-border); border-radius: var(--hm-r-sm); background: var(--hm-surface-2); min-width: 150px; }
 .ch small { color: var(--hm-text-3); }

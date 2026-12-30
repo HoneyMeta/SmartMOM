@@ -50,8 +50,8 @@ def build_app():
     app.include_router(home.router)
     app.include_router(home_feed.router)
     # 4.7 业务深化：质量/报工闸门、带约束排产、报工记录与工位终端与工人日报、追溯对账、知识库图纸（gates 要在 warehouse 之后导入，它包住出入库钩子）
-    from .services import drawings, gates, rag, scheduling, shopfloor, trace_recon
-    for r in (gates.router, scheduling.router, shopfloor.router, trace_recon.router, drawings.router, rag.router):   # rag：知识库问答（独立 RAG 服务的转发层）
+    from .services import drawings, gates, rag, report_rules, scheduling, shopfloor, trace_recon
+    for r in (gates.router, report_rules.router, scheduling.router, shopfloor.router, trace_recon.router, drawings.router, rag.router):   # rag：知识库问答（独立 RAG 服务的转发层）
         app.include_router(r)
     from .services import exec as exec_m5
     exec_m5.install(app)     # 5.0 现场执行与质量合规：标签 / 包装发运 / 委外 / 备件 / 文件受控 ECN / 量检具 / PFMEA 控制计划 / MSA / 客诉 / 电子签名

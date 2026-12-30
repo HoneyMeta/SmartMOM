@@ -212,6 +212,8 @@ ok('D3 下发', get('wo_op', id=ops[5]['id'])['dispatch'] == 'sent')
 act('wo_op', ops[5]['id'], 'accept')
 ok('D4 接收', get('wo_op', id=ops[5]['id'])['dispatch'] == 'accepted')
 n_andon = len(rows('andon'))
+ok('D5a 没有派出去的工序不能拒收', raises(lambda: act('wo_op', ops[6]['id'], 'reject', {'reason': 'equipment'}), 409)[0])
+act('wo_op', ops[6]['id'], 'send', {'assignee': rec[0]['employee']})
 act('wo_op', ops[6]['id'], 'reject', {'reason': 'equipment', 'note': '主轴报警'})
 ok('D5 拒收（设备异常）：退回计划员并触发安灯', get('wo_op', id=ops[6]['id'])['dispatch'] == 'rejected' and len(rows('andon')) == n_andon + 1)
 ok('D6 拒收要选原因', raises(lambda: act('wo_op', ops[7]['id'], 'reject', {}))[0])
@@ -576,7 +578,7 @@ ok('P11 SPC 判异处置开 NCR', BD.spc_dispose({'char': 'BORE_DIA', 'station':
 # ───────────────────────── Q ─────────────────────────
 section('Q 不合格品处置回写工序 / 工单数量')
 from smartmom.schema import audit_t  # noqa: E402
-from smartmom.services import gates as GT  # noqa: E402
+from smartmom.services import gates as GT, report_rules  # noqa: E402
 NCR_LINK = 'report' in TABLES['ncr'].c        # 修复前 ncr 没有"报工记录"这一列
 
 
@@ -600,6 +602,7 @@ def op_(oid):
     return get('wo_op', id=oid)
 
 
+report_rules.rules_put({'require_start': False}, ADMIN)          # 这一段看数量，不看开工（先开工再报工由 report_rules_check 查）
 QW, QO = wo_new(10)
 r1 = rep(QO[0]['id'], 8, 2)
 n1 = ncr_last(QW)
@@ -682,7 +685,7 @@ section('R 报工记录改数量同步工序累计')
 def rep_upd(rid, data):
     """通用接口改报工记录；返回 None（改成了）或拦下的原因。"""
     try:
-        crud.update_('report', rid, data, ADMIN)
+        crud.update_('report', rid, {'reason': '数量报错', **data}, ADMIN)
         return None
     except HTTPException as ex:
         return ex.detail
@@ -730,11 +733,19 @@ det = rep_upd(ra['id'], {'wo_op': RO[1]['id']})
 ok('R8 报工记录的工序不能改（数量已经计入原工序）', det and op_(RO[0]['id'])['qty_good'] == 7 and get('report', id=ra['id'])['wo_op'] == RO[0]['id'], det)
 rd = rep(RO[1]['id'], 1)
 det = rep_del(rd['id'])
-ok('R9 删除报工记录：工序累计减回去（下道合格 7 → 6）', det is None and op_(RO[1]['id'])['qty_good'] == 6, (det, op_(RO[1]['id'])['qty_good']))
+ok('R9 有数量的报工记录不能删除，提示改成 0', det and '更正数量' in str(det) and op_(RO[1]['id'])['qty_good'] == 7, (det, op_(RO[1]['id'])['qty_good']))
+try:
+    crud.update_('report', rd['id'], {'qty_good': 0}, ADMIN)
+    det = None
+except HTTPException as ex:
+    det = ex.detail
+ok('R9a 更正数量不写原因：拦下', det and '原因' in str(det) and op_(RO[1]['id'])['qty_good'] == 7, det)
+det = rep_upd(rd['id'], {'qty_good': 0})
+ok('R9b 改成 0：工序累计减回去（下道合格 7 → 6），记录还在', det is None and op_(RO[1]['id'])['qty_good'] == 6 and get('report', id=rd['id']), (det, op_(RO[1]['id'])['qty_good']))
 act('work_order', RW, 'close')
 det = rep_upd(ra['id'], {'qty_good': 4})
 det2 = rep_del(ra['id'])
-ok('R10 工单已关闭：不能改数量、不能删，提示原因', det and '已关闭' in str(det) and det2 and '已关闭' in str(det2) and get('report', id=ra['id'])['qty_good'] == 5, (det, det2))
+ok('R10 工单已关闭：不能改数量、不能删，提示原因', det and '已关闭' in str(det) and det2 and '不能删除' in str(det2) and get('report', id=ra['id'])['qty_good'] == 5, (det, det2))
 
 print()
 passed = sum(1 for _, x in results if x)

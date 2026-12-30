@@ -98,12 +98,16 @@
         </p>
         <div data-tour="ent-children"><template v-for="(items, child) in detail.children" :key="child">
           <h4 class="child-h">{{ ent(child as string)?.label }} <small>{{ $t('common.n03', [items.length]) }}</small>
-            <el-button v-if="!ent(child as string)?.internal && can(entPerm(child as string, 'create'))" size="small" link type="primary" @click="addChild(child as string)">{{ $t('entityPage.new2') }}</el-button></h4>
-          <el-table :data="items" size="small" border max-height="360">
+            <el-button v-if="child !== 'report' && !ent(child as string)?.internal && can(entPerm(child as string, 'create'))" size="small" link type="primary" @click="addChild(child as string)">{{ $t('entityPage.new2') }}</el-button>
+            <el-button v-if="kidLink(child as string)" size="small" link type="primary" :data-test="'kid-link-' + child" @click="router.push(kidLink(child as string)!.to)">{{ kidLink(child as string)!.label }}</el-button></h4>
+          <p v-if="kidLink(child as string)?.note" class="small muted kid-note">{{ kidLink(child as string)!.note }}</p>
+          <el-table :data="items" size="small" border max-height="360" :class="{ 'kid-open': child === 'report' }" @row-click="(r: any) => kidOpen(child as string, r)">
             <el-table-column v-for="f in childCols(child as string)" :key="f.name" :label="f.label" :min-width="colWidth(f)">
               <template #default="{ row }"><Cell :f="f" :row="row" /></template>
             </el-table-column>
-            <el-table-column v-if="Object.keys(ent(child as string)?.actions || {}).length || !ent(child as string)?.internal" label="" :width="kidActW(child as string)" fixed="right">
+            <el-table-column v-if="child === 'report'" label="" width="80" fixed="right"><template #default="{ row }">
+              <el-button link type="primary" size="small" data-test="kid-report-open" @click.stop="kidOpen('report', row)">{{ $t('common.details2') }}</el-button></template></el-table-column>
+            <el-table-column v-else-if="Object.keys(ent(child as string)?.actions || {}).length || !ent(child as string)?.internal" label="" :width="kidActW(child as string)" fixed="right">
               <template #default="{ row }">
                 <!-- At most two action buttons in the row; the rest go into "More", so Edit / Delete never get pushed out of the cell -->
                 <el-button v-for="[a, lab] in kidActs(child as string, row).main" :key="a" link type="primary" size="small" :data-test="'kid-act-' + a" @click="doAction(child as string, row, a, lab)">{{ lab }}</el-button>
@@ -210,7 +214,7 @@ import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'v
 import { useRoute, useRouter } from 'vue-router';
 import { aiOn } from '../ai';
 import { askAssistant, canWrite, del, ent, get, post, put, session, setAssistantRecord, tok } from '../api';
-import { actPerm, can, entPerm } from '../perm';
+import { actPerm, can, entPerm, pagePerm } from '../perm';
 import { resetWidths } from '../tableResize';
 import { density, pillPx, widest } from '../tableWidth';
 import RefSelect from '../components/RefSelect.vue';
@@ -300,11 +304,23 @@ const childCols = (c: string) => {
 };
 // Row actions in a detail table: available + permitted ones; two fit in the cell, more than two → the first one plus a "More" menu
 function kidActs(child: string, row: any) {
+  if (KID_PLACE.has(child)) return { main: [], more: [], labels: {} as Record<string, string> };
   const all = Object.entries(acts(child, row)).filter(([a]) => can(actPerm(child, a))) as [string, string][];
   const n = all.length <= 2 ? all.length : 1;
   return { main: all.slice(0, n), more: all.slice(n), labels: Object.fromEntries(all) };
 }
-const kidActW = (child: string) => (Object.keys(ent(child)?.actions || {}).length ? 210 : 120);
+const kidActW = (child: string) => (Object.keys(ent(child)?.actions || {}).length && !KID_PLACE.has(child) ? 210 : 120);
+// Work order detail: the operations are dispatched on the dispatch page and worked at the workstation or on the phone; reports are looked up here, corrected on the
+// production report page (quantity + reason). So these lines carry no work buttons of their own, only the way to the page that does.
+const KID_PLACE = new Set(['wo_op', 'report']);
+function kidLink(child: string): { to: string; label: string; note?: string } | null {
+  if (props.entity !== 'work_order') return null;
+  const code = encodeURIComponent(detail.value?.item?.code || '');
+  if (child === 'wo_op' && can(pagePerm('/mes/dispatch'))) return { to: '/mes/dispatch?q=' + code, label: $t('entityPage.goDispatch'), note: $t('entityPage.dispatchNote') };
+  if (child === 'report' && can(pagePerm('/e/report'))) return { to: '/e/report?mode=list&f_work_order=' + detail.value?.item?.id, label: $t('entityPage.goReports'), note: $t('entityPage.reportNote') };
+  return null;
+}
+function kidOpen(child: string, row: any) { if (child === 'report') router.push('/e/report?id=' + row.id); }
 
 const Cell = defineComponent({
   props: { f: Object, row: Object, full: Boolean },
@@ -347,6 +363,11 @@ function tabQuery(qs: URLSearchParams, k: string) {
 function baseQuery(qs: URLSearchParams) {
   for (const [k, v] of Object.entries(filters)) if (v !== '' && v !== null && v !== undefined) qs.set('f_' + k, v);
   for (const [k, v] of Object.entries(route.query)) if (k.startsWith('f_') && !qs.has(k)) qs.set(k, String(v));
+  return finished(qs);
+}
+// Work orders "completed": also the ones that reached the planned quantity by manual reports and wait to be closed ("Production complete")
+function finished(qs: URLSearchParams) {
+  if (props.entity === 'work_order' && qs.get('f_status') === 'completed') { qs.delete('f_status'); qs.set('view', 'finished'); }
   return qs;
 }
 async function loadCounts() {
@@ -556,8 +577,15 @@ const ACTION_WHEN: Record<string, (r: any) => boolean> = {
   'work_order.close': (r) => ['in_progress', 'completed', 'released'].includes(r.status),
   // work order operations: assign only while not yet sent (or after a rejection / a recall) and not started; recall before the start;
   // "send" is the same as "dispatch" here (dispatch = assign and send), so it is not shown twice. Same rule on the server (mes_ext/floor.assign_block)
-  'wo_op.dispatch': (r) => !['done', 'running'].includes(r.status) && !r.act_start && [null, undefined, '', 'pending', 'rejected'].includes(r.dispatch),
+  'wo_op.dispatch': (r) => r.status !== 'done' && (!(r.act_start || r.status === 'running') || !r.assignee || r.dispatch === 'rejected') && [null, undefined, '', 'pending', 'rejected'].includes(r.dispatch),
   'wo_op.send': () => false,
+  'wo_op.reassign': (r) => r.status !== 'done' && ['sent', 'accepted', 'paused'].includes(r.dispatch),
+  'wo_op.start': (r) => !['done', 'running'].includes(r.status) && !['paused', 'rejected', 'terminated'].includes(r.dispatch),
+  'wo_op.accept': (r) => r.dispatch === 'sent' && !r.act_start && !['running', 'done'].includes(r.status),
+  'wo_op.reject': (r) => r.dispatch === 'sent' && !r.act_start && !['running', 'done'].includes(r.status),
+  'wo_op.pause': (r) => r.status !== 'done' && !['paused', 'terminated'].includes(r.dispatch),
+  'wo_op.resume': (r) => r.dispatch === 'paused' && r.status !== 'done',
+  'wo_op.terminate': (r) => r.status !== 'done' && r.dispatch !== 'terminated',
   'wo_op.recall': (r) => !['done', 'running'].includes(r.status) && !r.act_start && ['sent', 'accepted'].includes(r.dispatch),
   'ncr.rework': (r) => r.status !== 'closed', 'ncr.scrap': (r) => r.status !== 'closed', 'ncr.concession': (r) => r.status !== 'closed', 'ncr.close': (r) => r.status !== 'closed',
   'repair_order.assign': (r) => r.status === 'reported', 'repair_order.start': (r) => ['reported', 'assigned'].includes(r.status),
@@ -658,6 +686,7 @@ async function saveValues() {
 function exportCsv() {
   const qs = new URLSearchParams({ q: q.value, token: tok() });
   for (const [k, v] of Object.entries(filters)) if (v) qs.set('f_' + k, v);
+  finished(qs);
   window.open(`/api/e/${props.entity}.csv?${decodeURIComponent(qs.toString())}`);
 }
 let keepCtx = false;
@@ -691,6 +720,7 @@ onMounted(() => {
 <style scoped>
 .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; } .grow { flex: 1; }
 .ent-stamp { margin: 8px 2px 0; }
+.kid-note { margin: -2px 0 6px; } .kid-open :deep(tbody tr) { cursor: pointer; }
 .child-h { margin: 18px 0 6px; font-size: var(--hm-fs-md); display: flex; align-items: center; gap: 8px; } .child-h small { color: var(--hm-text-3); font-weight: 400; font-size: var(--hm-fs-xs); }
 .ent-q { width: calc(220px * var(--hm-scale)); } .ent-f { width: calc(132px * var(--hm-scale)); }
 .ent-card { margin-top: var(--hm-gap); padding: 0; overflow: hidden; }

@@ -65,6 +65,7 @@ from smartmom.app import build_app  # noqa: E402
 APP = build_app()
 seed.run()
 from smartmom.bp import labels as L, policy, prep, quality as Q, queries  # noqa: E402
+from smartmom.services import report_rules  # noqa: E402
 from smartmom.mdm import settings as MS  # noqa: E402
 from smartmom.schema import BY_NAME, TABLES  # noqa: E402
 from smartmom.schema_bp import ENTITIES_BP  # noqa: E402
@@ -583,6 +584,7 @@ def pin_qty(r):
 WM_ = new('work_order', {'product': P1, 'qty': 10, 'line': LINE['id']})          # default route R1: PROC -> PROC2, reported by hand
 act('work_order', WM_, 'release')
 om_ = rows('wo_op', order=TABLES['wo_op'].c.seq, work_order=WM_)
+report_rules.rules_put({'require_start': False}, ADMIN)          # quantities are checked here; "start before reporting" has its own suite (report_rules_check)
 for oid, g in ((om_[0]['id'], 8), (om_[1]['id'], 6)):
     rr = asgi('POST', '/api/production/report', {'wo_op': oid, 'qty_good': g, 'qty_ng': 0})
     assert rr['status'] == 200, rr

@@ -175,6 +175,10 @@ def x_create(c, p, who, source):
     g = crud.guard(ent, 'create', dict(data), user)
     if g is not None:
         return {'entity': ent, 'id': None, 'code': '', 'link': f'/e/{ent}', 'text': str(g.get('msg') or _tr('已提交审批流程'))}
+    if ent == 'report':          # 报工记录 = 正式报工（检查报工规则、累加到工序），不是只写一条记录
+        from . import gates
+        r = gates.submit_report(c, data, user or {'username': str(who), 'name': str(who)})
+        return {'entity': ent, 'id': r['id'], 'code': r['code'], 'link': ops._link(ent, r['id']), 'ids': [r['id']], 'how': 'created', 'text': r['msg']}
     try:
         rid = db.insert_safe(c, ent, data)
     except sa.exc.IntegrityError as ex:
