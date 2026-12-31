@@ -358,6 +358,13 @@ ok('his from now on', o['assignee'] == W['employee'] and o['dispatch'] == 'accep
 rep('he reports the rest', a, 3)
 do('somebody else only by reassigning', a, 'dispatch', PL, 409, assignee=L['employee'])
 do('reassign', a, 'reassign', PL, assignee=L['employee'])
+# a person from the shift plan, not dispatched yet, and the machine starts: reassign; started by an account without an employee: assign
+for o_, act, who_, st in ((b, 'dispatch', None, 'accepted'), (a, 'reassign', W['employee'], 'pending')):
+    with db.engine.begin() as c:
+        db.update(c, 'wo_op', o_, {'status': 'running', 'act_start': db.clock.now(), 'assignee': who_, 'dispatch': st}, raw=True)
+    do('the other way is closed', o_, 'reassign' if act == 'dispatch' else 'dispatch', PL, 409, assignee=L['employee'])
+    do(act, o_, act, PL, assignee=L['employee'])
+    ok('assigned and running', (item('wo_op', o_)['assignee'], item('wo_op', o_)['dispatch'], item('wo_op', o_)['status']) == (L['employee'], 'accepted', 'running'), item('wo_op', o_))
 # the general interface is no way around the rules, and what it takes counts towards the operation
 w, a, b = order(10)
 js = call('general interface: not started', 'POST', '/api/e/report', {'wo_op': a, 'qty_good': 2}, W, 409)

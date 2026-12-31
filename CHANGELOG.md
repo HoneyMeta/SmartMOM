@@ -27,8 +27,8 @@ No new packages.
 - Several tasks at once: as recommended (skill, shift, open tasks) or all to one person. A task somebody rejected is not
   offered to the same person again.
 - Withdrawing a task clears the person it was assigned to.
-- An operation nobody was assigned to can still be assigned after a machine has started it. Before, it could not be assigned
-  any more.
+- An operation that has not been dispatched can still be handed to a person after a machine has started it. Before, it could
+  neither be assigned nor reassigned any more.
 - The number next to each state no longer changes with the state you have picked.
 - Work order details show operations and reports for reading, with links to Task Dispatch and Production Reports.
 

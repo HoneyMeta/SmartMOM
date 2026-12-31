@@ -571,15 +571,16 @@ async function removeChild(child: string, row: any) {
   if (detail.value) detail.value = await get(`/api/e/${props.entity}/${detail.value.item.id}`);
 }
 
+const going = (r: any) => !!r.act_start || r.status === 'running';
 // States in which an action is available (actions not in the table are always available)
 const ACTION_WHEN: Record<string, (r: any) => boolean> = {
   'work_order.release': (r) => r.status === 'draft', 'work_order.cancel': (r) => ['draft', 'released'].includes(r.status),
   'work_order.close': (r) => ['in_progress', 'completed', 'released'].includes(r.status),
-  // work order operations: assign only while not yet sent (or after a rejection / a recall) and not started; recall before the start;
+  // work order operations: assign only while not yet sent (or after a rejection / a recall), a machine may have started it; recall before the start;
   // "send" is the same as "dispatch" here (dispatch = assign and send), so it is not shown twice. Same rule on the server (mes_ext/floor.assign_block)
-  'wo_op.dispatch': (r) => r.status !== 'done' && (!(r.act_start || r.status === 'running') || !r.assignee || r.dispatch === 'rejected') && [null, undefined, '', 'pending', 'rejected'].includes(r.dispatch),
+  'wo_op.dispatch': (r) => r.status !== 'done' && (r.dispatch === 'rejected' || (['', 'pending'].includes(r.dispatch || '') && !(r.assignee && going(r))) || (r.dispatch === 'accepted' && !r.assignee)),
   'wo_op.send': () => false,
-  'wo_op.reassign': (r) => r.status !== 'done' && ['sent', 'accepted', 'paused'].includes(r.dispatch),
+  'wo_op.reassign': (r) => r.status !== 'done' && !!r.assignee && (['sent', 'accepted', 'paused'].includes(r.dispatch) || (['', 'pending'].includes(r.dispatch || '') && going(r))),
   'wo_op.start': (r) => !['done', 'running'].includes(r.status) && !['paused', 'rejected', 'terminated'].includes(r.dispatch),
   'wo_op.accept': (r) => r.dispatch === 'sent' && !r.act_start && !['running', 'done'].includes(r.status),
   'wo_op.reject': (r) => r.dispatch === 'sent' && !r.act_start && !['running', 'done'].includes(r.status),

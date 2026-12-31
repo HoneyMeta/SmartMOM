@@ -107,7 +107,7 @@ const started = (r: any) => ['running', 'done'].includes(r?.status) || !!r?.act_
 const behalf = computed(() => !ownerOnly.value || can('execution.op.on_behalf'));
 const why = (act: string, ok: boolean, r: any) => (!can(actPerm('wo_op', act)) ? $t('perm.noPermission') : ok ? '' : started(r) && r.dispatch !== 'paused' && r.dispatch !== 'terminated' ? OS.running : DS[r.dispatch] || '');
 function ops(r: any) {
-  const d = r.dispatch, open = ['pending', 'rejected'].includes(d), out = !!r.assignee && ['sent', 'accepted', 'paused'].includes(d);
+  const d = r.dispatch, open = ['pending', 'rejected'].includes(d) || (!r.assignee && d === 'accepted'), out = !!r.assignee && (['sent', 'accepted', 'paused'].includes(d) || (d === 'pending' && started(r)));
   return [
     out ? { slot: 1, key: 'reassign', label: $t('mesDispatch.reassign'), why: why('dispatch', r.status !== 'done', r), run: () => openAssign(r, 'reassign') }
       : { slot: 1, key: 'assign', label: $t('mesDispatch.assign'), why: why('dispatch', open && r.status !== 'done' && (!started(r) || !r.assignee || d === 'rejected'), r), run: () => openAssign(r) },

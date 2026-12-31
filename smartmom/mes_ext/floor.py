@@ -157,6 +157,8 @@ def assign_block(c, op):
     if op['status'] == 'done':
         return _tr('工序已完成')
     d = op.get('dispatch') or None
+    if d in ('sent', 'accepted') and not op.get('assignee'):          # 开工的账号没有绑定员工，没记到人 = 还没派过人
+        d = None
     if op_started(op) and op.get('assignee') and d != 'rejected':          # 没派过人的（设备自动报工开的工）、被拒收的，开工后照样能派
         return _tr('工序已开工，换人请用“改派”')
     if d not in ASSIGNABLE:
@@ -240,7 +242,8 @@ def _op_reassign(c, op, body, user):
     wo = db.get(c, 'work_order', op['work_order'])
     a = employee_of(c, body.get('assignee'))
     need(a, _tr('请选择派工对象'))
-    need(op.get('assignee') and op['status'] != 'done' and op.get('dispatch') in ('sent', 'accepted', 'paused'), _tr('这个工序没有派出去的任务，请直接派工'), 409)
+    going = op_started(op) and op.get('dispatch') in (None, '', 'pending')          # 按排班预先定了人、还没派工，设备就自动开工的
+    need(op.get('assignee') and op['status'] != 'done' and (going or op.get('dispatch') in ('sent', 'accepted', 'paused')), _tr('这个工序没有派出去的任务，请直接派工'), 409)
     need(a['id'] != op['assignee'], _tr('这个工序已经派给 {n}', n=a['name']), 409)
     if not op_started(op):
         if op['dispatch'] == 'paused':          # 还没开工就暂停的：暂停记录照旧，换人以后由新的人恢复
@@ -250,7 +253,7 @@ def _op_reassign(c, op, body, user):
             _send(c, op, a['id'], user)
     else:
         need(wo and wo['status'] in ('released', 'in_progress'), _tr('工单不是已下达 / 生产中，不能派工'), 409)
-        db.update(c, 'wo_op', op['id'], {'assignee': a['id']}, raw=True)
+        db.update(c, 'wo_op', op['id'], {'assignee': a['id'], 'dispatch': 'accepted' if going else op['dispatch']}, raw=True)
         notify_employee(c, a['id'], _tr('新派工任务：{wo}-{seq}', wo=wo['code'], seq=op['seq']), _tr('接着做：已完成 {a} / {b}', a=op['qty_good'] or 0, b=op['qty_plan'] or 0),
                         link='/station', source=_tr('任务派工'))
     return {'msg': _tr('已改派给 {e}', e=f"{a['code']} {a['name']}")}
