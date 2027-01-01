@@ -1,5 +1,66 @@
 # Changelog
 
+## 2.0.11 (2027-01-01)
+
+A maintenance release: saving no longer waits for the language model, material requests are issued by lot, and the system time does
+not depend on the clocks of the machines. The first start runs two small migrations (v5003, v5004) by itself. **Back up the
+database before you upgrade.** No new packages.
+
+### Saving while the model is thinking
+
+- Submitting a shift handover, explaining a start-up check and assigning a master-data exception waited for the language model
+  with the database locked. On SQLite everybody else's saving waited as well. The text made by rules is now saved at once, and the
+  model improves it afterwards. A text somebody changed in the meantime is kept.
+- The daily count of model calls is written without holding up those who ask for it.
+
+### System time
+
+- The system works with the time of the server. Before, it followed the time in the collected data: due dates, plans and reminders
+  stood still when the machines stopped sending, and were wrong when the clock of a machine was wrong.
+- SimFactory and the replayer still set the time when they run faster than real time. They are recognized by the run number in
+  their messages, or because their time keeps running ahead. `MOM_DATA_CLOCK` = `data` or `wall` fixes one or the other, see
+  [docs/configuration.md](docs/configuration.md).
+- The top bar and the status bar call it "System time" (formerly "Data clock") and count the seconds.
+
+### Warehouse and purchasing
+
+- **Material requests are issued by lot**: the lots and locations are taken by the rules of the warehouse, each with its own stock
+  movement. Before, the whole quantity was taken from stock without a lot, which went below zero while the lots stayed where they
+  were, and the quantity that can be used came out too high. When there is not enough, the message says how much can be used.
+- A request for a work order now counts for the work order: list of materials, material cost and lot tracing.
+- Lots received on a purchase receipt get a lot record with supplier, accepted quantity and expiry date. Migration v5004 adds the
+  missing records of earlier receipts, without an expiry date.
+- Receiving: a line holds one lot. Entering a second lot used to rename what had already been counted; now it is refused, and
+  "Count again" starts the line over. The number of serial numbers is checked when the line is finished. After a short receipt
+  the rest of the order can be received again.
+- Shipping: documents other than sales deliveries are no longer shipped while a line has nothing picked.
+- Location codes are found in upper and lower case.
+
+### Inspection
+
+- Nothing is filled in beforehand. Items without limits used to be set to OK, and the first-article form proposed the middle of
+  the limits as the measured value.
+- An inspection with open items can be saved and stays pending. A first article is judged when every item is filled in.
+- An item that is not OK has a red cross; it looked like an empty one. The standard and the text result are shown in full.
+- **For API clients**: an item sent to `/api/quality/record/{id}/values` or `/api/quality/fai/{id}/inspect` without `value` and
+  `ok` counts as not filled in. Before, it counted as OK.
+
+### Roles and printing
+
+- Ticking one permission no longer opens *View* for the whole module. It happened when a module had been switched off in a role
+  that may view everything.
+- Documents outside the data scope of a user can no longer be printed through their address.
+- "Plain print (no template)" prints the fields. Before, it used the default template when there was one.
+
+### Also
+
+- The list of posts for employees offers the posts that are already in use, also without post records.
+- Fifteen more counting units such as sheets, rolls, drums and bottles (migration v5003).
+- An address that belongs to no page says so instead of showing an empty page.
+- The text area that has the focus shows its frame. The path at the top of a page stays on one line on a phone.
+
+Tests: `system_time_check`, `insp_values_check` and `lot_issue_check` (new, in CI, also on PostgreSQL).
+
 ## 2.0.10 (2026-12-31)
 
 Reporting settings on a page of their own, tasks that can be handed to another person, and corrections of production reports

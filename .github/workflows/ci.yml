@@ -75,8 +75,11 @@ jobs:
       - name: Sign-in lock (failed attempts per user name and client address, forwarded headers)
         run: python tests/login_guard_check.py
 
-      - name: SimFactory runs and resets (data clock, open states and alarms, part times)
+      - name: SimFactory runs and resets (system time, open states and alarms, part times)
         run: python tests/sim_reset_check.py
+
+      - name: System time (server time with real equipment, the time of the simulation with a simulator)
+        run: python tests/system_time_check.py
 
       - name: AI cost control (on-demand / background switches, daily limit, usage; fake model)
         run: python tests/ai_cost_check.py
@@ -127,6 +130,10 @@ jobs:
           python tests/schedule_machines_check.py
           python tests/docs_rules_check.py
           python tests/tool_life_check.py
+      - name: Entry of inspection values; requests, receipts and shipments by lot
+        run: |
+          python tests/insp_values_check.py
+          python tests/lot_issue_check.py
       - name: Reporting settings, reassigned tasks, corrected reports, shared terminal
         run: python tests/report_rules_check.py
 
@@ -238,7 +245,7 @@ jobs:
         run: python tests/save_errors_check.py --db pg
       - name: Secret fields on PostgreSQL
         run: python tests/secret_fields_check.py --db pg
-      - name: Creator / last editor, dispatch, pick lists, operation log, planned machines, document rules and tool life on PostgreSQL
+      - name: Creator / last editor, dispatch, pick lists, operation log, planned machines, document rules, tool life, system time, inspection values and lots on PostgreSQL
         env:
           PGPASSWORD: ci
         run: |
@@ -246,7 +253,7 @@ jobs:
             psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
             CHECK_DB=$FC_PG/$t python tests/${t}_check.py
           done
-          for t in schedule_machines docs_rules tool_life report_rules; do
+          for t in schedule_machines docs_rules tool_life report_rules system_time insp_values lot_issue; do
             psql -h 127.0.0.1 -U ci -d ci -c "CREATE DATABASE $t"
             MOM_DB_URL=$FC_PG/$t python tests/${t}_check.py
           done

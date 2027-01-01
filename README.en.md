@@ -272,8 +272,8 @@ which has the same structure as this list.
 
 ## Architecture
 
-Business time follows the **data clock** (the timestamps of the collected data), so reports stay correct even when a
-data source or simulator plays back faster than real time:
+Business time is the time of the server. When a simulator or a recording plays back faster than real time, it is recognized and
+business time follows it, so reports stay correct (`MOM_DATA_CLOCK`, see [docs/configuration.md](docs/configuration.md)):
 
 * `smartmom/schema*.py`: entity definitions. One definition creates the database table, the generic REST API
   (`/api/e/<entity>`) and the list and form pages in the UI.
@@ -308,20 +308,20 @@ and [docs/ai.md](docs/ai.md).
 </details>
 
 <details>
-<summary><b>Latest release v2.0.10 (2026-12-31)</b></summary>
+<summary><b>Latest release v2.0.11 (2027-01-01)</b></summary>
 
-- New page Reporting Settings: assigned tasks are accepted, started and reported by the assignee only; start before
-  reporting; clock in before reporting; how many percent may be produced over the plan (a material can have its own).
-  The desktop, the workstation terminal and the phone follow the same rules.
-- **After an upgrade reporting works as before**: the first two settings are on in a new installation and off in a database
-  that already has production reports. Switch them on when you are ready. Reports made by machines are not affected.
-- Assigning a task is one step. Reassign hands it to another person, also after it was started: the quantity reported stays.
-  Several tasks can be assigned as recommended or all to one person.
-- Production reports have a Correct quantities button. A reason is required and the old value stays in the history. A counted
-  report cannot be deleted any more: correct it to 0. **An API client that changes reports has to send `reason`.**
-- Correcting, and entering earlier work with its real times, needs its own permission; planners and team leaders have it.
-- The closing list of work orders also shows orders finished by manual reports.
-- One small migration that runs at the first start: back up first. No new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
+- Saving no longer waits for the language model: a shift handover, a start-up check explanation or a master-data exception is
+  saved at once, and the model improves the text afterwards. Before, everybody else's saving waited on SQLite.
+- The system works with the time of the server, whatever the clocks of the machines say. SimFactory and the replayer are
+  recognized and still set the time when they run faster. `MOM_DATA_CLOCK` fixes one or the other.
+- Material requests are issued by lot and location, by the rules of the warehouse, and count for the work order. The quantity
+  that can be used is no longer too high.
+- Received lots get a lot record with supplier, quantity and expiry date. A receiving line holds one lot, and after a short receipt
+  the rest can be received again.
+- Inspection values: nothing is filled in beforehand, open items leave the inspection pending, a first article needs every item.
+  **API clients: an item without `value` and `ok` no longer counts as OK.**
+- Ticking one permission of a role no longer opens *View* for the whole module; documents outside the data scope cannot be printed.
+- Two small migrations that run at the first start: back up first. No new packages. Full history in [CHANGELOG.md](CHANGELOG.md).
 
 </details>
 
