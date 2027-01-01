@@ -4,9 +4,15 @@ document without all its lines is not shipped. Also: posts and counting units in
 
     python tests/lot_issue_check.py            # its own SQLite database, or MOM_DB_URL = an empty PostgreSQL database; no service needed
 """
+import json
 import os
+import socket
 import sys
 import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
 
 sys.stdout.reconfigure(encoding='utf-8')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +20,7 @@ sys.path.insert(0, ROOT)
 TMP = tempfile.mkdtemp(prefix='hm_lot_issue_')
 os.environ.update(HM_DATA=TMP, MOM_DATA=TMP, MOM_DEMO='1', MOM_DEMO_LANG='zh', MOM_LANG='zh')
 
-from fastapi.testclient import TestClient  # noqa: E402
+import uvicorn  # noqa: E402
 
 from smartmom import auth, crud, db, migrations, seed  # noqa: E402
 
@@ -29,7 +35,13 @@ from smartmom.wm import common as K, stockops as S, tasks  # noqa: E402
 from smartmom.wm.usable import usable  # noqa: E402
 
 T, N = '7421', [0, 0]
-web = TestClient(APP)
+SOCK = socket.socket()
+SOCK.bind(('127.0.0.1', 0))
+BASE = 'http://127.0.0.1:%d' % SOCK.getsockname()[1]
+SRV = uvicorn.Server(uvicorn.Config(APP, log_level='warning', lifespan='off'))          # no collector, no background jobs
+threading.Thread(target=SRV.run, kwargs={'sockets': [SOCK]}, daemon=True).start()
+while not SRV.started:
+    time.sleep(0.05)
 TOK = {}
 ADMIN = auth.user_by_name('admin')
 
@@ -40,9 +52,14 @@ def ok(n, c, d=''):
 
 
 def call(m, p, body=None, who='admin'):
-    r = web.request(m, p, json=body, headers={'Accept-Language': 'zh', **({'Authorization': 'Bearer ' + TOK[who]} if who in TOK else {})})
-    js = r.headers.get('content-type', '').startswith('application/json')
-    return (r.json() if js else {'text': r.text}) if r.status_code < 300 else {'_': r.status_code, 'detail': r.text[:300], 'gate': r.headers.get('x-gate')}
+    q = urllib.request.Request(BASE + p, method=m, data=None if body is None else json.dumps(body, default=str).encode(),
+                               headers={'Accept-Language': 'zh', 'Content-Type': 'application/json', **({'Authorization': 'Bearer ' + TOK[who]} if who in TOK else {})})
+    try:
+        with urllib.request.urlopen(q, timeout=120) as r:
+            t = r.read().decode()
+            return json.loads(t) if r.headers.get('content-type', '').startswith('application/json') else {'text': t}
+    except urllib.error.HTTPError as e:
+        return {'_': e.code, 'detail': e.read().decode()[:300], 'gate': e.headers.get('x-gate')}
 
 
 for u in ('admin', 'wh'):
