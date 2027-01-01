@@ -133,6 +133,13 @@ def _barcode_material(c, code):
 
 @action('wm_rcv_task', 'scan')
 def _rcv_scan(c, t, body, user):
+    if body.get('reset'):          # 点错了：这一行从头再点（数量、批次、序列号回到清点之前）
+        ln = db.get(c, SRC_IN[t['src_entity']]['line'], t['src_line']) or {}
+        vals = {'qty_scan': 0, 'lot': ln.get('lot'), 'lot_ok': bool(ln.get('lot')), 'mfg_date': None, 'sns': None, 'task_status': 'todo', 'started_at': None, 'stage': 'arrive',
+                'stage_note': _tr('待扫码清点')}
+        _rcv_diff(t, vals)
+        db.update(c, 'wm_rcv_task', t['id'], vals, raw=True)
+        return {'msg': _tr('已清零，请重新清点')}
     q = K.num(body.get('qty'), 1)
     K.need(q > 0, _tr('扫码数量要大于 0'))
     if body.get('barcode'):
@@ -145,6 +152,9 @@ def _rcv_scan(c, t, body, user):
         vals['started_at'] = K.now()
     if body.get('lot'):
         vals['lot'] = str(body['lot']).strip()
+        K.need(vals['lot'] == t.get('lot') or not t.get('lot') or float(t['qty_scan'] or 0) <= 1e-9,          # 不然整行都会改成后扫的批次
+               _tr('这一行已经按批次 {a} 清点了 {s:g}，一行只能记一个批次。两个批次一起到货：先完成这一行，剩下的再收一次。批次录错了：勾选“重新清点”，从头再点',
+                   a=t.get('lot'), s=float(t['qty_scan'] or 0)), 409)
     if body.get('mfg_date'):
         vals['mfg_date'] = K.as_date(body['mfg_date'])
     if body.get('sns'):
@@ -205,6 +215,7 @@ def _rcv_finish(c, t, body, user):
                             headers={'X-Gate': 'wm_rcv_diff'})
     if m.get('lot_ctrl') and not t.get('lot') and P.p(c, 'wm_lot_strict', wh=t.get('warehouse'), mtype=m.get('mtype')) == 'material':
         raise HTTPException(409, _tr('{m} 启用了批次管理，先录入批次', m=K.mat_label(c, m['id'])))
+    _rcv_sns(c, t, m, s)
     now = K.now()
     dur = (now - t['started_at']).total_seconds() / 60 if t.get('started_at') else None
     db.update(c, 'wm_rcv_task', t['id'], {'task_status': 'done', 'done_at': now, 'dur_min': K.r2(dur) if dur is not None else None,
@@ -219,6 +230,20 @@ def _rcv_finish(c, t, body, user):
     return {'msg': msg}
 
 
+def _rcv_sns(c, t, m, qty):
+    """序列号个数在完成这一行时就核对：等整张单过账才发现，前面的行已经完成，改不了了。"""
+    from . import serial
+    md = serial.mode(c, t['src_entity']) if serial.active(c, m, t.get('warehouse')) else 'none'
+    if md not in ('must', 'optional'):
+        return
+    sns = K.split_sns(t.get('sns'))
+    if not sns and (md == 'optional' or t['src_entity'] == 'wm_prod_in'):          # 可选；生产入库没录时按规则生成
+        return
+    n = (db.get(c, SRC_IN[t['src_entity']]['line'], t['src_line']) or {}).get('seq') or ''
+    K.need(sns, _tr('{m} 要录序列号（序列号控制：必录），第 {n} 行数量 {q:g}', m=K.mat_label(c, m['id']), n=n, q=qty), 409)
+    K.need(serial._count_ok(sns, qty, md == 'must'), _tr('第 {n} 行序列号 {k} 个，和数量 {q:g} 不一致', n=n, k=len(sns), q=qty), 409)
+
+
 def _finish_source(c, ent, sid, user):
     """来源单据的待办都完成：按实收数量 / 批次 / 序列号回写来源明细，再执行来源单据的收货过账动作。"""
     cfg = SRC_IN[ent]
@@ -227,7 +252,9 @@ def _finish_source(c, ent, sid, user):
         return _tr('来源单据已处理')
     lt = TABLES[cfg['line']]
     rt = TABLES['wm_rcv_task']
+    from .. import docflow
     for tk in db.rows(c, 'wm_rcv_task', rt.c.src_entity == ent, rt.c.src_id == sid, rt.c.task_status == 'done'):
+        ln = db.get(c, cfg['line'], tk['src_line'])
         upd = {'qty': tk['qty_scan']}
         if tk.get('lot'):
             upd['lot'] = tk['lot']
@@ -239,6 +266,8 @@ def _finish_source(c, ent, sid, user):
         if tk.get('mfg_date') and 'mfg_date' in lt.c:
             upd['mfg_date'] = tk['mfg_date']
         c.execute(lt.update().where(lt.c.id == tk['src_line']).values(**upd))
+        if ln and float(upd['qty'] or 0) < float(ln.get('qty') or 0) - 1e-9:          # 少收的部分还能再转收货
+            docflow.sync_qty(c, cfg['line'], ln['id'])
         if tk.get('lot') and tk.get('mfg_date'):
             from .docs import upsert_lot
             upsert_lot(c, tk['material'], tk['lot'], tk['mfg_date'], None, shelf_days=K.mat(c, tk['material']).get('shelf_days'))
@@ -837,6 +866,8 @@ def post_by_picks(c, ent, h, user):
         got = by_line.get(ln['id'])
         wh = ln.get('warehouse') or wh_head
         if not got:
+            K.need(ent == 'delivery_order' or ln['id'] not in {p['src_line'] for p in picks},
+                   _tr('{c} 的 {m} 一件都没有拣到：先在单据上改数量或去掉这一行，再发运', c=h.get('code'), m=K.mat_label(c, ln['material'])), 409)
             if ent in ('delivery_order',):        # 没拣到的行：发货数量记 0（订单剩余以后再发）
                 c.execute(lt.delete().where(lt.c.id == ln['id']))
             continue

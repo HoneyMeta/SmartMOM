@@ -382,15 +382,26 @@ def _andon_close(c, r, body, user):
 
 @action('material_request', 'issue')
 def _mr_issue(c, r, body, user):
-    from .warehouse import move
+    """发料：从申请上的仓库、没写就从库存最多的仓库出库，批次和库位按仓储的出库规则分，每个批次一笔流水。
+    申请带工单的记到工单的领料上：用料清单的已领、工单材料成本、批次追溯都按领料记录算。"""
+    from .warehouse import move_parts
     if r['status'] != 'submitted':
         return {'msg': _tr('这张申请已处理')}
-    wh = r['warehouse']
+    wo = db.get(c, 'work_order', r['work_order']) if r.get('work_order') else None
+    wh, parts = r['warehouse'], []          # parts = [(数量, 批次)]
     if not wh:
         st = TABLES['stock']
         wh = c.execute(sa.select(st.c.warehouse).where((st.c.material == r['material']) & (st.c.qty > 0)).order_by(st.c.qty.desc()).limit(1)).scalar()
     if wh:
-        move(c, 'out', r['material'], r['qty'], wh, ref=r['code'], who=user['name'] or user['username'], reason=_tr('物料申请发料'))
+        parts = move_parts(c, 'out', r['material'], float(r['qty'] or 0), wh, ref=(wo or r)['code'], who=user['name'] or user['username'], reason=_tr('物料申请发料'))
+    if wo:
+        for q, lot in parts:
+            db.insert(c, 'material_issue', {'kind': 'issue', 'work_order': wo['id'], 'material': r['material'], 'qty': float(q), 'warehouse': wh, 'lot': lot,
+                                            'employee': user.get('employee'), 'time': clock.now()}, raw=True)
+        from ..mes_ext.floor import refresh_bom
+        for b in db.rows(c, 'wo_bom', work_order=wo['id']):
+            if r['material'] in (b['material'], b.get('substitute')):
+                refresh_bom(c, b, wo)
     db.update(c, 'material_request', r['id'], {'status': 'issued', 'warehouse': wh}, raw=True)
     return {'msg': _tr('已发料') if wh else _tr('已标记发料（没有找到有库存的仓库，未过账）')}
 

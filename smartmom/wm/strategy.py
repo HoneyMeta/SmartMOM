@@ -3,6 +3,7 @@ from collections import defaultdict
 from datetime import date, datetime
 
 import sqlalchemy as sa
+from fastapi import HTTPException
 
 from .. import db
 from ..i18n import _tr
@@ -221,3 +222,30 @@ def allocate(c, material, qty, wh, lot=None, loc=None, rule=None, state='good', 
         res.append((r['location'], r['lot'], K.r4(take)))
         left -= take
     return res, K.r4(qty - want + max(0.0, left))
+
+
+def pieces(c, material, qty, wh, lot=None):
+    """别的模块直接过账时用（委外发料、收回、倒冲）：没指定批次 / 库位就按出库规则分 → [(库位, 批次, 数量)]。
+    仓里没有带批次或库位的库存：原样返回一笔。销售预留只影响先后，不拦。真不够时：仓库不允许负库存就报能用多少，允许就把差的记在不带批次的一行上。"""
+    from . import guards
+    qty = float(qty)
+    if not [r for r in S.stock_rows(c, material, wh) if (r['lot'] or r['location']) and (r['qty'] or 0) > 0 and (not lot or r['lot'] == lot)]:
+        return [(None, lot, qty)]
+    first, left = allocate(c, material, qty, wh, lot=lot)
+    got = defaultdict(float)
+    for loc, b, q in first:
+        got[(loc, b)] += q
+    if left > 1e-9:
+        for r in sorted(candidates(c, material, wh, lot), key=lambda r: (r['expiry'] or FAR, r['in_date'], r['id'])):
+            k = (r['location'], r['lot'])
+            take = min(left, r['avail'] - got[k])
+            if take > 1e-9:
+                got[k] += take
+                left -= take
+    if left > 1e-6:
+        w = db.get(c, 'warehouse', wh)
+        if not guards._allow_neg(c, w, K.mat(c, material)):
+            raise HTTPException(409, _tr('库存不足：{m} 在 {w} 能用的只有 {h:g}，要出 {q:g}（冻结、待检、过期的不算）', m=K.mat_label(c, material), w=w['code'], h=K.r4(qty - left), q=qty),
+                                headers={'X-Gate': 'wm_negative'})
+        got[(None, lot)] += left
+    return [(loc, b, K.r4(q)) for (loc, b), q in got.items() if q > 1e-9]

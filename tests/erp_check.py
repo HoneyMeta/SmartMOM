@@ -303,6 +303,9 @@ def main():
     ncr = [x for x in rows('ncr') if x.get('disposition') == 'return']
     check('按检验结果入库（挑选：合格 25 / 不合格 5）：库存 + 25、退供单 5、不合格品单（退供应商）', st == 200 and abs(stock('CM-STEEL', whs['raw']) - s0 - 25) < 1e-6
           and rl1['qty_accepted'] == 25 and ret and ret[0]['kind'] == 'iqc' and ncr, r.get('msg') or r.get('detail'))
+    ml = get('mat_lot', lot='L-STEEL-1', material=mats['CM-STEEL']['id']) or {}
+    check('采购入库的批次有批次档案：供应商、合格数量、效期', ml.get('supplier') == sups['S002']['name'] and ml.get('qty') == 25 and ml.get('status') == 'ok'
+          and ml.get('expiry') == today + timedelta(days=mats['CM-STEEL']['shelf_days']), ml)
     rc1 = get('purchase_receipt', id=RC1)
     check('收货金额按合格数、订单行合格 / 不合格数', rc1['amount'] == 25 * 2600 and get('po_line', id=pl1['id'])['qty_rejected'] == 5 and rc1['status'] == 'done')
     st, r = act('supplier_return', ret[0]['id'], 'ship', tok=WH)
@@ -322,6 +325,34 @@ def main():
     s0 = stock('AUX-SAND')
     st, r = act('purchase_receipt', r['id'], 'post', tok=WH)
     check('免检物料：收货直接入库', st == 200 and abs(stock('AUX-SAND') - s0 - 40) < 1e-6, r.get('msg'))
+    # 批次档案：保质期、同一批分两次到货、收货时登记过的生产日期、升级补档案
+    sand = mats['AUX-SAND']['id']
+    with db.engine.begin() as c:
+        db.insert(c, 'mat_lot', {'lot': 'L-SAND-2', 'material': sand, 'mfg_date': today - timedelta(days=10), 'expiry': today + timedelta(days=80), 'status': 'ok'}, raw=True)
+    for lot, qty in (('L-SAND-0', 40), ('L-SAND-1', 60), ('L-SAND-1', 40), ('L-SAND-2', 40)):
+        st, r = http('POST', '/api/erp/doc/purchase_order', {'supplier': sups['S004']['id'], 'lines': [{'material': sand, 'qty': qty}]}, BUYER)
+        assert st == 200, r
+        act('purchase_order', r['id'], 'approve', tok=BUYER)
+        st, r = http('POST', f"/api/purchase/orders/{r['id']}/receipt", {'lot': lot}, WH)
+        act('purchase_receipt', r['id'], 'post', tok=WH)
+        with db.engine.begin() as c:                 # 第一批到货时这个物料还不管保质期
+            db.update(c, 'material', sand, {'shelf_days': 90}, raw=True)
+    m0 = get('mat_lot', lot='L-SAND-0', material=sand) or {}
+    check('不管保质期的物料：批次档案不写生产日期和效期', m0.get('qty') == 40 and not m0.get('expiry') and not m0.get('mfg_date'), m0)
+    m1, m2 = get('mat_lot', lot='L-SAND-1', material=sand) or {}, get('mat_lot', lot='L-SAND-2', material=sand) or {}
+    check('管保质期的物料：效期从收货日期起算，同一批第二次到货数量累加', m1.get('qty') == 100 and m1.get('expiry') == today + timedelta(days=90) and m1.get('supplier') == sups['S004']['name'], m1)
+    check('收货时登记过的生产日期和效期不改', m2.get('mfg_date') == today - timedelta(days=10) and m2.get('expiry') == today + timedelta(days=80) and m2.get('qty') == 40, m2)
+    from smartmom.migrations import v5004_receipt_lots as MIG
+    with db.engine.begin() as c:
+        c.execute(TABLES['mat_lot'].delete().where(TABLES['mat_lot'].c.lot.in_(['L-SAND-1', 'L-STEEL-1'])))
+        MIG._lots(c)
+        n1 = len(db.rows(c, 'mat_lot'))
+        MIG._lots(c)
+        n2 = len(db.rows(c, 'mat_lot'))
+        db.update(c, 'material', sand, {'shelf_days': None}, raw=True)
+    m1, m2, m3 = (get('mat_lot', lot=k) or {} for k in ('L-SAND-1', 'L-SAND-2', 'L-STEEL-1'))
+    check('升级时给以前入库的批次补档案：数量、供应商，不推算效期；已有的不动；再执行一次不变', m1.get('qty') == 100 and not m1.get('expiry') and m1.get('supplier') == sups['S004']['name']
+          and m3.get('qty') == 25 and m2.get('qty') == 40 and m2.get('expiry') and n1 == n2, (m1, m2, m3, n1, n2))
     with db.engine.begin() as c:
         db.update(c, 'supplier', sups['S004']['id'], {'qual': 'blocked'}, raw=True)
     st, r = http('POST', '/api/erp/doc/purchase_order', {'supplier': sups['S004']['id'], 'lines': [{'material': mats['AUX-SAND']['id'], 'qty': 40}]}, BUYER)

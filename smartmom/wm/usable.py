@@ -81,7 +81,7 @@ def usable(c, mids=None, so_demand=False) -> dict:
         q_ = float(qty or 0)
         sv = states.get((m, w, loc, _lot(lot)), {})
         qc, ng, fz, tr = sv.get('qc', 0.0), sv.get('ng', 0.0), sv.get('frozen', 0.0), sv.get('transit', 0.0)
-        good = max(0.0, q_ - qc - ng - fz - tr)
+        good = max(min(0.0, q_), q_ - qc - ng - fz - tr)          # 允许负库存的仓库会有负数的行：从合计里抵掉，可用不会比在库还多
         hs = held.get(str(lot).strip()) if lot not in (None, '') else None
         if hs and (None in hs or m in hs) and good > 1e-9 and on('wm_block_held', w, mtype.get(m)):
             x['held'] += good
@@ -141,6 +141,7 @@ def usable(c, mids=None, so_demand=False) -> dict:
         x['net'] = avail                      # 预留超过良品时为负（可用库存报表照样显示）
         x['avail'] = max(0.0, avail)
         x['onhand'] = max(0.0, x['onhand'])
+        x['good'] = max(0.0, x['good'])
         x['unusable'] = max(0.0, x['onhand'] - x['avail'])
         for k in KEYS + ('reserved', 'net'):
             x[k] = round(x[k] + 0.0, 4)

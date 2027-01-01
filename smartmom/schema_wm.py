@@ -775,7 +775,7 @@ ACTION_FORMS = {
     'wm_count.pda': [_f('device', 'PDA 终端编码')], 'wm_recount.pda': [_f('device', 'PDA 终端编码')],
     'wm_cycle_plan.schedule': [_f('start', '首期日期', 'date', hint='空 = 今天')],
     'wm_rcv_task.scan': [_f('qty', '本次扫码数量', 'num', default='1'), _f('barcode', '条码'), _f('lot', '批次号'), _f('mfg_date', '生产日期', 'date'),
-                         _f('sns', '序列号', 'text')],
+                         _f('sns', '序列号', 'text'), _f('reset', '重新清点', 'bool', note='点错了再勾：这一行的数量、批次、序列号清掉，从头再点')],
     'wm_rcv_task.hold': [_f('reason', '挂起原因')], 'wm_putaway.hold': [_f('reason', '挂起原因')], 'wm_pick.hold': [_f('reason', '挂起原因')],
     'wm_ship_task.hold': [_f('reason', '挂起原因')], 'wm_replen.hold': [_f('reason', '挂起原因')],
     'wm_putaway.dispatch': [_f('worker', '作业人')], 'wm_replen.dispatch': [_f('worker', '作业人')],

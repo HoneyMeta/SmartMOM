@@ -55,6 +55,15 @@ def move(c, ttype, material, qty, wh, to_wh=None, lot=None, ref='', who='系统'
     return tid
 
 
+def move_parts(c, ttype, material, qty, wh, lot=None, **kw) -> list:
+    """出库 / 调出，没指定批次时按仓储的出库规则分到批次和库位（wm/strategy.pieces），每个批次一笔流水。返回 [(数量, 批次)]。仓储没启用时和 move 一样。"""
+    from ..wm import guards, strategy
+    ps = strategy.pieces(c, material, qty, wh, lot) if guards.check in MOVE_CHECKS else [(None, lot, qty)]
+    for loc, b, q in ps:
+        move(c, ttype, material, q, wh, lot=b, loc=loc, **kw)
+    return [(q, b) for _loc, b, q in ps]
+
+
 # 手工新增的出入库记录（通用接口、审批通过后新建）：新建时过账一次，之后修改不再过账。
 # 以前挂在 after_save 上，靠原因里的“[已过账]”前缀判断过没过账：英文界面写进去的是译文前缀（[Posted]），系统生成的流水根本没有前缀，
 # 改一次原因就重复过账一次。现在挂在 SAVE_HOOKS 上只认“新建”；前缀照旧写，只用于显示。

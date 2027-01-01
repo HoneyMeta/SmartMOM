@@ -89,8 +89,13 @@ def loc_by_code(c, wh, code):
     if not code:
         return None
     t = TABLES['location']
-    r = c.execute(sa.select(t).where((t.c.code == str(code).strip()) & (t.c.warehouse == wh)).limit(1)).mappings().first() if wh else None
-    return dict(r) if r else db.get(c, 'location', code=str(code).strip())
+    v = str(code).strip()
+    # 大小写按原样的优先；没有再不分大小写找（手输、有的扫码枪会改大小写）
+    for w in (*([(t.c.code == v) & (t.c.warehouse == wh), (sa.func.lower(t.c.code) == v.lower()) & (t.c.warehouse == wh)] if wh else []), t.c.code == v, sa.func.lower(t.c.code) == v.lower()):
+        r = c.execute(sa.select(t).where(w).limit(1)).mappings().first()
+        if r:
+            return dict(r)
+    return None
 
 
 def loc_area(c, loc):

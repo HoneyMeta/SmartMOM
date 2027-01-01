@@ -324,6 +324,7 @@ def receipt_settle(c, r, body, user):
         db.update(c, 'receipt_line', ln['id'], {'qty_accepted': acc, 'qty_rejected': rej, 'status': st, 'warehouse': wh}, raw=True)
         if acc > 0:
             move(c, 'in', ln['material'], acc, wh, lot=ln.get('lot'), ref=r['code'], who=who(user), reason=_tr('采购入库'))
+            _lot_file(c, r, ln, acc, d)
         if ln.get('po_line'):
             pl = db.get(c, 'po_line', ln['po_line'])
             db.update(c, 'po_line', pl['id'], {'qty_accepted': (pl['qty_accepted'] or 0) + acc, 'qty_rejected': (pl['qty_rejected'] or 0) + rej}, raw=True)
@@ -351,6 +352,18 @@ def receipt_settle(c, r, body, user):
     acc_n = sum((x['qty_accepted'] or 0) for x in core.lines_of(c, 'purchase_receipt', r['id']))
     return {'msg': _tr('已入库 {acc_n:g}', acc_n=acc_n) + (_tr('；不合格 {sum:g} 转退供应商 {code_of}', sum=sum(q for _, q in rejected), code_of=core.code_of(c, 'supplier_return', ret)) if ret else ''),
             'supplier_return': ret}
+
+
+def _lot_file(c, r, ln, qty, d):
+    """入库的批次建立批次档案（供应商、累计入库数量），上料防错和批次追溯从这里查到来源。管保质期的物料没有登记生产日期时，
+    按收货日期起算效期；收货时登记过的生产日期、效期不改。"""
+    if not ln.get('lot'):
+        return
+    from ..wm.docs import upsert_lot
+    days = (db.get(c, 'material', ln['material']) or {}).get('shelf_days')
+    old = db.get(c, 'mat_lot', lot=ln['lot'], material=ln['material']) or {}
+    upsert_lot(c, ln['material'], ln['lot'], mfg=(old.get('mfg_date') or d) if days else None, supplier=(db.get(c, 'supplier', r['supplier']) or {}).get('name'),
+               qty=qty, shelf_days=days)
 
 
 def _mfg(c, ln):
