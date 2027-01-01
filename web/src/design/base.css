@@ -9,7 +9,9 @@ body {
 a { color: var(--hm-primary); text-decoration: none; } a:hover { text-decoration: underline; }
 :focus-visible { outline: none; box-shadow: var(--hm-focus); border-radius: var(--hm-r-sm); }
 /* Element Plus inputs draw their own focus ring (outer wrapper), so the inner input doesn't draw another one */
-.el-input__inner:focus-visible, .el-textarea__inner:focus-visible, .el-select__input:focus-visible, .el-input-number .el-input__inner:focus-visible { box-shadow: none; }
+/* a text area carries its border itself, so it keeps one */
+.el-textarea__inner:focus-visible { box-shadow: 0 0 0 1px var(--el-color-primary) inset; border-radius: var(--el-input-border-radius, var(--el-border-radius-base)); }
+.el-input__inner:focus-visible, .el-select__input:focus-visible, .el-input-number .el-input__inner:focus-visible { box-shadow: none; }
 ::selection { background: rgba(20, 99, 214, .18); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, .28); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
@@ -128,6 +130,7 @@ html[lang='vi'] .el-table th.el-table__cell > .cell, html[lang='vi'] .hm-table t
 
 /* ---------------- Element Plus tweaks ---------------- */
 .el-button { font-weight: var(--hm-fw-medium); }
+.el-button > span:has(> .el-icon:first-child) { gap: 4px; }
 .el-drawer__header { margin-bottom: 8px; font-weight: 600; color: var(--hm-text); }
 .el-dialog { border-radius: var(--hm-r-lg); }
 .el-input__wrapper, .el-select__wrapper { box-shadow: 0 0 0 1px var(--el-border-color) inset; }

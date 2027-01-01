@@ -207,6 +207,7 @@ export const router = createRouter({
         { path: 'iot/video', component: P('IotVideo'), meta: { perm: 'iot.thing_video.read' } },
         { path: 'iot/access', component: P('IotAccess'), meta: { perm: 'iot.thing_device.read' } },
         { path: 'iot/external', component: P('IotExternal'), meta: { perm: 'iot.iot_platform.read' } },
+        { path: ':rest(.*)*', name: 'nowhere', component: P('NotFound') },
       ],
     },
   ],
@@ -215,6 +216,7 @@ export const router = createRouter({
 router.beforeEach(async (to) => {
   if (to.meta.public) return true;
   if (!session.user && !(await loadSession())) return '/login?next=' + encodeURIComponent(to.fullPath);
+  if (to.name === 'nowhere') return true;
   // Route guard: meta.perm first, otherwise infer page permission from the path (/e/<entity> → entity read). No permission → 403 page (no redirect to login).
   const perm = (to.meta.perm as string) || pagePerm(to.path);
   if (!can(perm)) return { path: '/forbidden', query: { from: to.fullPath, perm } };

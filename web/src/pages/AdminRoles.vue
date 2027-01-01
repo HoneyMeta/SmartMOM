@@ -135,13 +135,26 @@ function setPerm(p: string, on: boolean) {
   const ps: string[] = cur.value.perms;
   if (on) {
     const i = ps.indexOf('!' + p); if (i >= 0) ps.splice(i, 1);
-    if (!grants(ps, p)) { for (let j = ps.length - 1; j >= 0; j--) if (ps[j].startsWith('!') && grants([ps[j].slice(1)], p)) ps.splice(j, 1); }
+    if (!grants(ps, p)) liftBans(ps, p);
     if (!grants(ps, p)) ps.push(p);
   } else {
     const i = ps.indexOf(p); if (i >= 0) ps.splice(i, 1);
     if (grants(ps, p)) ps.push('!' + p);
   }
   patText.value = ps.join('\n');
+}
+// p is allowed although a broad ban covers it (a module switched off leaves "!production.*" next to "*.read"). The ban has to go, but everything
+// else it kept away stays away: by kind (!production.*.read) where all of that kind stay away, otherwise one by one.
+function liftBans(ps: string[], p: string) {
+  const had = new Set(allPerms.value.filter((x) => grants(ps, x)));
+  for (let j = ps.length - 1; j >= 0; j--) if (ps[j].startsWith('!') && grants([ps[j].slice(1)], p)) ps.splice(j, 1);
+  const leaks = () => allPerms.value.filter((x) => x !== p && !had.has(x) && grants(ps, x));
+  for (const x of leaks()) {
+    const [mod, , op] = x.split('.'), kind = `${mod}.*.${op}`;
+    if (!['read', 'create', 'update', 'delete'].includes(op) || !grants(ps, x) || grants([kind], p)) continue;
+    if (!allPerms.value.some((y) => had.has(y) && grants([kind], y))) ps.push('!' + kind);
+  }
+  for (const x of leaks()) ps.push('!' + x);
 }
 function modState(m: any) {
   const ids = m.entities.flatMap((e: any) => e.perms.map((p: any) => p.id));

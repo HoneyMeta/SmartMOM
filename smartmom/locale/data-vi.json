@@ -1339,7 +1339,7 @@
 "固定值": "Giá trị cố định",
 "固定的前缀、后缀或中间段": "Tiền tố, hậu tố hoặc đoạn giữa cố định",
 "format：yyyyMMdd / yyMMdd / yyMM / yyyy": "định dạng: yyyyMMdd / yyMMdd / yyMM / yyyy",
-"单据日期（数据时钟）；流水号在日期变化时自动从 1 开始": "Ngày chứng từ (đồng hồ dữ liệu); số thứ tự tự động bắt đầu lại từ 1 khi ngày thay đổi",
+"单据日期；流水号在日期变化时自动从 1 开始": "Ngày chứng từ; số thứ tự tự động bắt đầu lại từ 1 khi ngày thay đổi",
 "流水号": "Số thứ tự",
 "width（位数）": "độ rộng (số chữ số)",
 "前面各段都相同时递增；一条规则只能有一个流水段": "Tăng dần khi tất cả các đoạn phía trước giống nhau; mỗi quy tắc chỉ có một đoạn số thứ tự",
@@ -2766,5 +2766,6 @@
 "组织变更": "Thay đổi tổ chức",
 "读 ERP cost_center": "Đọc trung tâm chi phí từ ERP",
 "读 ERP currency": "Đọc tiền tệ từ ERP",
-"读 ERP customer": "Đọc khách hàng từ ERP"
+"读 ERP customer": "Đọc khách hàng từ ERP",
+"块": "tấm"
 }

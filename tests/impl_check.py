@@ -169,7 +169,7 @@ ok('模板：表头、示例行、下拉', ws.cell(1, 1).value == '编码' and w
 ok('初始化工作簿：全部导入器一本', len(openpyxl.load_workbook(io.BytesIO(imp.workbook_template())).sheetnames) >= len(imp.all_importers()) - 2)
 
 BASIC = [
-    ('uom', [{'code': '盒', 'name': '盒', 'category': '计数'}]),
+    ('uom', [{'code': '摞', 'name': '摞', 'category': '计数'}]),
     ('plant', [{'code': 'TP', 'name': '测试工厂'}]),
     ('workshop', [{'code': 'TW', 'name': '测试车间', 'plant': 'TP', 'wtype': '机加'}]),
     ('line', [{'code': 'TL1', 'name': '测试一线', 'workshop': 'TW'}, {'code': 'TL2', 'name': '测试二线', 'workshop': 'TW'}]),

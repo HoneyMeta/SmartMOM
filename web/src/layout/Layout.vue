@@ -142,6 +142,7 @@ kbd { font-family: var(--hm-font-mono); font-size: var(--hm-fs-xs); margin-inlin
 .mobile { grid-template-rows: var(--hm-top-h) minmax(0, 1fr) 0; }
 .mobile :deep(.dock .edge) { display: none; }
 .mobile :deep(.dock.open) { position: fixed; inset: var(--hm-top-h) 0 0 0; width: 100vw; height: auto; }
-.mobile .crumbs { padding: 0 10px; } .mobile .hint { display: none; }
+.mobile .crumbs { padding: 0 10px; white-space: nowrap; } .mobile .hint { display: none; }
+.mobile .crumbs > a, .mobile .crumbs > span:not(.sl):not(.grow) { overflow: hidden; text-overflow: ellipsis; min-width: 2em; } .mobile .crumbs > .last { flex-shrink: 0.5; }
 @media (max-width: 1279px) { .hint { display: none; } }
 </style>

@@ -456,7 +456,9 @@ def seed_row(row: dict) -> dict:
 
 
 # The built-in count units have Chinese codes. The unit pick list offers these in the English interface, so that English data gets no Chinese codes
-UNIT_EN = {'件': 'pcs', '个': 'pcs', '套': 'sets', '台': 'units', '箱': 'boxes', '托': 'pallets'}
+UNIT_EN = {'件': 'pcs', '个': 'pcs', '套': 'sets', '台': 'units', '箱': 'boxes', '托': 'pallets',
+           '只': 'pcs', '条': 'pcs', '支': 'pcs', '根': 'pcs', '块': 'pcs', '把': 'pcs', '片': 'sheets', '张': 'sheets', '卷': 'rolls', '桶': 'drums', '袋': 'bags', '盒': 'packs',
+           '瓶': 'bottles', '对': 'pairs', '双': 'pairs'}
 
 
 # ---------------- logic on texts that may be translated ----------------

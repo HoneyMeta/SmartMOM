@@ -303,6 +303,11 @@ def pick_options(kind: str, f: str = '', material: int = 0, warehouse: int = 0, 
             for a, b in c.execute(sa.select(t.c.code, t.c.name).order_by(t.c.id)):
                 if b:
                     seen.setdefault(b.strip(), a)
+            if kind == 'post':          # 没建岗位档案的工厂：名单里已经用着的岗位也能选
+                et = TABLES['employee']
+                for (b,) in c.execute(sa.select(et.c.post).where(et.c.post.isnot(None)).group_by(et.c.post).order_by(sa.func.min(et.c.id))):
+                    if b.strip():
+                        seen.setdefault(b.strip(), '')
         return [{'value': n, 'label': n, 'sub': a or ''} for n, a in seen.items()]
     raise HTTPException(404, _tr('没有这个接口'))
 
@@ -584,7 +589,7 @@ def get_(entity: str, rid: int, user=Depends(principal)):
             val = r.get(ch[2]) if len(ch) > 2 else rid
             ct = TABLES[child]
             items = [dict(x) for x in c.execute(sa.select(ct).where(ct.c[fk] == val).order_by(*(
-                [ct.c.seq] if 'seq' in ct.c else [ct.c.id.desc()])).limit(500)).mappings()]
+                [ct.c.seq] if 'seq' in ct.c else [ct.c.id] if BY_NAME[child].order == 'id' else [ct.c.id.desc()])).limit(500)).mappings()]
             kids[child] = out(attach_labels(c, child, items))
     return {'item': out([r])[0], 'children': kids}
 

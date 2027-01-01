@@ -1340,7 +1340,7 @@
 "固定值": "Fixed text",
 "固定的前缀、后缀或中间段": "Fixed prefix, suffix or middle part",
 "format：yyyyMMdd / yyMMdd / yyMM / yyyy": "format: yyyyMMdd / yyMMdd / yyMM / yyyy",
-"单据日期（数据时钟）；流水号在日期变化时自动从 1 开始": "Document date (data clock); the sequence restarts at 1 when the date changes",
+"单据日期；流水号在日期变化时自动从 1 开始": "Document date; the sequence restarts at 1 when the date changes",
 "流水号": "Sequence",
 "width（位数）": "width (digits)",
 "前面各段都相同时递增；一条规则只能有一个流水段": "Counts up while the segments before it stay the same; one sequence per rule",
@@ -2766,5 +2766,6 @@
 "组织变更": "Organization change",
 "读 ERP cost_center": "Read cost centers from ERP",
 "读 ERP currency": "Read currencies from ERP",
-"读 ERP customer": "Read customers from ERP"
+"读 ERP customer": "Read customers from ERP",
+"块": "pcs"
 }

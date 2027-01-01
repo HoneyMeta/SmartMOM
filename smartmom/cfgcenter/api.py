@@ -42,13 +42,14 @@ def print_templates(entity: str, user=Depends(principal)):
 
 
 @router.get('/api/cfg/print/{entity}/{rid}', response_class=HTMLResponse)
-def print_page(entity: str, rid: int, tpl: int | None = None, user=Depends(principal)):
+def print_page(entity: str, rid: int, tpl: int | None = None, plain: bool = False, user=Depends(principal)):
+    """打印一张单据：tpl = 用哪个模板，不写就用默认模板；plain=1 按字段打印，不套模板。"""
     from ..schema import BY_NAME
     if entity not in BY_NAME:
         raise HTTPException(404, _tr('没有这个实体'))
     perms.check(user, perms.entity_perm(entity, 'read'))
     with db.engine.connect() as c:
-        t = db.get(c, 'print_template', tpl) if tpl else next((x for x in [x for x in db.rows(c, 'print_template') if x.get('entity') == entity] if x.get('is_default') and x.get('status') == 'active'), None)
+        t = db.get(c, 'print_template', tpl) if tpl else None if plain else next((x for x in [x for x in db.rows(c, 'print_template') if x.get('entity') == entity] if x.get('is_default') and x.get('status') == 'active'), None)
         if t and t['entity'] != entity:
             raise HTTPException(400, _tr('模板不是这种单据的'))
         return HTMLResponse(core.render_print(c, entity, rid, t, user))

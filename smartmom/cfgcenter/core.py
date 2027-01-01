@@ -17,7 +17,7 @@ log = logging.getLogger('mes.cfgcenter')
 # ───────────────────────── 编码规则 ─────────────────────────
 SEG_TYPES = [
     ('const', '固定值', 'value', 'PO', '固定的前缀、后缀或中间段'),
-    ('date', '日期', 'format：yyyyMMdd / yyMMdd / yyMM / yyyy', '261128', '单据日期（数据时钟）；流水号在日期变化时自动从 1 开始'),
+    ('date', '日期', 'format：yyyyMMdd / yyMMdd / yyMM / yyyy', '261128', '单据日期；流水号在日期变化时自动从 1 开始'),
     ('seq', '流水号', 'width（位数）', '001', '前面各段都相同时递增；一条规则只能有一个流水段'),
     ('field', '字段值', 'field（字段名）、length（截取位数）', 'P1', '取单据上的字段；引用字段取对方的编码'),
     ('sep', '分隔符', 'value', '-', '段之间的连接符'),
@@ -240,9 +240,10 @@ def _stamp_html(tpl):
 def render_print(c, entity, rid, tpl=None, user=None) -> str:
     from ..crud import attach_labels
     from ..schema import BY_NAME, TABLES
+    from .. import perms
     e = BY_NAME[entity]
     row = db.get(c, entity, rid)
-    if not row:
+    if not row or user and not perms.in_scope(user, entity, row):          # 数据范围以外的单据按“不存在”
         from fastapi import HTTPException
         raise HTTPException(404, _tr('记录不存在'))
     attach_labels(c, entity, [row])
