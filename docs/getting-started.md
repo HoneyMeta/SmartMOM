@@ -107,7 +107,7 @@ deburring robot, inspection, an automated warehouse and AGVs. The demo language 
 简体中文, 繁體中文, Tiếng Việt) can be switched at any time in the top bar.
 
 Within about a minute of starting, the replayer's data fills the cockpit, the plant map, the live monitor and OEE.
-The status bar at the bottom shows the data clock, collector status and machines online.
+The status bar at the bottom shows the system time, collector status and machines online.
 
 ## 3. Find your way around
 

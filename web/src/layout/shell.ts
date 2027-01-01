@@ -16,19 +16,27 @@ export const shell = reactive({
 if (typeof window !== 'undefined') window.addEventListener('resize', () => { shell.vw = innerWidth; });
 try { shell.navCollapsed = localStorage.getItem('hm_nav_collapsed') === '1'; } catch { /* */ }
 
-let timer: any = null, n = 0;
+let timer: any = null, secTimer: any = null, n = 0;
+let base = 0, at = 0;          // server time of the last answer and when it came; the seconds in between are counted here
+const pad = (x: number) => String(x).padStart(2, '0');
+function second() {
+  if (!base || !shell.ok || shell.dataClock) return;          // the time of a simulation is not guessed
+  const d = new Date(base + Math.round((Date.now() - at) / 1000) * 1000);          // whole seconds: the timer and the answer are a little apart
+  shell.now = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
 async function tick() {
   try {
     const s = await get('/api/shell/status', true);
     if (!s?.collect) throw new Error('incomplete answer');          // cut off (page reloading) or a gateway's own page: keep the last state, try again in 3 s
     Object.assign(shell, { ok: true, lastOk: Date.now(), now: s.now, dataClock: s.data_clock, sources: s.sources, collect: s.collect, equipment: s.equipment,
       alarms: s.alarms_open, unread: s.notices_unread, approvals: s.approvals, ai: s.ai });
+    base = Date.parse(String(s.now || '').replace(' ', 'T')) || 0; at = Date.now();
     // AI switches changed elsewhere (another browser, an admin): re-fetch the full switch set
     if (aiState.switches && (aiState.switches.mode !== s.ai.mode || JSON.stringify(aiState.switches.effective) !== JSON.stringify(s.ai.effective))) loadAiSwitches();
   } catch { if (Date.now() - shell.lastOk > 10000) shell.ok = false; }
   if (n++ % 20 === 0 && !aiState.switches) loadAiSwitches();
 }
-export function startShellPolling() { if (timer) return; tick(); timer = setInterval(tick, 3000); window.addEventListener('approvals-changed', tick); }
-export function stopShellPolling() { clearInterval(timer); timer = null; window.removeEventListener('approvals-changed', tick); }
+export function startShellPolling() { if (timer) return; tick(); timer = setInterval(tick, 3000); secTimer = setInterval(second, 1000); window.addEventListener('approvals-changed', tick); }
+export function stopShellPolling() { clearInterval(timer); clearInterval(secTimer); timer = null; window.removeEventListener('approvals-changed', tick); }
 export const refreshShell = tick;
 export function setNavCollapsed(v: boolean) { shell.navCollapsed = v; try { localStorage.setItem('hm_nav_collapsed', v ? '1' : '0'); } catch { /* */ } }

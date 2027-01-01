@@ -8,6 +8,7 @@ import json
 import os
 import re
 import threading
+import time
 from datetime import date, datetime, timedelta
 
 import sqlalchemy as sa
@@ -147,31 +148,76 @@ def migrate(eng):
 
 
 class Clock:
-    """数据时钟：以采集到的数据时间为准（虚拟工厂会加速运行）；没有数据时用系统时间。"""
+    """业务时间。接真实设备时就是服务器时间：设备自己的时钟常常不准，停机、断线以后也没有新数据，不能让业务时间跟着偏或者停住。
+    接仿真（虚拟工厂、回放器）时跟着仿真时间走：仿真可以加速，也可以重置。认定是仿真的依据，满足一条就算：消息里带运行编号 run；数据时间一直跑得比实际快（1.5 倍以上）。
+    环境变量 MOM_DATA_CLOCK：auto（默认）按上面判断；data 一律跟采集数据走；wall 一律用服务器时间。"""
+    NEAR, IDLE = 600, 600       # 秒：仿真时间和实际时间相差不大、又停了这么久，就回到服务器时间
     data_now: datetime | None = None
-    _behind = 0          # 连续收到明显更早的时间的次数
+    sim = False
+    seen = False                # 收到过采集数据（状态栏用）
+    _behind = 0                 # 连续收到明显更早的时间的次数
+    _fed = None                 # 最近一次推进业务时间：(单调时钟, 数据时间比实际快多少秒)
+    _win = None                 # 判断是不是仿真：当前 5 秒窗口 [开始, 最大提前量]，上一个窗口的提前量，连续变大的次数
+    _lead = None
+    _grow = 0
 
     def now(self) -> datetime:
-        return self.data_now or datetime.now().replace(microsecond=0)
+        d, f = self.data_now, self._fed
+        if d is None or (f and abs(f[1]) <= self.NEAR and time.monotonic() - f[0] > self.IDLE):
+            return datetime.now().replace(microsecond=0)
+        return d
+
+    def observe(self, ts: datetime | None, run=None):
+        """采集到一条带时间的数据。真实设备的时间不影响业务时间；认定是仿真以后才跟着走。"""
+        if not ts:
+            return
+        self.seen = True
+        mode = (env_get('MOM_DATA_CLOCK') or 'auto').strip().lower()
+        if mode == 'wall':
+            return
+        if not self.sim and (mode == 'data' or (isinstance(run, int) and not isinstance(run, bool)) or self._faster(ts)):
+            self.sim = True
+        if self.sim:
+            self.feed(ts)
+
+    def _faster(self, ts) -> bool:
+        """数据时间是不是一直比实际跑得快。每 5 秒看一次提前量，连续 4 次变大才算；某台设备的时钟快几个小时，提前量是不变的，不算。"""
+        m, lead = time.monotonic(), (ts - datetime.now()).total_seconds()
+        w = self._win
+        if w is None:
+            self._win = [m, lead]
+            return False
+        w[1] = max(w[1], lead)
+        if m - w[0] < 5:
+            return False
+        self._grow = self._grow + 1 if self._lead is not None and w[1] > 0 and w[1] - self._lead >= 0.5 * (m - w[0]) else 0
+        self._lead, self._win = w[1], None
+        return self._grow >= 4
 
     def feed(self, ts: datetime):
+        """业务时间推进到 ts（仿真）。"""
         if not ts:
             return
         if self.data_now is None or ts > self.data_now:
-            self.data_now, self._behind = ts, 0
+            self._set(ts)
         elif (self.data_now - ts).total_seconds() > 2 * 3600:
             # 数据源重置（如虚拟工厂点了"重置"，仿真时间回到起点）：持续收到早 2 小时以上的时间，就跟着回退
             self._behind += 1
             if self._behind >= 30:
-                self.data_now, self._behind = ts, 0
+                self._set(ts)
         else:
             self._behind = 0
 
     def reset(self, ts: datetime | None):
-        """The data source started a new simulation run (SimFactory 5.3 sim_reset, or a new run number): follow its clock at once,
-        also backwards, instead of waiting for 30 earlier timestamps."""
-        if ts:
-            self.data_now, self._behind = ts, 0
+        """The data source started a new simulation run (a sim_reset event or a new run number): follow its clock at once,
+        also backwards, instead of waiting for 30 earlier timestamps. Not with MOM_DATA_CLOCK=wall."""
+        if ts and (env_get('MOM_DATA_CLOCK') or 'auto').strip().lower() != 'wall':
+            self.sim = self.seen = True
+            self._set(ts)
+
+    def _set(self, ts):
+        self.data_now, self._behind = ts, 0
+        self._fed = (time.monotonic(), (ts - datetime.now()).total_seconds())
 
 
 clock = Clock()

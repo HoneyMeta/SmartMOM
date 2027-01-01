@@ -30,8 +30,10 @@ plant ─ workshop ─ line ─ workstation ─ equipment ─ tag point ─ data
 - **Part events and the production log** from a line gateway create serialized parts, production reports, inspection
   results, NCRs, stock movements and heat records.
 
-All business times follow the **data clock**, the timestamps of the collected data. If a source runs faster than real
-time, reports, OEE and durations stay consistent.
+Collected values keep their own timestamps. Business times (due dates, document dates, plans, reminders) are the time of the
+server, so a machine whose clock is wrong or that stops sending does not move them. Simulators are the exception: when the messages
+carry a run number, or their time keeps running faster than real time, business time follows the simulation, and reports, OEE and
+durations stay consistent. `MOM_DATA_CLOCK` fixes one or the other, see [configuration.md](configuration.md).
 
 ## Protocols
 

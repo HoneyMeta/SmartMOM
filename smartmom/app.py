@@ -215,7 +215,7 @@ def build_app():
 
     @app.get('/api/clock')
     def clk():
-        return {'now': db.jsonable(clock.now()), 'data': clock.data_now is not None}
+        return {'now': db.jsonable(clock.now()), 'data': clock.seen or clock.data_now is not None}
 
     @app.get('/api/collector')
     def coll(user=Depends(current_user)):

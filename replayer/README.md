@@ -51,8 +51,8 @@ python -m replayer [run] [--speed 1] [--once] [--start HOURS] [--host 0.0.0.0]
 ```
 
 - `--speed 10` plays a recorded day in 2.4 hours. With `--timestamps sim` (default) the timestamps advance at the same
-  rate, like an accelerated simulator: cycle times, durations and OEE stay true, the MES data clock runs ahead of the wall
-  clock. `--timestamps wall` stamps everything with the wall clock instead (durations shrink by the speed factor).
+  rate, like an accelerated simulator: cycle times, durations and OEE stay true, the system time of the MES follows and runs ahead
+  of the wall clock. `--timestamps wall` stamps everything with the wall clock instead (durations shrink by the speed factor).
 - `--start 6` begins 6 hours into the recording (the state at that point is published first).
 - `--mqtt-broker` publishes into an existing broker (Mosquitto, EMQX, ...) instead of the embedded one.
 - `--once` stops at the end of the recording instead of looping.

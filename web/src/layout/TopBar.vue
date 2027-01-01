@@ -27,8 +27,8 @@
 
     <div class="right">
       <el-tooltip :content="shell.dataClock ? $t('topBar.dataClockBasedOnThe') : $t('topBar.dataClockNoShopFloor')" placement="bottom">
-        <span class="clock" data-test="data-clock" :class="{ live: shell.dataClock, stale: !shell.ok }">
-          <i class="pd" :class="{ 'hm-pulse': shell.dataClock && shell.ok }" />
+        <span class="clock" data-test="data-clock" :class="{ live: shell.ok, stale: !shell.ok }">
+          <i class="pd" :class="{ 'hm-pulse': shell.ok }" />
           <span class="t hm-num">{{ (shell.now || '').slice(11, 19) || '--:--:--' }}</span>
           <span class="d hm-num">{{ (shell.now || '').slice(5, 10) }}</span>
         </span>

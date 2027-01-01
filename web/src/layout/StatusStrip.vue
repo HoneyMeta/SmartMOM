@@ -1,7 +1,7 @@
 <template>
   <footer class="hm-status" data-test="status-strip" role="contentinfo">
     <span class="it" :title="shell.dataClock ? $t('statusStrip.dataClockBasedOnCollected') : $t('statusStrip.noDataCollectedYetShowing')">
-      <i class="pd" :class="shell.ok ? (shell.dataClock ? 'g' : 'n') : 'r'" />{{ $t('common.dataClock') }} <b class="hm-num">{{ shell.now || '—' }}</b>
+      <i class="pd" :class="shell.ok ? 'g' : 'r'" />{{ $t('common.dataClock') }} <b class="hm-num">{{ shell.now || '—' }}</b>
     </span>
     <span class="sep" />
     <span class="it" data-test="status-collect">{{ $t('statusStrip.collection') }} <b class="hm-num">{{ shell.collect.online }}/{{ shell.collect.total }}</b> {{ $t('common.online') }}</span>

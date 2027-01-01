@@ -106,8 +106,7 @@ class Ingest:
 
     # ---------- 点位 ----------
     def on_tag(self, eid: int | None, name: str, value, ts: datetime | None, key: str, q: int = 0):
-        if ts:
-            clock.feed(ts)
+        clock.observe(ts)
         ts = ts or clock.now()
         from .factory.model import INDEX, canon_alarm, canon_state
         role, sem, caps = INDEX.role_of(key, eid, name)
@@ -301,7 +300,7 @@ class Ingest:
     def on_part(self, src: str, m: dict):
         ts = parse_dt(m.get('ts') or m.get('t')) or clock.now()
         self._check_run(src, m.get('run'), ts)
-        clock.feed(ts)
+        clock.observe(ts, m.get('run'))
         sn, ev, station, data = m['sn'], m['event'], m.get('station', ''), m.get('data') or {}
         pt = TABLES['part']
         with db.engine.begin() as c:
@@ -451,7 +450,7 @@ class Ingest:
             self.sim_reset(src, ev.get('run'), ts, parse_dt(ev.get('prev_time')))
             return
         self._check_run(src, ev.get('run'), ts)
-        clock.feed(ts)
+        clock.observe(ts, ev.get('run'))
         eid = self.equip(f'{src}:{station}') or self.equip_code_of(station)
         from .services import foundry
         with db.engine.begin() as c:
