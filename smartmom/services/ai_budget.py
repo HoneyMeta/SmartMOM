@@ -61,25 +61,29 @@ def _cur() -> dict:
         return {**_mem, 'by': {k: dict(v) for k, v in (_mem.get('by') or {}).items()}}      # 拷贝：调用方拿到的不会跟着变
 
 
+def _store(day, calls, tokens, refused, feature):
+    t = _t()
+    with db.engine.begin() as c:
+        n = c.execute(t.update().where(t.c.day == day).values(calls=sa.func.coalesce(t.c.calls, 0) + calls, tokens=sa.func.coalesce(t.c.tokens, 0) + tokens,
+                                                              refused=sa.func.coalesce(t.c.refused, 0) + refused, updated_at=datetime.now())).rowcount
+        if not n:
+            c.execute(t.insert().values(day=day, calls=calls, tokens=tokens, refused=refused, by_feature={}, updated_at=datetime.now()))
+        if feature and (calls or tokens):
+            by = dict(c.execute(sa.select(t.c.by_feature).where(t.c.day == day)).scalar() or {})
+            cur = dict(by.get(feature) or {})
+            cur['calls'] = int(cur.get('calls') or 0) + calls
+            cur['tokens'] = int(cur.get('tokens') or 0) + tokens
+            by[feature] = cur
+            c.execute(t.update().where(t.c.day == day).values(by_feature=by))
+
+
 def _bump(calls=0, tokens=0, refused=0, feature=None):
     day = today()
-    t = _t()
+    try:
+        _store(day, calls, tokens, refused, feature)          # 写库在锁外面：写入要排队的时候，别人还能问今天用了多少
+    except Exception:          # 用量表写不进去不能挡住业务（内存里照常累计）
+        pass
     with _lock:
-        try:
-            with db.engine.begin() as c:
-                n = c.execute(t.update().where(t.c.day == day).values(calls=sa.func.coalesce(t.c.calls, 0) + calls, tokens=sa.func.coalesce(t.c.tokens, 0) + tokens,
-                                                                      refused=sa.func.coalesce(t.c.refused, 0) + refused, updated_at=datetime.now())).rowcount
-                if not n:
-                    c.execute(t.insert().values(day=day, calls=calls, tokens=tokens, refused=refused, by_feature={}, updated_at=datetime.now()))
-                if feature and (calls or tokens):
-                    by = dict(c.execute(sa.select(t.c.by_feature).where(t.c.day == day)).scalar() or {})
-                    cur = dict(by.get(feature) or {})
-                    cur['calls'] = int(cur.get('calls') or 0) + calls
-                    cur['tokens'] = int(cur.get('tokens') or 0) + tokens
-                    by[feature] = cur
-                    c.execute(t.update().where(t.c.day == day).values(by_feature=by))
-        except Exception:          # 用量表写不进去不能挡住业务（但内存里照常累计）
-            pass
         if _mem['day'] != day:
             _mem.update(day=day, calls=0, tokens=0, refused=0, by={})
         _mem['calls'] += calls

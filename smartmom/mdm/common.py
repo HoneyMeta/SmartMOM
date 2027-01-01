@@ -264,21 +264,6 @@ def setting_json(c, key, default):
         return default
 
 
-def ai_text(prompt_head: str, facts, rule_text: str) -> tuple[str, str]:
-    """规则版文字 + 有大模型时润色（不改数字、不编造）。返回 (文字, 'ai'|'rule')。"""
-    import json
-    try:
-        from ..services.ai import chat_once, llm_available
-        if llm_available():
-            txt = chat_once(prompt_head + _tr('\n只根据下面的事实，用简洁的中文写，不要编造，数字照抄。\n事实：') + json.dumps(facts, ensure_ascii=False, default=str)
-                            + _tr('\n规则版草稿：') + rule_text)
-            if txt and txt.strip():
-                return txt.strip(), 'ai'
-    except Exception:      # noqa: BLE001
-        log.exception('ai_text')
-    return rule_text, 'rule'
-
-
 # ───────────────────────── 档案生命周期 ─────────────────────────
 LIFECYCLE_ENTITIES: set = set()
 

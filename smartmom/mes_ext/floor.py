@@ -853,12 +853,13 @@ def precheck_stations(user=Depends(perms.require('errorproof.start_check.read'))
 
 @router.post('/api/mes/precheck/{rid}/explain')
 def precheck_explain(rid: int, user=Depends(perms.require('errorproof.start_check.read'))):
-    with db.engine.begin() as c:
+    with db.engine.connect() as c:
         r = db.get(c, 'start_check', rid)
         need(r, _tr('记录不存在'), 404)
         bad = [i for i in (r['items'] or []) if i['status'] != 'pass']
         rule = _tr('；').join(_tr('{n}未通过：{d}，处理：{a}', n=i['name'], d=i['detail'], a=_tr(FIX_HINT.get(i['key'], FIX_DEFAULT))) for i in bad) or _tr('全部通过，可以开工')
-        text, by = ai_text(_tr('你是车间班长，用一两句话告诉操作工开工预校验为什么没通过、先做什么。'), {'items': bad}, rule)
+    text, by = ai_text(_tr('你是车间班长，用一两句话告诉操作工开工预校验为什么没通过、先做什么。'), {'items': bad}, rule)
+    with db.engine.begin() as c:
         db.update(c, 'start_check', rid, {'explain': text[:2000]}, raw=True)
     return {'text': text, 'by': by}
 

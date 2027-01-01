@@ -29,7 +29,7 @@ from .. import db, perms
 from ..auth import current_user
 from ..crud import action, attach_labels, out
 from ..schema import TABLES
-from .common import (ai_text, current_shift, deleted, dt_of, emit, employee_of, need, notify, notify_employee, now, saved, setting_json, shift_window,
+from .common import (ai_text, current_shift, deleted, dt_of, emit, employee_of, need, notify, notify_employee, now, polish_later, saved, setting_json, shift_window,
                      station_equipment, tick, to_date, today, who)
 
 router = APIRouter()
@@ -346,7 +346,7 @@ def handover_create(body: dict = Body(...), user=Depends(perms.require('roster.s
                                                'due': it.get('due'), 'status': 'open'}, raw=True)
         _refresh_items(c, rid)
         if body.get('submit'):
-            _submit(c, db.get(c, 'shift_handover', rid), user)
+            _submit(c, db.get(c, 'shift_handover', rid), user, body.get('summary'))
         r = db.get(c, 'shift_handover', rid)
     return {'ok': True, 'id': rid, 'code': r['code'], 'status': r['status']}
 
@@ -358,7 +358,8 @@ def _refresh_items(c, rid):
     return opened
 
 
-def summary_of(c, h) -> tuple[str, str]:
+def _summary(c, h) -> tuple[str, dict, str]:
+    """交接摘要：给模型的要求、事实、规则版文字。"""
     it = db.rows(c, 'handover_item', handover=h['id'])
     from ..schema_mes_ext import ENTITIES_MES
     kinds = next(e for e in ENTITIES_MES if e.name == 'handover_item').fields[2].enum
@@ -372,12 +373,15 @@ def summary_of(c, h) -> tuple[str, str]:
     if not groups:
         parts.append(_tr('无遗留事项'))
     rule = _tr('。').join(parts)
-    return ai_text(_tr('你是车间班长。把换班交接的遗留事项归纳成 2–3 句交接摘要，先说最要紧的。'), {'handover': h['code'], 'items': {k: v for k, v in groups.items()}}, rule)
+    return _tr('你是车间班长。把换班交接的遗留事项归纳成 2–3 句交接摘要，先说最要紧的。'), {'handover': h['code'], 'items': {k: v for k, v in groups.items()}}, rule
 
 
-def _submit(c, h, user):
+def _submit(c, h, user, summary=None):
     need(h['status'] == 'draft', _tr('交接单已经提交过'))
-    text, by = summary_of(c, h)
+    head, facts, rule = _summary(c, h)
+    text = summary or rule                                # 触摸屏已经写好摘要的照用
+    if not summary:
+        polish_later(c, 'shift_handover', h['id'], 'summary', head, facts, rule)
     db.update(c, 'shift_handover', h['id'], {'status': 'handed', 'handed_at': now(), 'from_sign': _sign(user, h['id'], 'from'), 'summary': text}, raw=True)
     if h['to_emp']:
         notify_employee(c, h['to_emp'], _tr('请确认接班：{code}', code=h['code']), text, link=f"/e/shift_handover?id={h['id']}", source=_tr('换班交接'))
@@ -452,10 +456,12 @@ def _hi_deleted(c, row):
 
 @router.post('/api/mes/handover/{hid}/summary')
 def handover_summary(hid: int, user=Depends(perms.require('roster.shift_handover.read'))):
-    with db.engine.begin() as c:
+    with db.engine.connect() as c:
         h = db.get(c, 'shift_handover', hid)
         need(h, _tr('交接单不存在'), 404)
-        text, by = summary_of(c, h)
+        head, facts, rule = _summary(c, h)
+    text, by = ai_text(head, facts, rule)                 # 等模型的时候不占着数据库
+    with db.engine.begin() as c:
         db.update(c, 'shift_handover', hid, {'summary': text}, raw=True)
     return {'summary': text, 'by': by}
 

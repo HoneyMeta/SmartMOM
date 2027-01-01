@@ -12,6 +12,7 @@ F budget: calls limit and token limit refuse further calls with a clear message,
   notice, usage shows exceeded; raising the limit resumes; values are clamped.
 G HTTP: a real request through the middleware counts as on-demand; /api/ai/usage; equipment explanations follow "ask";
   only admins change switches; the budget can be set over HTTP.
+H no model call inside a write transaction (shift handover, start check, master-data exception): others can save while the model is thinking.
 """
 import asyncio
 import json
@@ -72,11 +73,11 @@ class FakeLLM:
     """OpenAI-compatible fake: each call takes the next scripted step {'content': text, 'tokens': n} (default 'OK', 100 tokens)."""
 
     def __init__(self):
-        self.calls, self.script = [], []
+        self.calls, self.script, self.default = [], [], None          # default: fn(body) -> step
 
     def __call__(self, url, body, headers, timeout):
         self.calls.append(body)
-        step = self.script.pop(0) if self.script else {'content': 'OK'}
+        step = self.script.pop(0) if self.script else self.default(body) if self.default else {'content': 'OK'}
         return {'choices': [{'message': {'role': 'assistant', 'content': step.get('content') or ''}}],
                 'usage': {'total_tokens': step.get('tokens', 100), 'prompt_tokens': 80, 'completion_tokens': 20}}
 
@@ -273,6 +274,74 @@ ok('admin sets the daily budget over HTTP', st == 200 and j['budget']['calls'] =
 switches(**{'global': False})
 st, j = asgi('POST', '/api/ai/ask', {'q': '今天怎么样'})
 ok('master switch off: the ask API answers 403 ai_disabled', st == 403 and j.get('code') == 'ai_disabled', (st, j))
+
+section('H nobody waits for the model with the database locked')
+import sqlite3  # noqa: E402
+import time  # noqa: E402
+from smartmom import crud  # noqa: E402
+from smartmom.mes_ext import floor, people  # noqa: E402
+switches(**{'global': True}, budget={'calls': 100000, 'tokens': 200_000_000})
+adm, free = as_('admin'), []
+
+
+def _slow(body):
+    k = sqlite3.connect(db.engine.url.database, timeout=0.2)          # can somebody else save something while the model is thinking?
+    try:
+        k.execute('BEGIN IMMEDIATE')
+        k.rollback()
+        free.append(True)
+    except sqlite3.OperationalError:
+        free.append(False)
+    finally:
+        k.close()
+    return {'content': '润色后的摘要'}
+
+
+def row(ent, rid):
+    with db.engine.connect() as c:
+        return db.get(c, ent, rid)
+
+
+def until(fn, sec=6):
+    t = time.time()
+    while time.time() - t < sec:
+        if fn():
+            return True
+        time.sleep(.1)
+
+
+FAKE.script, FAKE.default = [], _slow
+with db.engine.connect() as c:
+    e1, e2 = [x['id'] for x in db.rows(c, 'employee')[:2]]
+new = lambda **k: people.handover_create({'workstations': 'WS-CNC1', 'from_emp': e1, 'to_emp': e2, 'submit': True, 'prefill': False, 'items': [{'kind': 'task', 'content': '接着做'}], **k}, adm)['id']
+h = new()
+ok('handover submit answers at once with the rule text', '接着做' in row('shift_handover', h)['summary'] and not free, row('shift_handover', h)['summary'])
+ok('the model rewrites it afterwards, nothing locked meanwhile', until(lambda: row('shift_handover', h)['summary'] == '润色后的摘要') and free == [True], (row('shift_handover', h)['summary'], free))
+h = new()
+with db.engine.begin() as c:
+    db.update(c, 'shift_handover', h, {'summary': '人改过的'}, raw=True)
+ok('a text somebody changed in between is kept', until(lambda: len(free) == 2) and (time.sleep(.5) or row('shift_handover', h)['summary'] == '人改过的'), row('shift_handover', h)['summary'])
+h = new(summary='触摸屏写好的')
+ok('a ready summary is used as it is, no model call', row('shift_handover', h)['summary'] == '触摸屏写好的' and (time.sleep(1.5) or len(free) == 2), free)
+r = people.handover_summary(h, adm)
+ok('rewrite on request: the model answers, nothing locked', r == {'summary': '润色后的摘要', 'by': 'ai'} and free[-1] and len(free) == 3 and row('shift_handover', h)['summary'] == '润色后的摘要', (r, free))
+with db.engine.begin() as c:
+    sc = db.insert(c, 'start_check', {'station': 'WS-CNC1', 'time': db.clock.now(), 'result': 'fail', 'items': [{'key': 'people', 'name': '人员', 'status': 'fail', 'detail': '没有资质'}]}, raw=True)
+    x = db.insert(c, 'mdm_exception', {'etype': 'other', 'target': 'T', 'reason': 'r', 'status': 'open'}, raw=True)
+r = floor.precheck_explain(sc, adm)
+ok('start check explanation: nothing locked', r['by'] == 'ai' and free == [True] * 4 and row('start_check', sc)['explain'] == '润色后的摘要', (r, free))
+crud.do_action('mdm_exception', x, 'assign', body={}, user=adm)
+ok('exception assign: rule hint first, rewritten afterwards', row('mdm_exception', x)['suggest'] != '润色后的摘要' and until(lambda: row('mdm_exception', x)['suggest'] == '润色后的摘要') and all(free), (row('mdm_exception', x), free))
+k = sqlite3.connect(db.engine.url.database, timeout=0.2)
+k.execute('BEGIN IMMEDIATE')
+import threading  # noqa: E402
+threading.Thread(target=ai_budget._bump, args=(1, 1), daemon=True).start()
+time.sleep(.3)
+t = time.time()
+ai_budget.usage()
+ok('asking for today\'s usage does not queue behind a waiting writer', time.time() - t < 1, time.time() - t)
+k.rollback()
+k.close()
 
 bad = [n for n, c in results if not c]
 print(('FAILED ' + str(len(bad)) + ': ' + '; '.join(bad[:10])) if bad else f'ALL PASS {len(results)}')

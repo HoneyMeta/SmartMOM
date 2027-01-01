@@ -1,8 +1,10 @@
 """公用：保存钩子分发、后台周期任务、通知 / 安灯、员工与班次、AI 文案（规则版 + 大模型润色）。"""
 from ..i18n import _tr
 import asyncio
+import contextvars
 import json
 import logging
+import threading
 import time
 from datetime import date, datetime, timedelta
 
@@ -232,6 +234,33 @@ def ai_text(prompt_head: str, facts, rule_text: str) -> tuple[str, str]:
     except Exception:      # noqa: BLE001
         log.exception('ai_text')
     return rule_text, 'rule'
+
+
+def polish_later(c, entity, rid, field, head, facts, rule_text):
+    """规则版文字已经随事务写进这条记录，提交以后再请大模型改写。不在事务里等模型：SQLite 只有一个写入者，等几秒全厂的保存都跟着等。
+    改写期间有人动过这段文字就不覆盖。"""
+    from ..services.ai import llm_available
+    if not llm_available():
+        return
+    ctx = contextvars.copy_context()                      # 界面语言、当前用户跟着走
+
+    def run():
+        try:
+            text, by = ai_text(head, facts, rule_text)
+            if by == 'ai':
+                t = TABLES[entity]
+                with db.engine.begin() as k:
+                    k.execute(t.update().where(t.c.id == rid, t.c[field] == rule_text).values({field: text}))
+        except Exception:      # noqa: BLE001
+            log.exception('polish_later')
+    # commit 事件在真正提交之前触发：稍等再开始
+    sa.event.listen(c, 'commit', lambda *_a: _timer(1, ctx.run, run), once=True)
+
+
+def _timer(sec, fn, *args):
+    t = threading.Timer(sec, fn, args)
+    t.daemon = True
+    t.start()
 
 
 def table_out(columns, rows, **extra):

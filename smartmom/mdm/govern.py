@@ -472,8 +472,9 @@ def _exc_assign(c, x, body, user):
     if not who_:
         users = [u for u in db.rows(c, 'sys_user') if u.get('active') is not False and role in split_roles(u.get('roles'))]
         who_ = users[0]['username'] if users else role
-    from .common import ai_text
-    txt, by = ai_text(_tr('给主数据例外写一句处置建议。'), {'type': x.get('etype'), 'object': x.get('target'), 'reason': x.get('reason')}, _tr(hint))
+    from ..mes_ext.common import polish_later
+    txt = _tr(hint)
+    polish_later(c, 'mdm_exception', x['id'], 'suggest', _tr('给主数据例外写一句处置建议。'), {'type': x.get('etype'), 'object': x.get('target'), 'reason': x.get('reason')}, txt)
     db.update(c, 'mdm_exception', x['id'], {'handler': who_, 'status': 'doing', 'suggest': txt}, raw=True)
     notify(c, _tr('例外待处置：{v}', v=x['target']), x.get('reason') or '', user=who_ if not who_.isalpha() or db.get(c, 'sys_user', username=who_) else None,
            role=None if db.get(c, 'sys_user', username=who_) else who_, link=f"/e/mdm_exception?id={x['id']}")
