@@ -147,8 +147,8 @@
     </el-drawer>
     <el-dialog v-model="fi.open" :title="$t('mobile.firstArticleEntry')" width="96vw" append-to-body>
       <div v-for="i in fi.items" :key="i.id" class="fitem"><div><b>{{ i.name }}</b><div class="muted small">{{ i.std }}</div></div>
-        <el-input-number v-if="i.lo != null || i.hi != null" v-model="i.value" :controls="false" :precision="4" size="large" />
-        <el-switch v-else v-model="i.ok" :active-text="$t('common.good')" :inactive-text="$t('common.ng')" />
+        <el-input-number v-if="i.lo != null || i.hi != null" v-model="i.value" :controls="false" :precision="4" :placeholder="limits(i)" size="large" />
+        <el-radio-group v-else v-model="i.ok" size="large"><el-radio-button :value="true">{{ $t('common.good') }}</el-radio-button><el-radio-button :value="false">{{ $t('common.ng') }}</el-radio-button></el-radio-group>
         <InspGaugeSelect v-if="i.gauge_type || i.lo != null || i.hi != null" v-model="i.gauge" :item="i" size="large" class="fgauge" /></div>
       <template #footer><button class="btn primary" :disabled="fi.busy" @click="judge">{{ $t('common.saveJudge') }}</button></template>
     </el-dialog>
@@ -166,7 +166,7 @@ import { can } from '../perm';
 import InspGaugeSelect from '../components/exec/InspGaugeSelect.vue';
 import DailyForm from '../components/biz/DailyForm.vue';
 import ScanInput from '../components/biz/ScanInput.vue';
-import { newKey, submitReport } from '../components/biz/bizkit';
+import { limits, newKey, notFilled, submitReport } from '../components/biz/bizkit';
 
 const router = useRouter(), route = useRoute();
 const MAIN = [{ k: 'scan', l: $t('mobile.scanToReport'), i: 'Aim' }, { k: 'task', l: $t('mobile.myTasks'), i: 'List' }, { k: 'query', l: $t('common.search'), i: 'Search' }, { k: 'notice', l: $t('common.notifications'), i: 'Bell' }];
@@ -260,11 +260,12 @@ async function spot(m: any, result: string) {
 async function applyFai(c: any) { const r = await post('/api/quality/fai', { wo_op: c.wo_op }); ElMessage.success(r.msg); await loadTab(); }
 async function openFai(id: number) {
   const d = await get('/api/quality/fai/' + id);
-  fi.items = d.items.map((i: any) => ({ ...i, value: i.lo != null && i.hi != null ? +((i.lo + i.hi) / 2).toFixed(4) : null, ok: true })); fi.id = id; fi.open = true;
+  fi.items = d.items.map((i: any) => ({ ...i, value: null, ok: null })); fi.id = id; fi.open = true;
 }
 async function judge() {
+  const open = notFilled(fi.items); if (open) { ElMessage.warning($t('qualityGates.notFilled0', [open.name])); return; }
   fi.busy = true;
-  try { const r = await post(`/api/quality/fai/${fi.id}/inspect`, { values: fi.items.map((i: any) => ({ item: i.id, value: i.lo != null || i.hi != null ? i.value : null, ok: i.ok, gauge: i.gauge || null })) });
+  try { const r = await post(`/api/quality/fai/${fi.id}/inspect`, { values: fi.items.map((i: any) => ({ item: i.id, value: i.lo != null || i.hi != null ? i.value : null, ok: i.lo != null || i.hi != null ? null : i.ok, gauge: i.gauge || null })) });
     ElMessage({ type: r.status === 'approved' ? 'success' : 'warning', message: r.msg }); fi.open = false; await loadTab(); } finally { fi.busy = false; }
 }
 // ---- Scan to pack ----

@@ -163,26 +163,51 @@ def judge_record(c, rid, user=None):
                              'found_at': rec['time'] or clock.now(), 'found_by': _tr('检验员'), 'source': 'manual', 'disposition': 'pending', 'status': 'open'}, raw=True)
 
 
+def put_values(c, rec, values, now) -> list:
+    """写入一张检验单的检验值（原来的先删掉），返回还没有填写的项目名称，没填的不留空行。
+    有上下限的要有实测值（量不了的可以直接给 ok=false），没有上下限的要选合格 / 不合格或者写文字结果；没写文字结果的带检验标准。"""
+    t = TABLES['insp_value']
+    c.execute(t.delete().where(t.c.record == rec['id']))
+    left = []
+    for v in values or []:
+        it = db.get(c, 'insp_item', int(v['item'])) if v.get('item') else None
+        val, text = v.get('value'), (v.get('text') or '').strip() or None
+        val = float(val) if val not in (None, '') else None
+        limits = it is not None and (it['lo'] is not None or it['hi'] is not None)
+        ok = None if val is not None else v['ok'] if v.get('ok') is not None else True if text else None
+        if val is None and (ok is None or (limits and ok)):
+            left.append(it['name'] if it else '')
+            continue
+        if text is None and it and not limits and val is None:
+            text = it['std']
+        c.execute(t.insert().values(record=rec['id'], item=it['id'] if it else None, char=it['char'] if it else None, value=val, text=text, ok=ok,
+                                    gauge=int(v['gauge']) if v.get('gauge') else rec.get('gauge'), created_at=now, updated_at=now))
+    return left
+
+
 @router.post('/api/quality/record/{rid}/values')
 def save_values(rid: int, body: dict, user=Depends(current_user)):
-    """检验录入：[{item, value|text}] → 自动判定。"""
+    """检验录入：[{item, value|ok|text}] → 自动判定。还有没填的项目：已经有不合格就判不合格，否则保持待判。返回 left = 没填的项数。"""
     with db.engine.begin() as c:
         rec = db.get(c, 'insp_record', rid)
         if not rec:
             raise HTTPException(404, _tr('检验单不存在'))
         from .iatf import check_gauges
         check_gauges(c, body.get('values', []), rec)          # 量具必须有效（IATF：过期锁定的量具不能用于检验）
-        c.execute(TABLES['insp_value'].delete().where(TABLES['insp_value'].c.record == rid))
-        now = rec['time'] or clock.now()
-        for v in body.get('values', []):
-            it = db.get(c, 'insp_item', int(v['item'])) if v.get('item') else None
-            val = v.get('value')
-            val = float(val) if val not in (None, '') else None
-            c.execute(TABLES['insp_value'].insert().values(record=rid, item=it['id'] if it else None, char=it['char'] if it else None, value=val,
-                                                           text=v.get('text'), ok=v.get('ok', True) if val is None else None,
-                                                           gauge=int(v['gauge']) if v.get('gauge') else rec.get('gauge'), created_at=now, updated_at=now))
+        left = put_values(c, rec, body.get('values'), rec['time'] or clock.now())
         judge_record(c, rid, user)
-        return {'ok': True, 'record': db.jsonable(db.get(c, 'insp_record', rid)['result'])}
+        res = db.get(c, 'insp_record', rid)['result']
+        if left and res != 'NG' or left and len(left) == len(body['values']):
+            res = 'pending'
+            db.update(c, 'insp_record', rid, {'result': res}, raw=True)
+        if rec.get('task') in ('todo', 'claimed', 'done'):          # 判完的任务不再算待检
+            task = 'done' if res in ('OK', 'NG') else 'claimed' if rec['task'] == 'done' else rec['task']
+            if task != rec['task']:
+                db.update(c, 'insp_record', rid, {'task': task}, raw=True)
+            if rec.get('group'):
+                from ..qms_ext.insp import refresh_group
+                refresh_group(c, rec['group'])
+        return {'ok': True, 'record': res, 'left': len(left)}
 
 
 # ---------------- NCR 处置 ----------------

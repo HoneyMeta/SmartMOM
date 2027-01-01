@@ -99,10 +99,10 @@
       <template v-if="fi.d">
         <p class="muted small">{{ $t('qualityGates.enterMeasuredValuesItemBy') }}</p>
         <el-table :data="fi.items" size="small" data-test="fai-items">
-          <el-table-column prop="name" :label="$t('common.item')" min-width="120" /><el-table-column prop="std" :label="$t('common.standard')" min-width="120" />
+          <el-table-column prop="name" :label="$t('common.item')" width="120" /><el-table-column prop="std" :label="$t('common.standard')" min-width="260" class-name="fai-std" />
           <el-table-column :label="$t('entityPage.measured')" width="170"><template #default="{ row }">
-            <el-input-number v-if="row.lo != null || row.hi != null" v-model="row.value" :controls="false" :precision="4" style="width: 140px" />
-            <el-select v-else v-model="row.ok" style="width: 140px"><el-option :value="true" :label="$t('common.good')" /><el-option :value="false" :label="$t('common.ng')" /></el-select>
+            <el-input-number v-if="row.lo != null || row.hi != null" v-model="row.value" :controls="false" :precision="4" :placeholder="limits(row)" style="width: 140px" />
+            <el-select v-else v-model="row.ok" style="width: 140px" :placeholder="$t('entityPage.pickResult')"><el-option :value="true" :label="$t('common.good')" /><el-option :value="false" :label="$t('common.ng')" /></el-select>
           </template></el-table-column>
           <el-table-column :label="$t('common.gauge')" min-width="170"><template #default="{ row }">
             <InspGaugeSelect v-if="row.gauge_type || row.lo != null || row.hi != null" v-model="row.gauge" :item="row" size="small" />
@@ -124,6 +124,7 @@ import { onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { registerAiActions } from '../ai';
 import { get, post } from '../api';
+import { limits, notFilled } from '../components/biz/bizkit';
 import { fmtTime } from '../design';
 import InspGaugeSelect from '../components/exec/InspGaugeSelect.vue';
 
@@ -150,14 +151,15 @@ async function apply(row: any) {
 async function inspect(id: number) {
   const d = await get('/api/quality/fai/' + id);
   const old = Object.fromEntries((d.values || []).map((v: any) => [v.item, v]));
-  fi.items = d.items.map((i: any) => ({ ...i, value: old[i.id]?.value ?? (i.lo != null && i.hi != null ? +((i.lo + i.hi) / 2).toFixed(4) : null), ok: old[i.id]?.ok ?? true,
+  fi.items = d.items.map((i: any) => ({ ...i, value: old[i.id]?.value ?? null, ok: old[i.id]?.ok ?? null,
     gauge: old[i.id]?.gauge ?? null }));
   fi.d = d; fi.open = true;
 }
 async function judge() {
+  const open = notFilled(fi.items); if (open) { ElMessage.warning($t('qualityGates.notFilled0', [open.name])); return; }
   fi.busy = true;
   try {
-    const r = await post(`/api/quality/fai/${fi.d.item.id}/inspect`, { values: fi.items.map((i: any) => ({ item: i.id, value: i.lo != null || i.hi != null ? i.value : null, ok: i.ok, gauge: i.gauge || null })) });
+    const r = await post(`/api/quality/fai/${fi.d.item.id}/inspect`, { values: fi.items.map((i: any) => ({ item: i.id, value: i.lo != null || i.hi != null ? i.value : null, ok: i.lo != null || i.hi != null ? null : i.ok, gauge: i.gauge || null })) });
     ElMessage({ type: r.status === 'approved' ? 'success' : 'warning', message: r.msg }); fi.open = false; await loadFai();
   } finally { fi.busy = false; }
 }
@@ -186,6 +188,6 @@ onMounted(() => loaders[tab.value]());
 </script>
 
 <style scoped>
-.tabs { margin-bottom: 4px; }
+.tabs { margin-bottom: 4px; } :deep(td.fai-std .cell) { white-space: normal; word-break: break-word; line-height: 1.5; }
 .muted { color: var(--hm-text-3); } .small { font-size: var(--hm-fs-2xs); }
 </style>

@@ -173,7 +173,7 @@ ENTITIES: list[E] = [
         R('inspector', '检验员', 'employee'), DT('time', '时间'), EN('source', '来源', {'auto': '设备自动', 'manual': '人工', 'import': '导入'}, default='manual'),
         S('remark', '备注', list=False)], children=[('insp_value', 'record')]),
     E('insp_value', '检验值', '质量管理', [R('record', '检验单', 'insp_record', req=True), R('item', '项目', 'insp_item'), S('char', '特性代码'),
-                                       N('value', '测量值'), S('text', '文字结果'), B('ok', '合格')], internal=True, menu=False),
+                                       N('value', '测量值'), S('text', '文字结果'), B('ok', '合格')], order='id', internal=True, menu=False),
     E('ncr', '不合格品', '质量管理', [
         CODE('NCR 号', auto='NCR{d}{n:03}'), S('sn', '零件码', search=True), S('lot', '批次'), R('work_order', '工单', 'work_order'), R('material', '物料', 'material'),
         I('qty', '数量', default=1), R('defect', '缺陷', 'defect_code'), S('station', '发现工位'), DT('found_at', '发现时间'), S('found_by', '发现人'),

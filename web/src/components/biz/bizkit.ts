@@ -51,3 +51,9 @@ export async function submitReport(body: any, key: string) {
     return null;
   }
 }
+
+// Entry of inspection values (first article): nothing is filled in beforehand
+/** The limits of an item, shown in the empty input. */
+export const limits = (i: any) => (i.lo != null && i.hi != null ? `${i.lo} – ${i.hi}` : i.hi != null ? `≤ ${i.hi}` : i.lo != null ? `≥ ${i.lo}` : '');
+/** The first item that is still open: limits without a measured value, or no limits and no OK / not OK. */
+export const notFilled = (items: any[]) => items.find((i) => (i.lo != null || i.hi != null ? i.value == null : i.ok == null));

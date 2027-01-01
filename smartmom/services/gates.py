@@ -137,7 +137,7 @@ def fai_get(fid: int, user=Depends(current_user)):
 def fai_inspect(fid: int, body: dict = Body(...), user=Depends(current_user)):
     """首检录入：{values:[{item, value|ok}]} → 按上下限判定；合格即放行，不合格不放行（并登记 NCR）。"""
     require_write(user, 'first_article', 'create')
-    from .quality import judge_record
+    from .quality import judge_record, put_values
     with db.engine.begin() as c:
         f = db.get(c, 'first_article', fid)
         if not f:
@@ -145,20 +145,16 @@ def fai_inspect(fid: int, body: dict = Body(...), user=Depends(current_user)):
         if f['status'] != 'pending':
             raise HTTPException(400, _tr('这张首检单已经判定过了'))
         rid = f['record']
-        from .iatf import check_gauges
-        check_gauges(c, body.get('values') or [], db.get(c, 'insp_record', rid))     # 量具必须有效（过期锁定的拦下）
-        iv = TABLES['insp_value']
-        c.execute(iv.delete().where(iv.c.record == rid))
-        now = clock.now()
-        for v in body.get('values') or []:
-            it = db.get(c, 'insp_item', int(v['item'])) if v.get('item') else None
-            val = v.get('value')
-            val = float(val) if val not in (None, '') else None
-            c.execute(iv.insert().values(record=rid, item=it['id'] if it else None, char=it['char'] if it else None, value=val, text=v.get('text'),
-                                         ok=v.get('ok', True) if val is None else None, gauge=int(v['gauge']) if v.get('gauge') else None,
-                                         created_at=now, updated_at=now))
         if not body.get('values'):
             raise HTTPException(400, _tr('请录入首检项目的实测值'))
+        rec, now = db.get(c, 'insp_record', rid), clock.now()
+        if not rec:
+            raise HTTPException(404, _tr('检验单不存在'))
+        from .iatf import check_gauges
+        check_gauges(c, body['values'], rec)     # 量具必须有效（过期锁定的拦下）
+        left = put_values(c, rec, body['values'], now)
+        if left:               # 首检决定能不能量产：每一项都要填
+            raise HTTPException(400, _tr('还有 {n} 项没有填写：{x}', n=len(left), x=_tr('、').join(left[:5]) + (_tr(' 等') if len(left) > 5 else '')))
         judge_record(c, rid, user)
         rec = db.get(c, 'insp_record', rid)
         db.update(c, 'insp_record', rid, {'inspector': user.get('employee')}, raw=True)

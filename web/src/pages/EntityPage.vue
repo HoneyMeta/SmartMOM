@@ -102,7 +102,7 @@
             <el-button v-if="kidLink(child as string)" size="small" link type="primary" :data-test="'kid-link-' + child" @click="router.push(kidLink(child as string)!.to)">{{ kidLink(child as string)!.label }}</el-button></h4>
           <p v-if="kidLink(child as string)?.note" class="small muted kid-note">{{ kidLink(child as string)!.note }}</p>
           <el-table :data="items" size="small" border max-height="360" :class="{ 'kid-open': child === 'report' }" @row-click="(r: any) => kidOpen(child as string, r)">
-            <el-table-column v-for="f in childCols(child as string)" :key="f.name" :label="f.label" :min-width="colWidth(f)">
+            <el-table-column v-for="f in childCols(child as string)" :key="f.name" :label="f.label" :min-width="KID_WIDE[child + '.' + f.name] || colWidth(f)" :class-name="KID_WIDE[child + '.' + f.name] ? 'ent-wrap' : ''">
               <template #default="{ row }"><Cell :f="f" :row="row" /></template>
             </el-table-column>
             <el-table-column v-if="child === 'report'" label="" width="80" fixed="right"><template #default="{ row }">
@@ -190,18 +190,18 @@
     </el-dialog>
 
     <!-- Inspection value entry -->
-    <el-dialog v-model="valOpen" :title="$t('entityPage.enterInspectionValuesJudgedAutomatic')" width="min(820px, 96vw)">
-      <el-table :data="valItems" size="small">
-        <el-table-column prop="name" :label="$t('common.item')" /><el-table-column prop="std" :label="$t('common.standard')" />
+    <el-dialog v-model="valOpen" :title="$t('entityPage.enterInspectionValuesJudgedAutomatic')" width="min(1000px, 96vw)">
+      <el-table :data="valItems" size="small" data-test="val-table">
+        <el-table-column prop="name" :label="$t('common.item')" width="120" /><el-table-column prop="std" :label="$t('common.standard')" min-width="320" class-name="ent-wrap" />
         <el-table-column :label="$t('entityPage.measured')" width="160"><template #default="{ row }">
-          <el-input-number v-if="row.lo != null || row.hi != null" v-model="row.value" :controls="false" style="width:130px" />
-          <el-select v-else v-model="row.ok" style="width:130px"><el-option :value="true" :label="$t('common.good')" /><el-option :value="false" :label="$t('common.ng')" /></el-select>
+          <el-input-number v-if="row.lo != null || row.hi != null" v-model="row.value" :controls="false" style="width:130px" :data-test="'val-' + row.id" />
+          <el-select v-else v-model="row.ok" style="width:130px" :placeholder="$t('entityPage.pickResult')" :data-test="'ok-' + row.id"><el-option :value="true" :label="$t('common.good')" /><el-option :value="false" :label="$t('common.ng')" /></el-select>
         </template></el-table-column>
-        <el-table-column :label="$t('common.gauge')" min-width="160"><template #default="{ row }">
+        <el-table-column :label="$t('common.gauge')" width="220"><template #default="{ row }">
           <InspGaugeSelect v-if="row.gauge_type || row.lo != null || row.hi != null" v-model="row.gauge" :item="row" size="small" />
         </template></el-table-column>
       </el-table>
-      <template #footer><el-button type="primary" @click="saveValues">{{ $t('common.saveJudge') }}</el-button></template>
+      <template #footer><el-button type="primary" data-test="val-save" @click="saveValues">{{ $t('common.saveJudge') }}</el-button></template>
     </el-dialog>
   </div>
 </template>
@@ -295,6 +295,8 @@ const colWidth = (f: any) => Math.max(f.t === 'datetime' ? 150 : f.t === 'ref' ?
 const CHILD_COLS: Record<string, string[]> = {
   wo_op: ['seq', 'process', 'station_group', 'workstation', 'tooling', 'qty_plan', 'qty_good', 'status', 'dispatch', 'assignee', 'plan_start'],
 };
+// Columns that hold sentences: wider, and the text wraps instead of being cut
+const KID_WIDE: Record<string, number> = { 'insp_value.text': 320 };
 const childCols = (c: string) => {
   const fk = (E.value?.children || []).find((x: any) => x[0] === c)?.[1], h = hiddenFor(ent(c));
   const fs = (worded(ent(c))?.fields || []).filter((f: any) => f.list !== false && !['text', 'json'].includes(f.t) && f.name !== fk && !h.has(f.name));
@@ -331,6 +333,7 @@ const Cell = defineComponent({
       if (f.t === 'ref') return h('span', p.row[f.name + '__label'] || '#' + v);
       if (f.pick && p.row[f.name + '__label']) return h('span', { title: String(v) }, p.row[f.name + '__label']);     // accounts / roles: names, codes on hover
       if (f.t === 'enum') return isPill(f) ? h('span', { class: 'tag-st st-' + v }, f.enum?.[v] || v) : h('span', f.enum?.[v] || v);
+      if (f.name === 'ok' && v === false) return h('span', { class: 'bad' }, '✗');          // inspection values: "not OK" must not look like "nothing entered"
       if (f.t === 'bool') return h('span', { class: v ? 'ok' : 'muted' }, v ? '✓' : '—');
       if (f.t === 'float' && f.dec != null) return h('span', { class: 'mono' }, decText(v, f.dec));     // dec 0 (BOM usage): every decimal there is
       if (f.t === 'float') return h('span', { class: 'mono' }, Math.abs(v) >= 100 ? (+v).toFixed(1) : (+v).toFixed(Math.abs(v) < 1 ? 4 : 2).replace(/0+$/, '').replace(/\.$/, ''));
@@ -497,7 +500,7 @@ async function saveForm() {
 // Print: templates of this document type; "plain" = generated from the fields
 const printTpls = ref<any[]>([]);
 watch(() => drawer.value, async (v) => { if (v && E.value) { try { printTpls.value = (await get('/api/cfg/print/templates?entity=' + E.value.name, true)).items; } catch { printTpls.value = []; } } });
-function printIt(t: any) { window.open(`/api/cfg/print/${props.entity}/${detail.value.item.id}?${t ? 'tpl=' + t.id + '&' : ''}token=${tok()}`, '_blank'); }
+function printIt(t: any) { window.open(`/api/cfg/print/${props.entity}/${detail.value.item.id}?${t ? 'tpl=' + t.id : 'plain=1'}&token=${tok()}`, '_blank'); }
 // Batch edit
 const tableN = ref(0);          // drawn again after the column widths were reset
 const picked = ref<any[]>([]), batchOpen = ref(false), batch = reactive<any>({ field: '', value: null, busy: false });
@@ -676,12 +679,16 @@ async function openValues() {
   if (!rec.template) { ElMessage.warning($t('entityPage.thisInspectionHasNoTemplate')); return; }
   const t = await get(`/api/e/insp_template/${rec.template}`);
   const old = Object.fromEntries((detail.value.children.insp_value || []).map((v: any) => [v.item, v]));
-  valItems.value = (t.children.insp_item || []).map((i: any) => ({ ...i, value: old[i.id]?.value ?? null, ok: old[i.id]?.ok ?? true, gauge: old[i.id]?.gauge ?? null }));
+  valItems.value = (t.children.insp_item || []).map((i: any) => ({ ...i, value: old[i.id]?.value ?? null, ok: old[i.id]?.ok ?? null, gauge: old[i.id]?.gauge ?? null }));
   valOpen.value = true;
 }
 async function saveValues() {
-  const r = await post(`/api/quality/record/${detail.value.item.id}/values`, { values: valItems.value.map((i) => ({ item: i.id, value: i.value, ok: i.ok, gauge: i.gauge || null })) });
-  ElMessage.success($t('entityPage.result') + (r.record === 'OK' ? $t('common.good') : $t('common.ng'))); valOpen.value = false;
+  const r = await post(`/api/quality/record/${detail.value.item.id}/values`, { values: valItems.value.map((i) => ({ item: i.id, value: i.value, ok: i.lo != null || i.hi != null ? null : i.ok, gauge: i.gauge || null })) });
+  const res = $t('entityPage.result') + (r.record === 'OK' ? $t('common.good') : $t('common.ng'));
+  if (r.record === 'pending') ElMessage.warning($t('entityPage.savedNotFilled', [r.left]));
+  else if (r.left) ElMessage.warning($t('entityPage.judgedNotFilled', [res, r.left]));
+  else ElMessage({ type: r.record === 'OK' ? 'success' : 'warning', message: res });
+  valOpen.value = false;
   detail.value = await get(`/api/e/insp_record/${detail.value.item.id}`); load();
 }
 function exportCsv() {
@@ -736,5 +743,6 @@ onMounted(() => {
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; align-items: start; } .form-grid.dense { grid-auto-flow: row dense; } .form-grid .wide { grid-column: 1 / -1; }
 .form-group-t { font-weight: 600; color: var(--hm-text-2); margin: 6px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--hm-hairline); }
 @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } }
+:deep(td.ent-wrap .cell) { white-space: normal; word-break: break-word; line-height: 1.5; }
 .act-note { width: 100%; margin-top: 4px; font-size: var(--hm-fs-xs); line-height: 1.5; color: var(--hm-text-3); }
 </style>
